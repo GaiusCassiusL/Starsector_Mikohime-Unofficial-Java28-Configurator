@@ -18,6 +18,8 @@ available when redistributing its LGPL-licensed binary.
 | Distributed artifact | Version / origin | License | Notes |
 | --- | --- | --- | --- |
 | `commons-compiler-3.0.12.jar`, `commons-compiler-jdk-3.0.12.jar`, `janino-3.0.12.jar` | Janino 3.0.12 | BSD-3-Clause | Resolved from Maven Central. [Upstream license](https://github.com/janino-compiler/janino/blob/v3.0.12/LICENSE). |
+| `disruptor-3.4.4.jar` | LMAX Disruptor 3.4.4 (Java 28 async logging only) | Apache-2.0 | [Maven Central](https://repo.maven.apache.org/maven2/com/lmax/disruptor/3.4.4/) |
+| `diagnostics.jar` | LWJGL 2 with optional JFR instrumentation | BSD-3-Clause for LWJGL | Includes modified AL10 and Display classes. |
 | `disruptor-4.0.0.jar` | LMAX Disruptor 4.0.0 | Apache-2.0 | Resolved from Maven Central. [Upstream project](https://github.com/LMAX-Exchange/disruptor). |
 | `jaxb-api-2.4.0-b180830.0359.jar` | JAXB API 2.4.0 | CDDL-1.1 OR GPL-2.0-with-classpath-exception | Resolved from Maven Central. The JAR includes its upstream license text. |
 | `log4j-api-3.0.0-alpha1.jar`, `log4j-plugins-3.0.0-alpha1.jar`, `log4j-1.2-api-3.0.0-alpha1.jar`, `log4j-core-3.0.0-alpha1.jar` | Apache Log4j 3.0.0-alpha1 | Apache-2.0 | Resolved upstream JARs retain their notices. The distribution rebuilds/overlays the custom plugin descriptors in `log4j-1.2-api` and `log4j-core`; the upstream Log4j license continues to apply to the underlying components. |

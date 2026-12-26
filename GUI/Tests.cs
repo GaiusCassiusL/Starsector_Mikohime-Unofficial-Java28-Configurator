@@ -1,0 +1,1491 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Controls;
+using System.Threading.Tasks;
+using System.Collections.Generic;
+using System.Reflection;
+internal class GuiTests {
+    static string root=Path.GetFullPath(Path.Combine(Package.Home,@"..\obj\Game Test"));
+    static string output=Path.GetDirectoryName(root);
+    static void Log(string x){File.AppendAllText(Path.Combine(output,"test.log"),x+"\r\n");}
+    static void Assert(bool ok,string msg){if(!ok)throw new Exception(msg);Log("PASS "+msg);}
+    static void Shot(Mikohime app,string name,int width=950,int height=696){
+        var grid=(Grid)app.w.Content;
+        grid.Measure(new Size(width,height));grid.Arrange(new Rect(0,0,width,height));grid.UpdateLayout();
+        var bmp=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
+        bmp.Render(grid);
+        var encoder=new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bmp));
+        using(var f=File.Create(Path.Combine(output,name+".png")))encoder.Save(f);
+    }
+    static async Task TestTheme(string data){
+        var gui=new Mikohime(data);
+        int calls=0;
+        gui.releases.Read=url=>{calls++;return Task.FromResult("1.0.10");};
+        foreach(var name in new[]{"Fox","Orbit","Sky"})
+            Assert(((Image)gui.w.FindName(name)).Source!=null,"embedded artwork loaded for "+name);
+        var grid=(Grid)gui.w.Content;
+        var page=(StackPanel)gui.w.FindName("Page");
+        var profile=(ScrollViewer)gui.w.FindName("Scroll");
+        var theme=(Button)gui.w.FindName("Theme");
+        var internet=(Button)gui.w.FindName("Internet");
+        Action change=()=>{
+            grid.UpdateLayout();
+            theme.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        };
+        var choice=Path.Combine(data,@"Mikohime\theme.txt");
+        Action<string> checkLabel=style=>{
+            var label=(TextBlock)gui.w.FindName(style+"Version");
+            var side=(Border)gui.w.FindName("Sidebar");
+            string version=typeof(Mikohime).Assembly.GetName().Version.ToString(3);
+            Assert(label.Text=="GUI v"+version+" - Gaius Cassius"&&label.ActualWidth>0&&
+                label.TranslatePoint(new Point(label.ActualWidth,0),side).X<=side.ActualWidth,
+                style+" version and author fit inside the sidebar");
+        };
+        gui.Show(0);Shot(gui,"setup",1024,748);
+        checkLabel("Classic");
+        Assert(theme.Parent==internet.Parent&&theme.Content as string=="Orbital theme"&&!File.Exists(choice)&&
+            ((Image)gui.w.FindName("Orbit")).Visibility==Visibility.Collapsed,"new profiles default to Classic without writing a preference");
+        change();Shot(gui,"orbital",1024,748);
+        checkLabel("Orbital");
+        var links=Children<System.Windows.Controls.Primitives.UniformGrid>(page).Single();
+        var destinations=new[]{1,2,3,6,7};
+        var shortcuts=links.Children.OfType<Button>().ToArray();
+        Assert(shortcuts.Length==destinations.Length,"all Home shortcuts available");
+        for(int i=0;i<shortcuts.Length;i++){
+            shortcuts[i].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert(gui.page==destinations[i],"Home shortcut opens page "+gui.page);
+        }
+        for(int i=0;i<Mikohime.ReviewStep;i++){
+            gui.Show(i);
+            Shot(gui,"small-"+i,754,493);
+            Assert(profile.ExtentWidth<=profile.ViewportWidth+1 && profile.ViewportHeight>=185 &&
+                ((Grid)gui.w.FindName("Masthead")).ActualHeight<=134,
+                "compact layout keeps controls reachable on page "+i);
+        }
+        gui.Show(6);Shot(gui,"wide-background",1450,820);
+        Assert(((Image)gui.w.FindName("Orbit")).ActualWidth<=910,"wide window caps the banner size");
+        gui.Show(0);Shot(gui,"small-setup",754,493);
+        Assert(Children<Button>(page).Any(b=>b.Content as string=="Choose game file"&&b.IsEnabled),"compact setup can choose a local game");
+        Assert(theme.Content as string=="Classic theme"&&File.ReadAllText(choice)=="Orbital","Orbital available by explicit selection");
+        var pref=new InternetPreference(data);
+        pref.Save(false);
+        await gui.LoadInternet();
+        change();Shot(gui,"classic",1024,748);
+        Assert(theme.Content as string=="Orbital theme"&&File.ReadAllText(choice)=="Classic"&&pref.Read()==false,"Classic selected without altering offline choice");
+        Assert(((Image)gui.w.FindName("Orbit")).Visibility==Visibility.Collapsed&&((StackPanel)((Image)gui.w.FindName("Fox")).Parent).Visibility==Visibility.Collapsed,"original plain header and M branding selected");
+        Assert(Children<Border>(page).Any(b=>b.CornerRadius.TopLeft==9),"Classic rounded panels");
+        var next=new Mikohime(data);
+        await next.LoadInternet();
+        Assert(((Button)next.w.FindName("Theme")).Content as string=="Orbital theme"&&!next.releases.Allowed,"reopened app uses saved Classic theme and offline mode");
+        var prompt=next.AskInternet();
+        Shot(next,"classic-consent");
+        ((Button)next.w.FindName("StayOffline")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await prompt;next.w.Close();
+        for(int i=0;i<Mikohime.ReviewStep;i++){
+            gui.Show(i);Shot(gui,"classic-small-"+i,754,493);
+            Assert(profile.ExtentWidth<=profile.ViewportWidth+1&&profile.ViewportHeight>=170&&theme.IsEnabled,
+                "compact Classic controls reachable on page "+i);
+        }
+        gui.Show(1);Shot(gui,"classic-java");
+        var heap=Children<TextBox>(page).First();heap.Text="7424";
+        change();Shot(gui,"orbital-java");
+        Assert(gui.page==1&&Children<TextBox>(page).First()==heap&&gui.Prepare()["MIKO_HEAP_MIB"]=="7424","theme switch preserves memory edit and page");
+        gui.Show(4);Shot(gui,"orbital-afap");
+        var compression=Children<TextBox>(page).First();
+        var overlay=Children<CheckBox>(page).Skip(1).First();
+        compression.Text="16";overlay.IsChecked=false;
+        change();Shot(gui,"classic-afap");
+        Assert(gui.page==4&&Children<TextBox>(page).First().Text=="16"&&Children<CheckBox>(page).Skip(1).First().IsChecked==false,"unsaved AFAP controls retained");
+        gui.proof="unchanged";gui.Show(Mikohime.ReviewStep);change();Shot(gui,"orbital-review");
+        Assert(gui.proof=="unchanged"&&gui.page==Mikohime.ReviewStep&&calls==0&&!gui.releases.Allowed,"theme preserves review and makes no requests");
+        Assert(File.ReadAllText(choice)=="Orbital"&&((Button)new Mikohime(data).w.FindName("Theme")).Content as string=="Classic theme","restoring Orbital also persists");
+        gui.game=root;gui.SetInternet(true);await gui.homeReady;
+        gui.Show(0);await gui.homeReady;
+        int before=calls;
+        gui.releases.Clear();
+        change();
+        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        Shot(gui,"classic-connected");
+        var primary=(Button)gui.w.FindName("Primary");
+        Assert(primary.ActualWidth>175&&primary.Content as string=="Review and Apply Settings","review action fits after changing themes");
+        Assert(gui.releases.Allowed&&calls==before&&before>0,"connected Home does not restart release checks on theme change");
+        gui.Show(7);await gui.versionsReady;
+        Shot(gui,"classic-downloads");
+        before=calls;
+        change();Shot(gui,"orbital-downloads");
+        Assert(calls==before&&gui.page==7,"Downloads keeps version results");
+        File.WriteAllText(choice,"other");
+        Assert(((Button)new Mikohime(data).w.FindName("Theme")).Content as string=="Orbital theme","unknown theme falls back to Classic");
+    }
+    static IEnumerable<T> Children<T>(DependencyObject elem) where T:DependencyObject{
+        for(int i=0;i<VisualTreeHelper.GetChildrenCount(elem);i++){
+            var c=VisualTreeHelper.GetChild(elem,i);
+            if(c is T)yield return (T)c;
+            foreach(var j in Children<T>(c))yield return j;
+        }
+    }
+    static async Task TestConsent(){
+        var profile=Directory.CreateDirectory(Path.Combine(output,"Profile "+Guid.NewGuid().ToString("N"))).FullName;
+        var gui=new Mikohime(profile);
+        var preference=Path.Combine(profile,@"Mikohime\internet-access.txt");
+        int calls=0;
+        gui.releases.Read=url=>{calls++;return Task.FromResult("1.0.50");};
+        var area=(StackPanel)gui.w.FindName("Page");
+        Func<string,Button> named=id=>(Button)gui.w.FindName(id);
+        Func<string,Button> find=label=>Children<Button>(area).First(b=>(b.Content as string)==label);
+        bool first=true;
+        Func<bool,Task> answer=async yes=>{
+            var prompt=first?gui.LoadInternet():gui.AskInternet();
+            Assert(!prompt.IsCompleted&&!((Grid)gui.w.FindName("ContentArea")).IsEnabled&&
+                !((Border)gui.w.FindName("Sidebar")).IsEnabled,"consent blocks page and sidebar until answered");
+            if(first)Shot(gui,"internet-consent");
+            first=false;
+            named(yes?"AllowInternet":"StayOffline").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await prompt;
+            Assert(gui.releases.Allowed==yes&&named("Internet").Content.ToString()==(yes?"Internet on":"Internet off"),"choice reflected in header "+yes);
+            Assert(File.ReadAllText(preference)==(yes?"Yes":"No"),"only the choice is saved "+yes);
+            var reopened=new Mikohime(profile);
+            int attempts=0;
+            reopened.releases.Read=url=>{attempts++;return Task.FromResult("1.0.50");};
+            Assert(reopened.LoadInternet().IsCompleted && reopened.releases.Allowed==yes &&
+                ((Border)reopened.w.FindName("Consent")).Visibility==Visibility.Collapsed &&
+                ((Button)reopened.w.FindName("Internet")).Content.ToString()==(yes?"Internet on":"Internet off"),
+                "fresh window restores choice without a popup "+yes);
+            await reopened.releases.Latest("mock");
+            Assert(attempts==(yes?1:0),"restored preference gates the first request "+yes);
+            reopened.w.Close();
+        };
+        Assert(!gui.releases.Allowed&&await gui.releases.Latest("unused")==null&&calls==0,"no connections possible before consent");
+        await answer(false);
+        var fixture=Path.Combine(output,"Offline "+Guid.NewGuid().ToString("N").Substring(0,8));
+        Directory.CreateDirectory(Path.Combine(fixture,"starsector-core"));
+        File.WriteAllText(Path.Combine(fixture,"starsector.exe"),"");
+        Package.Install(fixture,Package.Changes(fixture));
+        // Trap attempts at the PowerShell HTTP boundary, even if an AFAP scan
+        // handles the resulting exception by marking the candidate invalid.
+        var scripts=Path.Combine(fixture,@"mikohime\configurator\windows");
+        File.AppendAllText(Path.Combine(scripts,"Release.ps1"),"\r\nfunction Invoke-RestMethod { [IO.File]::WriteAllText((Join-Path $PWD.Path 'request.txt'),'attempted');throw 'HTTP sentinel' }\r\n");
+        var version=Path.Combine(fixture,@"mods\Unfamiliar AFAP");
+        var agent=Directory.CreateDirectory(Path.Combine(version,"agent")).FullName;
+        File.WriteAllText(Path.Combine(version,"mod_info.json"),"{\"id\":\"afap\",\"version\":\"79.22.23\"}");
+        File.WriteAllText(Path.Combine(agent,"AFAPAgent.jar"),"untrusted");
+        var fields=new Fields{{"GUI_NETWORK_CONSENT","Yes"}};
+        var data=new Snapshot(await Engine.Run(fixture,"scan",fields));
+        var marker=Path.Combine(fixture,"request.txt");
+        Assert(data.Number("InvalidAfap")==1&&!File.Exists(marker),"offline scan refuses unrecognized AFAP locally despite supplied consent field");
+        foreach(var action in new[]{"Download_FastRendering","Download_Prepatcher","Download_VramOptimizer","Download_AFAP","cache","InstallOpenAlAddon","jdk27","jdk28"}){
+            try{await Engine.Run(fixture,action,fields);throw new Exception("Allowed "+action);}
+            catch(IOException e){Assert(e.Message.Contains("Internet access is off"),"offline backend blocks "+action);}
+        }
+        var unknown=Path.Combine(fixture,"unknown.zip");
+        File.WriteAllText(unknown,"unrecognized archive");
+        try{await Engine.Run(fixture,"Import_FastRendering",new Fields{{"GUI_ARCHIVE",unknown}});throw new Exception("Unknown ZIP accepted");}
+        catch(IOException e){Assert(e.Message.Contains("Internet access is off")&&!File.Exists(marker),"offline ZIP verification does not fall back to GitHub");}
+        gui.game=fixture;gui.scan=Snapshot.Preview();gui.scan["FastRenderingVersion"]="v1.0.10";gui.scan["ResourceCacheVersion"]="v0.6.1";
+        gui.Reset();gui.Show(0);await gui.homeReady;
+        Shot(gui,"offline-home");
+        Assert(!find("Download and install all").IsEnabled&&!find("Refresh").IsEnabled,"offline Home shows local information only");
+        string result=await gui.InstallComponents((a,b)=>{throw new Exception("Attempted batch");},gui.RunComponent);
+        Assert(result=="","no offline batch requests");
+        gui.Show(7);await gui.versionsReady;
+        Shot(gui,"offline-downloads");
+        foreach(string label in new[]{"Download","Refresh versions","Install or repair","Download in browser","Fast Rendering","VRAM Optimizer"})
+            Assert(!find(label).IsEnabled,"offline control disabled "+label);
+        Assert(!Children<Button>(area).Any(b=>b.IsEnabled&&b.Content.ToString().StartsWith("Install Java"))&&
+            find("Import ZIP").IsEnabled&&find("Reset cache").IsEnabled,"Java downloads off, local imports and cache management on");
+        gui.Show(4);Assert(!find("Download latest").IsEnabled&&find("Import ZIP").IsEnabled&&calls==0,"AFAP offline without version requests");
+        await answer(true);
+        Assert(find("Download latest").IsEnabled,"explicit opt-in enables download controls");
+        gui.Show(7);await gui.versionsReady;
+        Assert(calls==4&&find("Download").IsEnabled,"mock version checks begin only after opt-in");
+        await answer(false);
+        gui.Show(0);await gui.homeReady;
+        Assert(calls==4&&!find("Download and install all").IsEnabled,"revocation stops checks");
+        File.WriteAllText(preference,"Yes extra");
+        var corrupt=new Mikohime(profile);
+        var pending=corrupt.LoadInternet();
+        Assert(!pending.IsCompleted&&!corrupt.releases.Allowed,"invalid preference asks again while offline");
+        ((Button)corrupt.w.FindName("StayOffline")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await pending;
+        Assert(new InternetPreference(profile).Read()==false,"new answer repairs the saved preference");
+        Assert(new InternetPreference(Path.Combine(profile,"another user")).Read()==null,"other users have no inherited choice");
+        using(var locked=File.Open(preference,FileMode.Open,FileAccess.ReadWrite,FileShare.None)){
+            Assert(new InternetPreference(profile).Read()==null,"unreadable choice does not grant permission");
+        }
+        // Positive control for the trap. The stub intercepts the request before HTTP.
+        await Engine.Run(fixture,"scan",new Fields(),online:true);
+        Assert(File.Exists(marker),"AFAP verification reaches the HTTP sentinel only after explicit opt-in");
+    }
+    static async Task TestVersions(Mikohime gui,bool live){
+        gui.game=root;
+        gui.scan=Snapshot.Preview();
+        gui.scan["FastRenderingVersion"]="v1.0.10";
+        gui.scan.Patch[0][2]="0.24.1";
+        gui.scan["VramOptimizerAvailable"]="Yes";
+        gui.scan["VramOptimizerVersion"]="v1.0.51";
+        gui.scan["ResourceCacheVersion"]="v0.6.1";
+        gui.Reset();
+        var urls=new List<string>();
+        var gate=new TaskCompletionSource<bool>();
+        gui.releases.Read=async url=>{
+            urls.Add(url);
+            if(live)return await gui.releases.Fetch(url);
+            await gate.Task;
+            if(url.Contains("AFAP"))return "0.4.2";
+            if(url.Contains("Prepatcher"))return "0.24.2";
+            if(url.Contains("Resource-Cache"))return "0.6.1";
+            if(url.Contains("VramOptimizer"))return "1.0.51";
+            return "1.0.10";
+        };
+        gui.Show(7);
+        Assert(urls.Distinct().Count()==5 && urls.Any(u=>u.Contains("/cyrrp/AFAP/")),"five distinct endpoints, including AFAP");
+        if(!live){
+            Assert(!gui.busy&&!gui.versionsReady.IsCompleted,"release checks do not block navigation");
+            gui.Show(1);gui.Show(7);
+            Assert(urls.Count==5,"in-flight requests shared");
+            gate.SetResult(true);
+        }
+        await gui.versionsReady;
+        Shot(gui,live?"versions-live":"versions");
+        var area=(StackPanel)gui.w.FindName("Page");
+        Func<string[]> labels=()=>Children<TextBlock>(area).Select(b=>new System.Windows.Documents.TextRange(b.ContentStart,b.ContentEnd).Text).Where(x=>x.Contains("•")).ToArray();
+        foreach(var label in labels())Log(label);
+        Assert(labels().Count(x=>x.Contains("Latest")||x.Contains("Update")||x.Contains("Newer than release"))==5,"all release statuses shown");
+        if(live)return;
+        Assert(labels().Count(x=>x.Contains("Latest"))==4 && labels().Any(x=>x.Contains("v0.24.1")&&x.Contains("Update")&&x.Contains("v0.24.2")),"four latest and one update");
+        Assert(Children<Button>(area).Count(b=>b.IsEnabled && (b.Content as string)=="Update")==1,"only outdated component offers Update");
+        gui.Show(0);gui.Show(7);await gui.versionsReady;
+        Assert(urls.Count==5,"navigation uses cached release tags");
+        gui.scan.Afap[0][2]="0.4.1";
+        gui.Show(7);await gui.versionsReady;
+        Assert(labels().Any(x=>x.Contains("v0.4.1")&&x.Contains("Update")),"AFAP uses numeric release comparison");
+        gui.releases.Read=u=>{if(u.Contains("/AFAP/"))throw new IOException("offline");return Task.FromResult("1.0.10");};
+        Children<Button>(area).First(b=>(b.Content as string)=="Refresh versions").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await gui.versionsReady;
+        Assert(labels().Any(x=>x.Contains("v0.4.1")&&x.Contains("Unknown"))&&labels().Any(x=>x.Contains("v1.0.10")&&x.Contains("Latest")),"offline check isolated");
+        gui.releases.Read=u=>Task.FromResult("0.4.1");
+        Children<Button>(area).First(b=>(b.Content as string)=="Retry").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await gui.versionsReady;
+        Assert(labels().Any(x=>x.Contains("v0.4.1")&&x.Contains("Latest")),"Retry does not install");
+        gui.scan.Afap.Clear();gui.scan["InvalidAfap"]="1";gui.Show(7);await gui.versionsReady;
+        Assert(Children<TextBlock>(area).Any(b=>b.Text=="Verification failed"),"invalid AFAP cannot show Latest");
+        Assert(ReleaseChecks.Compare("v1.0.9","1.0.10")=="Update"&&ReleaseChecks.Compare("v1.0.10-rc1","1.0.10")=="Update"&&
+            ReleaseChecks.Compare("v1.0.11","1.0.10")=="Newer than release"&&ReleaseChecks.Compare("unknown","1.0.10")=="Unknown","numeric, prerelease, ahead and unknown");
+    }
+    static void FixtureJar(string path,string version,string agent){
+        using(var zip=System.IO.Compression.ZipFile.Open(path,System.IO.Compression.ZipArchiveMode.Create))
+        using(var writer=new StreamWriter(zip.CreateEntry("META-INF/MANIFEST.MF").Open()))
+            writer.Write("Manifest-Version: 1.0\r\nImplementation-Version: "+version+"\r\nPremain-Class: "+agent+"\r\n\r\n");
+    }
+    static async Task TestHomeUpdates(Mikohime gui,bool live){
+        var fixture=Path.Combine(output,"Updates "+Guid.NewGuid().ToString("N").Substring(0,8));
+        Log("Fixture "+fixture);
+        var core=Directory.CreateDirectory(Path.Combine(fixture,"starsector-core")).FullName;
+        var mods=Directory.CreateDirectory(Path.Combine(fixture,"mods")).FullName;
+        File.WriteAllText(Path.Combine(fixture,"starsector.exe"),"");
+        Package.Install(fixture,Package.Changes(fixture));
+        gui.game=fixture;
+        var area=(StackPanel)gui.w.FindName("Page");
+        Func<Button> install=()=>Children<Button>(area).Single(b=>(b.Content as string)=="Download and install all");
+        Func<string> labels=()=>String.Join("\n",Children<TextBlock>(area).Select(t=>t.Text));
+        var cacheJar=Path.Combine(core,"fr-resource-cache-agent.jar");
+        FixtureJar(cacheJar,"0.6.0","dev.frresourcecache.FrResourceCacheAgent");
+        var oldCache=File.ReadAllBytes(cacheJar);
+        string fr=live?"1.0.9":"1.0.10";
+        FixtureJar(Path.Combine(core,"fr.jar"),fr,"com.genir.renderer.agent.Agent");
+        File.WriteAllText(Path.Combine(core,"fr.version.txt"),"v"+fr);
+        var patch=Directory.CreateDirectory(Path.Combine(mods,"StarsectorPrepatcher-0.24.1")).FullName;
+        FixtureJar(Path.Combine(Directory.CreateDirectory(Path.Combine(patch,"agent")).FullName,"StarsectorPrepatcherAgent.jar"),"0.24.1","com.starsector.prepatcher.agent.PrepatcherAgent");
+        File.WriteAllText(Path.Combine(patch,"mod_info.json"),"{\"id\":\"starsector_prepatcher\",\"version\":\"0.24.1\"}");
+        var config=Path.Combine(patch,"prepatcher.properties");
+        File.WriteAllText(config,"keep this setting");
+        string generated=Path.Combine(Directory.CreateDirectory(Path.Combine(fixture,"fr-resource-cache")).FullName,"resources.pack");
+        File.WriteAllText(generated,"cached data");
+        if(live){
+            var oldAfap=Environment.GetEnvironmentVariable("MIKO_TEST_OLD_AFAP");
+            if(!String.IsNullOrEmpty(oldAfap))await Engine.Run(fixture,"Import_AFAP",new Fields{{"GUI_ARCHIVE",oldAfap}});
+            var vram=Directory.CreateDirectory(Path.Combine(mods,"VRAM Optimizer-Old")).FullName;
+            const string version="{\"major\":1,\"minor\":0,\"patch\":50}";
+            File.WriteAllText(Path.Combine(vram,"mod_info.json"),"{\"id\":\"VramOptimizer\",\"version\":"+version+"}");
+            File.WriteAllText(Path.Combine(vram,"VOpt.version"),"{\"modVersion\":"+version+"}");
+        }else gui.releases.Read=u=>Task.FromResult(u.Contains("Resource-Cache")?"0.6.1":u.Contains("Prepatcher")?"0.24.2":"1.0.10");
+        await gui.Refresh();gui.Show(0);await gui.homeReady;
+        Shot(gui,"home-updates");
+        Assert((string)((Button)gui.w.FindName("Primary")).Content=="Review and Apply Settings","footer leads to review and apply");
+        Assert(install().IsEnabled&&labels().Contains("Updates")&&labels().Contains("v0.6.0  →  v0.6.1")&&labels().Contains("v0.24.1  →  v0.24.2"),"updates show installed and available versions");
+        if(!live){
+            Assert(labels().Contains("Missing")&&labels().Contains("AFAP startup cache, VRAM Optimizer")&&!labels().Contains("v1.0.10  →"),"missing and latest are distinguished");
+            gui.releases.Clear();
+            gui.releases.Read=u=>{if(u.Contains("Resource-Cache"))throw new IOException("offline");return Task.FromResult("0.0.1");};
+            gui.Show(0);await gui.homeReady;
+            Assert(labels().Contains("Couldn’t check FR Resource Cache")&&labels().Contains("Missing")&&!labels().Contains("Updates"),"offline and newer versions are excluded without hiding missing mods");
+            gui.releases.Read=u=>Task.FromResult(u.Contains("Resource-Cache")?"0.6.1":u.Contains("Prepatcher")?"0.24.2":"1.0.10");
+            Children<Button>(area).Single(b=>(b.Content as string)=="Refresh").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await gui.homeReady;
+            Assert(labels().Contains("v0.6.0  →  v0.6.1"),"Home refresh retries version checks");
+        }
+        gui.draft["MIKO_FAST_RENDERING"]="0";gui.draft["MIKO_PREPATCHER"]="0";gui.draft["MIKO_RESOURCE_CACHE"]="0";
+        var calls=new List<string>();
+        var report=await gui.InstallComponents((title,prompt)=>{
+            Log(prompt);
+            Assert(prompt.Contains("Update\n")&&prompt.Contains("v0.24.1  →  v0.24.2")&&(live||prompt.Contains("Install\n")),"confirmation distinguishes installs and versioned updates");
+            return true;
+        },(action,values,stop)=>{
+            calls.Add(action);
+            if(live)return gui.RunComponent(action,values,stop);
+            bool update=action=="cache"||action=="Download_Prepatcher";
+            Assert(update?values.Get("GUI_UPDATE_FROM")!=""&&values.Get("GUI_UPDATE_TO")!=""&&values.Get("GUI_MISSING_ONLY")=="":values.Get("GUI_MISSING_ONLY")=="1","correct installation mode for "+action);
+            return Task.FromResult("@PRESENT");
+        });
+        Log(report);await gui.homeReady;
+        Assert(gui.draft.Get("MIKO_FAST_RENDERING")=="0"&&gui.draft.Get("MIKO_PREPATCHER")=="0"&&gui.draft.Get("MIKO_RESOURCE_CACHE")=="0","updating preserves disabled agents");
+        Assert(File.ReadAllText(generated)=="cached data"&&File.ReadAllText(config)=="keep this setting","cache data and preferences survive");
+        if(live){
+            Assert(calls.Count==5&&!report.Contains("Needs attention")&&!install().IsEnabled&&labels().Contains("No updates available"),"all five actions verified and no updates remain");
+            Assert(Directory.GetFiles(BackupHistory.Folder(fixture,"Components"),"fr-resource-cache-agent-*.jar",SearchOption.AllDirectories).Any(p=>File.ReadAllBytes(p).SequenceEqual(oldCache)),"old cache agent backed up intact");
+        }else Assert(calls.SequenceEqual(new[]{"cache","Download_AFAP","Download_Prepatcher","Download_VramOptimizer"}),"mixed plan skips current Fast Rendering");
+    }
+    static async Task TestJavaBatch(Mikohime gui,string fixture){
+        Assert(Path.GetFullPath(fixture).StartsWith(output+@"\Java batch ",StringComparison.OrdinalIgnoreCase)&&
+            new FileInfo(Path.Combine(fixture,"starsector.exe")).Length==0&&
+            File.ReadAllText(Path.Combine(fixture,@"mikohime\configurator\windows\Configurator.Helpers.ps1")).Contains(@"..\local.zip"),
+            "isolated game and local Java archive");
+        var area=(StackPanel)gui.w.FindName("Page");
+        Func<Button> all=()=>Children<Button>(area).Single(b=>(b.Content as string)=="Download and install all");
+        Func<string> labels=()=>String.Join("\n",Children<TextBlock>(area).Select(x=>x.Text));
+        string saved=Path.Combine(fixture,"Miko_Simple.txt"),target=Path.Combine(fixture,"jdk-28+29");
+        const string original="-Xmx4096m -XX:TieredStopAtLevel=4";
+        File.WriteAllText(saved,original);
+        await gui.LoadGame(fixture,"");
+        await gui.homeReady;
+        Assert(Mikohime.OnlyBundledJava17(gui.scan)&&gui.draft.Get("MIKO_JAVA")=="jre","real bundled Java 17 is the only runtime");
+        Assert(labels().Contains("Java 28+29-ea")&&!all().IsEnabled,"Java is listed offline without enabling downloads");
+        gui.SetInternet(true);await gui.homeReady;
+        Assert(all().IsEnabled&&labels().Contains("Java 28+29-ea, Fast Rendering"),"Home includes Java in the missing list");
+        Shot(gui,"java-batch-before");
+        var before=gui.draft.ToArray();
+        Func<string,Fields,Action,Task<string>> never=(a,f,c)=>{throw new Exception("Unexpected action "+a);};
+        var declined=await gui.InstallComponents((title,prompt)=>{
+            Assert(prompt.Contains("Java 28+29-ea")&&prompt.Contains("Java 17")&&prompt.Contains("draft")&&prompt.Contains("AFAP"),"single confirmation explains the Java change");
+            return false;
+        },never);
+        Assert(declined==""&&!Directory.Exists(target)&&before.SequenceEqual(gui.draft),"decline leaves Java files and draft unchanged");
+        int calls=0;
+        var report=await gui.InstallComponents((title,prompt)=>true,async(action,fields,cancel)=>{
+            Assert(++calls==1&&action=="jdk28"&&fields.Get("GUI_MISSING_ONLY")=="1","verified Java installer first in batch");
+            var result=await gui.RunComponent(action,fields,cancel);
+            cancel(); // Stop before any of the five live mod actions.
+            return result;
+        });
+        Log(report);
+        Assert(calls==1&&report.Contains("Java 28+29-ea is selected")&&!report.Contains("Needs attention"),"Java install confirmed after rescan");
+        Assert(gui.scan.Java.Count==2&&gui.draft.Get("MIKO_JAVA")=="jdk-28+29"&&gui.draft.Get("MIKO_JAVA_VERSION")=="28","new Java 28 selected for review");
+        Assert(gui.draft.Get("MIKO_HEAP_MIB")=="4096"&&File.ReadAllText(saved)==original&&File.Exists(Path.Combine(fixture,@"jre\bin\java.exe")),"saved profile, manual heap and bundled Java retained");
+        Shot(gui,"java-batch-after");
+        var late=await gui.RunComponent("jdk28",new Fields{{"GUI_MISSING_ONLY","1"}});
+        Assert(late.Contains("@JAVA_SKIPPED"),"backend rechecks late runtime changes under the installer lock");
+        await gui.LoadGame(fixture,"");
+        Assert(gui.draft.Get("MIKO_JAVA")=="jre"&&!Mikohime.OnlyBundledJava17(gui.scan),"saved Java 17 can coexist with installed Java 28");
+        await gui.InstallComponents((title,prompt)=>{
+            Assert(!prompt.Contains("Java 28"),"repeat run excludes installed Java even with Java 17 selected");
+            return false;
+        },never);
+        // Exercise Java as the only missing item, independently of mod release versions.
+        gui.scan=Snapshot.Preview();
+        gui.scan["JavaVersion"]="17";gui.scan["JavaPath"]="jre";
+        gui.scan["VramOptimizerAvailable"]="Yes";
+        foreach(var key in new[]{"FastRenderingVersion","ResourceCacheVersion","VramOptimizerVersion"})gui.scan[key]="1.0.0";
+        gui.releases.Read=u=>Task.FromResult("0.0.1");
+        gui.scan.Java.RemoveAll(j=>j[2]=="28");
+        Assert(!Mikohime.OnlyBundledJava17(gui.scan),"detected Java 27 excludes the automatic Java 28 download");
+        gui.scan.Java.RemoveAll(j=>j[2]=="27");
+        gui.Show(0);await gui.homeReady;
+        Assert(!all().IsEnabled&&labels().Contains("jdk-28+29 already exists"),"unrecognized destination is listed for review and protected");
+        gui.game=Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(fixture),"Empty target")).FullName;
+        gui.Show(0);await gui.homeReady;
+        Assert(all().IsEnabled&&labels().Contains("Java 28+29-ea"),"Java alone enables the Home batch when all five mods are current");
+        gui.scan.Java[0][1]="Custom Java 17";
+        Assert(!Mikohime.OnlyBundledJava17(gui.scan),"custom Java 17 alone does not trigger the bundled-runtime offer");
+        gui.scan.Java.Clear();
+        Assert(!Mikohime.OnlyBundledJava17(gui.scan),"empty inventory does not imply a bundled runtime");
+    }
+    static async Task TestInstallAll(Mikohime gui,bool live){
+        var area=(StackPanel)gui.w.FindName("Page");
+        Func<Button> button=()=>Children<Button>(area).Single(b=>(b.Content as string)=="Download and install all");
+        Assert(!button().IsEnabled,"preview cannot install all");
+        string fixture=Path.Combine(output,"Install All "+Guid.NewGuid().ToString("N").Substring(0,8));
+        Log("Fixture "+fixture);
+        string core=Directory.CreateDirectory(Path.Combine(fixture,"starsector-core")).FullName;
+        string mods=Directory.CreateDirectory(Path.Combine(fixture,"mods")).FullName;
+        File.WriteAllText(Path.Combine(fixture,"starsector.exe"),"");
+        var enabled=Path.Combine(mods,"enabled_mods.json");
+        var saved=Path.Combine(fixture,"Miko_Simple.txt");
+        File.WriteAllText(enabled,"{\"enabledMods\":[]}");
+        File.WriteAllText(saved,"keep my arguments");
+        var dep=Directory.CreateDirectory(Path.Combine(mods,"A dependency")).FullName;
+        File.WriteAllText(Path.Combine(dep,"mod_info.json"),"{\"id\":\"other\",\"dependencies\":[{\"id\":\"VramOptimizer\"},{\"id\":\"starsector_prepatcher\"},{\"id\":\"afap\"}]}");
+        Package.Install(fixture,Package.Changes(fixture));
+        gui.game=fixture;
+        gui.draft["MIKO_LOGGING"]="Minimal";
+        var expected=new[]{"Download_FastRendering","cache","Download_AFAP","Download_Prepatcher","Download_VramOptimizer"};
+        int calls=0;
+        Func<string,Fields,Action,Task<string>> never=(action,fields,stop)=>{throw new Exception("Unexpected download "+action);};
+        var draftBeforePlan=gui.draft.ToArray();
+        var text=await gui.InstallComponents((title,message)=>{
+            calls++;
+            Assert(message.Contains(fixture)&&new[]{"Fast Rendering","FR Resource Cache","AFAP","Prepatcher","VRAM Optimizer"}.All(message.Contains),"one confirmation covers five missing add-ons and ignores dependency ids");
+            return false;
+        },never);
+        Assert(text==""&&calls==1&&button().IsEnabled,"declining makes no installations");
+        Assert(gui.draft.SequenceEqual(draftBeforePlan),"planning an installation leaves every draft setting intact");
+        Shot(gui,"all-missing");
+        GameActivity.Track(fixture,true);
+        try{
+            gui.Show(0);Assert(!button().IsEnabled,"playing blocks the Home installer");
+            try{await gui.InstallComponents((a,b)=>true,never);throw new Exception("Running game accepted install all");}
+            catch(IOException){Log("PASS running game blocked before scan");}
+        }finally{GameActivity.Track(fixture,false);}
+        var requested=new List<string>();
+        if(live){
+            text=await gui.InstallComponents((a,b)=>true,(action,values,stop)=>{
+                requested.Add(action);
+                return gui.RunComponent(action,values,stop);
+            });
+            Log(text);
+            Assert(requested.SequenceEqual(expected),"all five official download actions in order");
+            Assert(gui.scan.Yes("FastRenderingAvailable")&&gui.scan.Yes("ResourceCacheAvailable")&&gui.scan.Patch.Count==1&&gui.scan.Afap.Count==1&&gui.scan.DdsCreatorPath(fixture)!="","all live packages verified, installed and detected");
+            Assert(gui.draft.Get("MIKO_FAST_RENDERING")=="1"&&gui.draft.Get("MIKO_PREPATCHER")=="1"&&gui.draft.Get("MIKO_RESOURCE_CACHE")=="1","new agents ready for review");
+        }else{
+            text=await gui.InstallComponents((a,b)=>true,(action,values,stop)=>{
+                requested.Add(action);
+                Assert(values.Get("GUI_MISSING_ONLY")=="1","missing-only guard for "+action);
+                if(action=="Download_FastRendering")throw new IOException("test download error");
+                if(action=="cache"){
+                    File.WriteAllText(Path.Combine(core,"fr-resource-cache-agent.jar"),"test");
+                    return Task.FromResult("installed");
+                }
+                stop();throw new IOException("cancelled");
+            });
+            Log(text);
+            Assert(requested.SequenceEqual(expected.Take(3))&&text.Contains("test download error")&&text.Contains("Cancelled during AFAP")&&text.Contains("Not started"),"failure continues, cancellation stops queue and reports unfinished items");
+            requested.Clear();
+            File.WriteAllText(Path.Combine(core,"fr.jar"),"partial");
+            File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(mods,"Renamed AFAP","agent")).FullName,"AFAPAgent.jar"),"unverified");
+            File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(mods,"Old patch")).FullName,"mod_info.json"),"{\"id\":\"starsector_prepatcher\"}");
+            text=await gui.InstallComponents((a,b)=>{
+                Assert(b.Contains("VRAM Optimizer")&&!b.Contains("Fast Rendering")&&!b.Contains("Prepatcher")&&!b.Contains("AFAP")&&!b.Contains("FR Resource Cache"),"rescan excludes incomplete, incompatible and unverified installs");
+                File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(mods,"New VRAM")).FullName,"mod_info.json"),"{\"id\":\"VramOptimizer\"}");
+                return true;
+            },(action,values,stop)=>{requested.Add(action);return gui.RunComponent(action,values,stop);});
+            Assert(requested.SequenceEqual(expected.Skip(4))&&text.Contains("Already present")&&!text.Contains("Needs attention"),"late installation is skipped at the installer");
+        }
+        await gui.homeReady;Assert(!button().IsEnabled,"all present disables Home action");
+        Shot(gui,"all-present");
+        gui.draft["MIKO_FAST_RENDERING"]="0";
+        text=await gui.InstallComponents((a,b)=>{throw new Exception("Unexpected confirmation");},never);
+        Assert(text.Contains("No missing")&&gui.draft.Get("MIKO_FAST_RENDERING")=="0","second run does not install or re-enable anything");
+        foreach(var action in expected){
+            string result=await Engine.Run(fixture,action,new Fields{{"GUI_MISSING_ONLY","1"}},online:true);
+            Assert(result.Contains("@PRESENT"),"existing files protected at write time for "+action);
+        }
+        Assert(File.ReadAllText(enabled)=="{\"enabledMods\":[]}"&&File.ReadAllText(saved)=="keep my arguments"&&gui.draft.Get("MIKO_LOGGING")=="Minimal","saved launcher, mod list and draft preferences unchanged");
+    }
+    static async Task TestCacheReset(Mikohime gui){
+        string root=Path.Combine(output,"FR Test "+Guid.NewGuid().ToString("N"));
+        string core=Directory.CreateDirectory(Path.Combine(root,"starsector-core")).FullName;
+        File.WriteAllText(Path.Combine(root,"starsector.exe"),"");
+        string cache=Path.Combine(root,"fr-resource-cache");
+        string agent=Path.Combine(core,"fr-resource-cache-agent.jar");
+        File.WriteAllText(agent,"original");
+        var area=(StackPanel)gui.w.FindName("Page");
+        Func<Button> reset=()=>Children<Button>(area).Single(b=>(b.Content as string)=="Reset cache");
+        gui.Show(7);
+        Assert(!reset().IsEnabled,"preview blocks reset");
+        Assert(((TextBlock)gui.w.FindName("Footer")).Text=="Preview only","Downloads preview does not report game activity");
+        gui.game=root;
+        gui.releases.Read=url=>Task.FromResult("0.6.1");
+        gui.scan["ResourceCacheVersion"]="v0.6.1";
+        gui.Show(7);await gui.versionsReady;
+        Assert(reset().IsEnabled&&FrResourceCache.Reset(root)==0&&!Directory.Exists(cache),"missing cache is a no-op");
+        Directory.CreateDirectory(cache);
+        string[] names={"resources.pack","resources.index","resources.order","resources.index.tmp","resources.order.tmp",
+            "resources.compact.marker","resources.index.bak","resources.pack.bak","resources.pack.compact.tmp","resources.index.compact.tmp","cache.lock"};
+        var paths=names.Select(n=>Path.Combine(cache,n)).ToArray();
+        foreach(var file in paths)File.WriteAllText(file,"cache");
+        var other=Path.Combine(cache,"resources.keep");
+        var nested=Directory.CreateDirectory(Path.Combine(cache,"other")).FullName;
+        var outside=Path.Combine(root,"resources.pack");
+        foreach(var file in new[]{other,outside,Path.Combine(nested,"resources.pack")})File.WriteAllText(file,"keep");
+        var status=new TextBlock();
+        string asked="";
+        await gui.ResetResourceCache(status,(title,message)=>{asked=message;return false;});
+        Assert(asked.Contains(cache)&&paths.All(File.Exists),"cancel preserves all files and prompt identifies the chosen game");
+        Action<string> blocked=why=>{
+            try{FrResourceCache.Reset(root);throw new Exception("Reset allowed during "+why);}
+            catch(IOException){Assert(paths.Take(10).All(File.Exists),"cache data preserved during "+why);}
+        };
+        GameActivity.Track(root,true);
+        try{
+            gui.Show(7);
+            Assert(!reset().IsEnabled,"running game disables reset");
+            blocked("gameplay");
+        }finally{GameActivity.Track(root,false);}
+        using(File.Open(paths.Last(),FileMode.Open,FileAccess.ReadWrite,FileShare.None))blocked("agent lock");
+        using(File.Open(paths.First(),FileMode.Open,FileAccess.ReadWrite,FileShare.None))blocked("locked pack");
+        File.WriteAllText(paths.Last(),"");
+        gui.Show(7);await gui.versionsReady;
+        ((ScrollViewer)gui.w.FindName("Scroll")).ScrollToVerticalOffset(408);
+        Shot(gui,"cache-reset");
+        Assert(FrResourceCache.Reset(root)==paths.Length&&paths.All(p=>!File.Exists(p)),"clears agent data, temporary files, backups and stale lock");
+        Assert(Directory.Exists(cache)&&File.ReadAllText(other)=="keep"&&File.ReadAllText(outside)=="keep"&&
+            File.ReadAllText(Path.Combine(nested,"resources.pack"))=="keep"&&File.ReadAllText(agent)=="original","preserves unrelated files, subfolders, cache directory and agent");
+        File.WriteAllText(paths[0],"rebuilt");
+        await gui.ResetResourceCache(status,(title,message)=>true);
+        Assert(!File.Exists(paths[0])&&status.Text.Contains("Cache cleared")&&!gui.busy,"confirmed reset reports success");
+        await gui.ResetResourceCache(status,(title,message)=>true);
+        Assert(status.Text.Contains("No cache"),"repeated reset reports empty cache");
+        gui.Show(9);
+        ((ScrollViewer)gui.w.FindName("Scroll")).ScrollToBottom();
+        Shot(gui,"about-thanks");
+        Assert(Children<TextBlock>(area).Last().Text=="~ Gaius Cassius"&&Children<TextBlock>(area).Any(x=>x.Text.Contains("Yue")&&x.Text.Contains("Wow, you really suck.")),"signed thank-you ends the About page");
+    }
+    static async Task TestDdsCreator(Mikohime gui){
+        string name="VRAM Optimizer (Test)!";
+        var folder=Path.Combine(output,"DDS Test "+Guid.NewGuid().ToString("N"));
+        var bin=Directory.CreateDirectory(Path.Combine(folder,"mods",name,"bin")).FullName;
+        var probe=Path.Combine(bin,"probe.txt");
+        gui.game=folder;
+        gui.releases.Read=url=>Task.FromResult("1.0.51");
+        gui.scan["VramOptimizerAvailable"]="Yes";
+        gui.scan["VramOptimizerVersion"]="v1.0.51";
+        gui.scan["VramOptimizerFolder64"]=Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(name));
+        var area=(StackPanel)gui.w.FindName("Page");
+        Func<Button> button=()=>Children<Button>(area).Single(b=>(b.Content as string)=="Open DDSCreator");
+        var pages=new Dictionary<int,string>{{3,"Mods & agents"},{7,"Downloads"}};
+        foreach(var page in pages){
+            gui.Show(page.Key);
+            Assert(!button().IsEnabled,page.Value+" disables DDSCreator when the executable is missing");
+        }
+        File.Copy(Package.Exe,Path.Combine(bin,"DDSCreator.exe"));
+        foreach(var page in pages){
+            GameActivity.Track(folder,true);
+            try{
+                gui.Show(page.Key);
+                Assert(!button().IsEnabled,page.Value+" disables DDSCreator while the game is running");
+            }finally{GameActivity.Track(folder,false);}
+            gui.Show(page.Key);
+            if(page.Key==3)((ScrollViewer)gui.w.FindName("Scroll")).ScrollToBottom();
+            Shot(gui,"dds-page-"+page.Key);
+            Assert(button().IsEnabled&&!File.Exists(probe),page.Value+" waits for a click to launch DDSCreator");
+            button().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            for(int i=0;i<100&&!File.Exists(probe);i++)await Task.Delay(50);
+            Assert(File.Exists(probe)&&File.ReadAllText(probe)==bin,page.Value+" starts DDSCreator in its bin folder without arguments");
+            File.Move(probe,probe+"."+page.Key);
+        }
+        gui.scan["VramOptimizerFolder64"]=Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(@"..\other"));
+        Assert(gui.scan.DdsCreatorPath(folder)=="","DDSCreator rejects a path in place of a folder name");
+    }
+    static async Task DuringModBuild(string runtime,Func<Task> run){
+        var info=new System.Diagnostics.ProcessStartInfo(Path.Combine(runtime,"bin","java.exe"),
+            "-Dproject=Starsector -classpath . ModBuild"){
+            WorkingDirectory=output,UseShellExecute=false,CreateNoWindow=true,
+            RedirectStandardInput=true,RedirectStandardOutput=true
+        };
+        using(var worker=System.Diagnostics.Process.Start(info)){
+            try{
+                Assert(await worker.StandardOutput.ReadLineAsync()=="ready"&&!worker.HasExited,"unrelated Java build active in game JDK");
+                await run();
+                Assert(!worker.HasExited,"unrelated Java process remained running");
+            }finally{
+                worker.StandardInput.Close();
+                if(!worker.WaitForExit(5000))throw new Exception("Build fixture did not exit.");
+            }
+        }
+    }
+    static async Task WaitForGameExit(string root){
+        for(int i=0;i<100&&GameActivity.IsRunning(root);i++)await Task.Delay(100);
+        if(GameActivity.IsRunning(root))throw new Exception("Game did not exit");
+    }
+    // Exercise the installed generator, including its batch variable escaping.
+    static void GenerateLaunchers(string folder,string runtime){
+        foreach(var action in new[]{"WriteLauncherPending","WriteSilentLauncherPending"}){
+            var info=new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"cmd.exe"),
+                @"/d /v:on /c mikohime\configurator\windows\Configurator.Generation.cmd "+action){
+                WorkingDirectory=folder,UseShellExecute=false,CreateNoWindow=true};
+            info.EnvironmentVariables["JavaPath"]=runtime;
+            info.EnvironmentVariables["JavaHomeLaunch"]=@"..\"+runtime;
+            info.EnvironmentVariables["LauncherOutputFile"]="Miko_Rouge.bat";
+            info.EnvironmentVariables["SilentLauncherOutputFile"]="Miko_Silent.bat";
+            using(var process=System.Diagnostics.Process.Start(info)){
+                process.WaitForExit();
+                if(process.ExitCode!=0)throw new Exception("Failed to generate test launchers: "+action);
+            }
+        }
+    }
+    static async Task TestLaunchMenu(Mikohime gui){
+        var folder=Directory.CreateDirectory(Path.Combine(output,"Vanilla "+Guid.NewGuid().ToString("N"))).FullName;
+        Directory.CreateDirectory(Path.Combine(folder,"starsector-core"));
+        File.WriteAllText(Path.Combine(folder,"starsector.exe"),"");
+        Package.Install(folder,Package.Changes(folder));
+        var bin=Directory.CreateDirectory(Path.Combine(folder,"Test Java 28","bin")).FullName;
+        File.Copy(Package.Exe,Path.Combine(bin,"java.exe"));
+        File.WriteAllText(Path.Combine(folder,"Miko_Simple.txt"),"com.fs.starfarer.StarfarerLauncher\r\n");
+        GenerateLaunchers(folder,"Test Java 28");
+        var fallback=gui.SavedLaunch(folder);
+        Assert(fallback.CreateNoWindow&&fallback.FileName.EndsWith(@"\bin\java.exe"),"silent launch stays hidden when javaw is missing");
+        Assert(gui.VanillaLaunch(folder).Arguments.Contains("Miko_Rouge.bat --launcher"),"dropdown targets the generated Rouge batch");
+        gui.game=folder;
+        var popup=(System.Windows.Controls.Primitives.Popup)gui.w.FindName("LaunchMenu");
+        var item=(Button)gui.w.FindName("Vanilla");
+        // WPF coerces Popup.IsOpen to false until its owning window is loaded.
+        gui.w.WindowStartupLocation=WindowStartupLocation.Manual;
+        gui.w.ShowInTaskbar=false;gui.w.ShowActivated=false;
+        gui.w.Left=-30000;gui.w.Top=-30000;
+        gui.w.Show();
+        await gui.w.Dispatcher.InvokeAsync(()=>{},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        foreach(int page in new[]{0,Mikohime.DoneStep}){
+            gui.Show(page);
+            Shot(gui,"menu-"+page);
+            var arrow=(Button)gui.w.FindName(page==0?"LaunchArrow":"PrimaryArrow");
+            arrow.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert(popup.IsOpen&&arrow.IsEnabled&&item.IsEnabled,"vanilla dropdown opens on page "+page);
+            var marker=Path.Combine(folder,"starsector-core","vanilla.txt");
+            item.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            for(int i=0;i<100&&!File.Exists(marker);i++)await Task.Delay(50);
+            await WaitForGameExit(folder);
+            Assert(!popup.IsOpen&&File.ReadAllText(marker)==@"@..\Miko_Simple.txt","dropdown launches with saved Mikohime settings on page "+page);
+            File.Delete(marker);
+            ((Button)gui.w.FindName("Theme")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
+        gui.w.Close();
+    }
+    static void TestSilentMode(string fixture){
+        var profile=Path.Combine(output,"Console "+Guid.NewGuid().ToString("N"));
+        var path=Path.Combine(profile,@"Mikohime\silent-mode.txt");
+        var app=new Mikohime(profile){game=fixture};
+        Func<CheckBox> setting=()=>Children<CheckBox>((StackPanel)app.w.FindName("Page"))
+            .Single(c=>((TextBlock)c.Content).Text=="Run game in silent mode");
+        Action<bool> choose=value=>{
+            var box=setting();
+            box.IsChecked=value;
+            box.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        };
+        app.Show(5);Shot(app,"logging-classic");
+        var hidden=app.SavedLaunch(fixture);
+        Assert(setting().IsChecked==true&&!File.Exists(path)&&hidden.CreateNoWindow&&hidden.FileName.EndsWith(@"\bin\javaw.exe")&&
+            app.VanillaLaunch(fixture).CreateNoWindow,"silent mode defaults on for both launches without creating a preference");
+        var original=app.draft.ToArray();
+        app.proof="reviewed";
+        choose(false);
+        ((Button)app.w.FindName("Theme")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Shot(app,"logging-orbital");
+        var visible=app.SavedLaunch(fixture);
+        var vanilla=app.VanillaLaunch(fixture);
+        Assert(setting().IsChecked==false&&visible.FileName.EndsWith(@"\bin\java.exe")&&!visible.CreateNoWindow&&
+            visible.Arguments==hidden.Arguments&&visible.WorkingDirectory==hidden.WorkingDirectory,
+            "unchecking silent mode selects console Java and preserves direct launch arguments");
+        Assert(!vanilla.CreateNoWindow&&vanilla.Arguments.Contains("Miko_Rouge.bat --launcher")&&
+            app.proof=="reviewed"&&app.draft.SequenceEqual(original),"console mode keeps Rouge and leaves the reviewed settings intact");
+        app=new Mikohime(profile){game=fixture};
+        app.draft["MIKO_JAVA_VERSION"]="17";
+        app.Show(5);
+        Assert(setting().IsChecked==false&&setting().IsEnabled&&!app.SavedLaunch(fixture).CreateNoWindow,
+            "console preference survives a restart and remains available with Java 17");
+        choose(true);
+        app=new Mikohime(profile){game=fixture};
+        app.Show(5);
+        Assert(setting().IsChecked==true&&app.SavedLaunch(fixture).CreateNoWindow&&app.VanillaLaunch(fixture).CreateNoWindow,
+            "rechecking silent mode persists for direct and vanilla launches");
+        File.WriteAllText(path,"?");
+        Assert(new Mikohime(profile).SavedLaunch(fixture).CreateNoWindow,"invalid preferences fall back to silent mode");
+    }
+    static async Task TestLaunch(Mikohime gui){
+        string fixture=Path.Combine(output,"Launch Test"),core=Path.Combine(fixture,"starsector-core");
+        var launch=(Button)gui.w.FindName("Launch");
+        Assert(!launch.IsEnabled,"preview cannot launch");
+        Assert(new FileInfo(Path.Combine(fixture,"starsector.exe")).Length==0,"isolated launch fixture");
+        var picker=Mikohime.GamePicker();
+        Assert(picker.Filter.Split('|')[1]=="starsector.exe;fr.bat;fr.exe"&&picker.CheckFileExists&&String.IsNullOrEmpty(picker.FileName),
+            "game picker lists all three launchers without preselecting a filename");
+        string frBat=Path.Combine(core,"fr.bat"),frExe=Path.Combine(core,"fr.exe");
+        if(!File.Exists(frBat))File.WriteAllBytes(frBat,new byte[0]);
+        if(!File.Exists(frExe))File.WriteAllBytes(frExe,new byte[0]);
+        Assert(Package.GameFolderForLauncher(Path.Combine(fixture,"Starsector.EXE"))==fixture&&
+            Package.GameFolderForLauncher(frBat)==fixture&&Package.GameFolderForLauncher(frExe)==fixture,
+            "Starsector and both Fast Rendering launchers resolve to the same installation");
+        Assert(Package.GameFolderForLauncher(Path.Combine(fixture,"Starsector-CORE","FR.BAT"))==fixture&&
+            Package.GameFolderForLauncher(Path.Combine(fixture,"Fr.Exe"))==fixture,"launcher matching handles filename case and game-root launchers");
+        Assert(Package.GameFolderForLauncher(Path.Combine(fixture,"unrelated.bat"))==null&&
+            Package.GameFolderForLauncher(Path.Combine(core,"fr.exe.bak"))==null&&
+            !Package.Game(Package.GameFolderForLauncher(Path.Combine(fixture,"mods","fr.exe"))),
+            "unrelated files and launchers outside the game layout are rejected");
+        gui.game=fixture;gui.Show(0);
+        Assert(!launch.IsEnabled&&!((Button)gui.w.FindName("LaunchArrow")).IsEnabled,"first setup needs Apply for both launch modes");
+        Assert(Mikohime.DisplayOptions("2560x1600","true","false")=="-DstartRes=2560x1600 -DstartFS=true -DstartSound=false"&&
+            Mikohime.DisplayOptions("1920x1080 & echo x","true","bad")=="-DstartRes=1280x720 -DstartFS=false -DstartSound=true","remembered display settings and safe defaults");
+        Package.Install(fixture,Package.Changes(fixture));
+        var first=new Mikohime(Path.Combine(output,"Test Preferences"));
+        await first.Connect(Package.GameFolderForLauncher(frBat));
+        var recommendations=(Button)first.w.FindName("AcceptScan");
+        Assert(first.game==null&&recommendations.Visibility==Visibility.Visible&&
+            (string)recommendations.Content=="Use recommendations","first-time setup still waits for confirmation");
+        recommendations.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert(first.game==fixture&&!((Button)first.w.FindName("Launch")).IsEnabled,"first-time setup still requires Review and Apply");
+        var simple=Path.Combine(fixture,"Miko_Simple.txt");
+        string initial="-Xmx768m\r\n-Dprobe=saved-settings\r\n-classpath .\r\ncom.fs.starfarer.StarfarerLauncher\r\n";
+        File.WriteAllText(simple,initial);
+        GenerateLaunchers(fixture,"Test Java 28");
+        TestSilentMode(fixture);
+        var silent=Path.Combine(fixture,"Miko_Silent.bat");
+        var launcher=File.ReadAllText(silent);
+        var rouge=Path.Combine(fixture,"Miko_Rouge.bat");
+        var rougeScript=File.ReadAllText(rouge);
+        File.WriteAllText(silent,launcher.Replace("%MIKO_START% ",""));
+        Assert(gui.SavedLaunch(fixture).Arguments.StartsWith("-DlaunchDirect=true "),"existing batch files work without regeneration in the GUI");
+        File.WriteAllText(silent,launcher.Replace("Test Java 28","Missing Java"));
+        File.WriteAllText(rouge, "\"..\\Test Java 28\\bin\\java.exe\" -DlaunchDirect=true %MIKO_VIDEO% @..\\Miko_Simple.txt\r\n");
+        var legacy=gui.VanillaLaunch(fixture);
+        Assert(legacy.FileName.EndsWith(@"\Test Java 28\bin\java.exe")&&legacy.Arguments==@"@..\Miko_Simple.txt"&&legacy.WorkingDirectory==core,
+            "older Rouge launchers use saved Java and arguments without direct mode");
+        File.WriteAllText(rouge,rougeScript+"\r\nrem unexpected command\r\n");
+        try{gui.VanillaLaunch(fixture);throw new Exception("Accepted an altered batch file");}
+        catch(IOException ex){Assert(ex.Message.Contains("differs"),"custom batch commands are not executed");}
+        File.WriteAllText(rouge,rougeScript);
+        var vanilla=gui.VanillaLaunch(fixture);
+        Assert(vanilla.WorkingDirectory==fixture&&vanilla.Arguments.Contains("Miko_Rouge.bat --launcher")&&vanilla.CreateNoWindow&&!vanilla.UseShellExecute,
+            "vanilla launcher selects Rouge even if Silent points to another runtime");
+        File.WriteAllText(silent,launcher);
+        var opening=new Mikohime(Path.Combine(output,"Test Preferences"));
+        var startup=opening.Connect(Package.GameFolderForLauncher(frExe));
+        var play=(Button)opening.w.FindName("Launch");
+        var draft=opening.draft;
+        Assert(!opening.busy&&!startup.IsCompleted&&play.IsEnabled&&((Grid)opening.w.FindName("ContentArea")).IsEnabled,"startup scan leaves navigation and direct launch enabled");
+        Shot(opening,"scanning");
+        ((Button)opening.w.FindName("Theme")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert(play.IsEnabled,"theme switch during startup preserves the active launcher");
+        play.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert(GameActivity.IsRunning(fixture)&&play.IsEnabled,"launch during startup scan");
+        await startup;
+        Assert(opening.game==fixture&&opening.draft!=draft&&opening.draft.Get("MIKO_HEAP_MIB")=="768"&&
+            opening.page==0&&((Border)opening.w.FindName("ScanBar")).Visibility==Visibility.Collapsed,
+            "saved settings automatically open on Home without a confirmation click");
+        Assert(play.IsEnabled&&File.ReadAllText(simple)==initial&&File.ReadAllText(silent)==launcher,
+            "automatic load preserves saved files and direct launch");
+        Shot(opening,"scan-ready");
+        var previous=opening.scan;
+        var rescan=opening.RescanGame();
+        opening.Show(1);
+        opening.draft["MIKO_HEAP_MIB"]="3840";
+        await Task.Delay(500);
+        Assert(!Directory.Exists(Path.Combine(fixture,".configure_me.lock")),"read scan does not take the writer lock");
+        await rescan;
+        Assert(opening.scan==previous&&opening.page==1&&opening.draft.Get("MIKO_HEAP_MIB")=="3840","rescan does not overwrite in-progress edits");
+        ((Button)opening.w.FindName("DismissScan")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert(opening.scan==previous&&opening.draft.Get("MIKO_HEAP_MIB")=="3840","dismiss keeps the current draft");
+        await WaitForGameExit(fixture);
+        Assert(File.ReadAllText(Path.Combine(core,"probe.txt"))=="saved-settings","launch during scan used saved profile");
+        var large=initial.Replace("-Xmx768m","-Xmx16384m\r\n-XX:+UseShenandoahGC");
+        File.WriteAllText(simple,large);
+        try{
+            var editor=new Mikohime(Path.Combine(output,"Test Preferences"));
+            var reading=editor.Connect(fixture);
+            editor.Show(1);
+            await reading;
+            var form=(StackPanel)editor.w.FindName("Page");
+            Assert(editor.page==1&&editor.game==fixture&&Children<TextBox>(form).First().Text=="16384"&&
+                editor.draft.Get("MIKO_GC")=="shenandoah"&&File.ReadAllText(simple)==large,
+                "automatic loading keeps the selected page, saved 16384 MiB heap and collector");
+            Shot(editor,"auto-loaded-heap");
+            var edited=new Mikohime(Path.Combine(output,"Test Preferences"));
+            reading=edited.Connect(fixture);
+            edited.Show(1);
+            Children<TextBox>((StackPanel)edited.w.FindName("Page")).First().Text="5120";
+            await reading;
+            var accept=(Button)edited.w.FindName("AcceptScan");
+            Assert(edited.game==null&&edited.draft.Get("MIKO_HEAP_MIB")=="5120"&&(string)accept.Content=="Load saved settings",
+                "startup protects edits made during the scan");
+            accept.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert(edited.game==fixture&&edited.page==1&&edited.draft.Get("MIKO_HEAP_MIB")=="16384",
+                "explicitly replacing preview edits opens the saved profile on the same page");
+        }finally{File.WriteAllText(simple,initial);}
+        using(var process=System.Diagnostics.Process.Start(vanilla)){
+            await Task.Run(()=>process.WaitForExit());
+            Assert(process.ExitCode==0&&File.ReadAllText(Path.Combine(core,"launcher.txt"))=="saved-settings",
+                "Rouge --launcher passes saved settings to Java without any direct launch flags");
+        }
+        foreach(string file in new[]{rouge,silent}){
+            int probes=Directory.GetFiles(core,"direct-*.txt").Length;
+            var cmd=new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"cmd.exe"),"/d /c "+Path.GetFileName(file)){
+                WorkingDirectory=fixture,UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true};
+            using(var process=System.Diagnostics.Process.Start(cmd)){
+                process.StandardInput.Close();
+                await Task.Run(()=>process.WaitForExit());
+                for(int i=0;i<80&&Directory.GetFiles(core,"direct-*.txt").Length==probes;i++)await Task.Delay(100);
+                Assert(process.ExitCode==0&&Directory.GetFiles(core,"direct-*.txt").Length==probes+1,Path.GetFileName(file)+" passes direct launch, video and sound arguments");
+            }
+            await WaitForGameExit(fixture);
+        }
+        gui.draft["MIKO_JAVA"]="Unsaved choice";
+        await DuringModBuild(Path.Combine(fixture,"Test Java 28"),async ()=>{
+            gui.Show(Mikohime.ReviewStep);
+            Assert(launch.IsEnabled&&((Button)gui.w.FindName("Primary")).IsEnabled&&!GameActivity.IsRunning(fixture),
+                "same-JDK mod build allows Apply and launch with a draft");
+            GameActivity.RequireClosed(fixture);
+            gui.Show(7);
+            var footer=(TextBlock)gui.w.FindName("Footer");
+            var area=(StackPanel)gui.w.FindName("Page");
+            var import=Children<Button>(area).First(b=>b.Content as string=="Import ZIP");
+            Assert(launch.IsEnabled&&import.IsEnabled&&footer.Text=="Rescan to detect manual installs."&&
+                !Children<TextBlock>(area).Any(t=>t.Text.Contains("Close Starsector")),
+                "Downloads shows no close-game warning with only a mod build running");
+            Shot(gui,"downloads-idle");
+            launch.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert(launch.IsEnabled&&GameActivity.IsRunning(fixture),"game identified while both Java processes run");
+            Assert(!import.IsEnabled&&footer.Text.Contains("Starsector is running")&&((Button)gui.w.FindName("LaunchArrow")).IsEnabled,
+                "launching from Downloads warns about installations and keeps both launch options available");
+            Shot(gui,"downloads-running");
+            await WaitForGameExit(fixture);
+            Assert(footer.Text=="Rescan to detect manual installs."&&import.IsEnabled&&gui.page==7,
+                "Downloads clears the warning and enables installs on exit without navigation");
+            Assert(launch.IsEnabled&&!GameActivity.IsRunning(fixture)&&File.ReadAllText(Path.Combine(core,"probe.txt"))=="saved-settings"&&
+                gui.draft.Get("MIKO_JAVA")=="Unsaved choice","game exited, IDE build continues, saved launch and draft both preserved");
+        });
+        gui.Show(0);Shot(gui,"launch-home");
+        Assert(launch.IsEnabled,"launch available on home with saved settings");
+        var start=gui.SavedLaunch(fixture);
+        Assert(start.WorkingDirectory==core && start.Arguments.StartsWith("-DlaunchDirect=true -DstartRes=")&&start.Arguments.EndsWith(@" @..\Miko_Simple.txt") && start.CreateNoWindow && !start.UseShellExecute && start.FileName.EndsWith(@"\Test Java 28\bin\javaw.exe"),"saved Java, arguments, working directory and silent launch");
+        gui.Show(2);Assert(launch.IsEnabled,"sidebar launch from another page");
+        launch.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert(launch.IsEnabled,"launch remains enabled during gameplay");
+        int before=Directory.GetFiles(core,"direct-*.txt").Length;
+        launch.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        launch.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        for(int i=0;i<50&&Directory.GetFiles(core,"direct-*.txt").Length<before+2;i++)await Task.Delay(50);
+        Assert(Directory.GetFiles(core,"direct-*.txt").Length>=before+2,"additional concurrent launches use direct mode");
+        Assert(GameActivity.IsRunning(fixture)&&!GameActivity.IsRunning(root),"running state applies only to this installation");
+        Func<string> gameArgs=()=>"\""+start.FileName+"\" "+start.Arguments;
+        Func<string> unrelated=()=>{throw new Exception("Unrelated command line queried");};
+        Assert(GameActivity.Matches(fixture,start.FileName,gameArgs)&&!GameActivity.Matches(root,start.FileName,unrelated),"external runtime path matching");
+        Assert(GameActivity.Matches(fixture,Path.Combine(fixture,"starsector.exe"),unrelated)&&
+            GameActivity.Matches(fixture,Path.Combine(core,"fr.exe"),unrelated),"native launchers identified without Java command lines");
+        Assert(!GameActivity.Matches(fixture,start.FileName,()=>null)&&
+            !GameActivity.GameCommand(fixture,@"java.exe -Dname=com.fs.starfarer.StarfarerLauncher org.gradle.launcher.daemon.bootstrap.GradleDaemon")&&
+            !GameActivity.GameCommand(fixture,@"java.exe -classpath ""C:\Games\Starsector\starfarer.api.jar"" org.jetbrains.jps.cmdline.Launcher com.fs.starfarer.StarfarerLauncher")&&
+            !GameActivity.GameCommand(fixture,@"java.exe @C:\Other\Miko_Simple.txt")&&
+            !GameActivity.GameCommand(fixture,@"java.exe -jar mod-builder.jar @..\Miko_Simple.txt")&&
+            !GameActivity.GameCommand(fixture,@"java.exe @idea_arg_file org.example.Compiler"),
+            "IDE workers, Gradle, unrelated argument files and inaccessible commands are not games");
+        File.WriteAllText(Path.Combine(fixture,"vmparams"),"-cp . org.gradle.Main");
+        Assert(!GameActivity.GameCommand(fixture,"java.exe @vmparams"),"unrelated vmparams file does not count as Starsector");
+        File.WriteAllText(Path.Combine(core,"fr.vmparams"),"-cp . com.fs.starfarer.StarfarerLauncher");
+        Assert(GameActivity.GameCommand(fixture,"java.exe @\""+simple+"\"")&&
+            GameActivity.GameCommand(fixture,@"javaw.exe ""@..\Miko_Simple.txt""")&&
+            GameActivity.GameCommand(fixture,@"javaw.exe @fr.vmparams")&&
+            GameActivity.GameCommand(fixture,@"java.exe -cp ""C:\Game Files\core.jar"" com.fs.starfarer.StarfarerLauncher"),
+            "quoted, absolute, FR and direct Java game launches detected");
+        gui.Show(Mikohime.ReviewStep);Assert(((Button)gui.w.FindName("Primary")).IsEnabled,"Apply enabled while game runs");
+        gui.Show(4);
+        Assert(Children<Button>((StackPanel)gui.w.FindName("Page")).Single(b=>(string)b.Content=="Save AFAP settings").IsEnabled,"AFAP settings enabled while running");
+        foreach(string action in new[]{"Import_Prepatcher"}){
+            try{await Engine.Run(fixture,action,new Fields());throw new Exception("Running game accepted "+action);}
+            catch(IOException ex){Assert(ex.Message.Contains("Close Starsector"),"backend blocked "+action+" while running");}
+        }
+        try{Package.Install(fixture,new List<string>());throw new Exception("Package install accepted");}
+        catch(IOException ex){Assert(ex.Message.Contains("Close Starsector"),"package writes blocked while game runs");}
+        gui.Show(7);Assert(launch.IsEnabled,"launch stays available across navigation");
+        var downloadsHint=(TextBlock)gui.w.FindName("Footer");
+        Assert(downloadsHint.Text.Contains("Starsector is running"),"Downloads detects active concurrent instances on page entry");
+        await WaitForGameExit(fixture);
+        Assert(downloadsHint.Text=="Rescan to detect manual installs.","Downloads returns to idle after concurrent instances exit");
+        Assert(launch.IsEnabled&&File.ReadAllText(Path.Combine(core,"probe.txt"))=="saved-settings","Java started with saved arguments and exited");
+        Assert(File.ReadAllText(simple)==initial&&gui.draft.Get("MIKO_JAVA")=="Unsaved choice","saved files and draft retained");
+        gui.Show(Mikohime.ReviewStep);Assert(((Button)gui.w.FindName("Primary")).IsEnabled,"Apply enabled after process exits");
+        launch.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert(launch.IsEnabled&&GameActivity.IsRunning(fixture),"relaunch starts after exit");
+        await WaitForGameExit(fixture);
+        Assert(launch.IsEnabled&&!GameActivity.IsRunning(fixture),"relaunch releases write guard");
+        using(var external=System.Diagnostics.Process.Start(start)){
+            await Task.Delay(200);
+            gui.Show(Mikohime.ReviewStep);
+            Assert(!external.HasExited&&GameActivity.IsRunning(fixture)&&((Button)gui.w.FindName("Primary")).IsEnabled&&
+                !GameActivity.IsRunning(root),"independently started game Java is detected by installation");
+            await Task.Run(()=>external.WaitForExit());
+        }
+        Assert(!GameActivity.IsRunning(fixture),"external process exit clears write guard");
+        gui.Show(Mikohime.DoneStep);
+        var primary=(Button)gui.w.FindName("Primary");
+        Assert(primary.IsEnabled&&primary.Content.ToString()=="Launch Starsector"&&((Grid)gui.w.FindName("PrimarySplit")).Visibility==Visibility.Visible,"split launch available after apply");
+        File.WriteAllText(silent,launcher.Replace("Test Java 28","Missing Java"));
+        try{gui.SavedLaunch(fixture);throw new Exception("Missing runtime accepted");}
+        catch(IOException ex){Assert(ex.Message.Contains("missing"),"missing runtime detected");}
+        File.WriteAllText(silent,launcher.Replace("Test Java 28",@"..\Other"));
+        try{gui.SavedLaunch(fixture);throw new Exception("Unexpected path accepted");}
+        catch(IOException ex){Assert(ex.Message.Contains("unrecognized"),"unexpected launcher rejected");}
+    }
+    static void TestImport(){
+        var folder=Directory.CreateDirectory(Path.Combine(output,"Importer "+Guid.NewGuid().ToString("N"))).FullName;
+        var file=Path.Combine(folder,"miko_simple.txt");
+        Assert(!SavedConfig.Read(folder).Usable,"new game has no saved settings");
+        File.WriteAllText(file,"# -Xmx8192m\nnot a configuration");
+        Assert(!SavedConfig.Read(folder).Usable&&SavedConfig.Read(folder).Notes.Count>0,"bad file falls back with warning");
+        File.WriteAllText(file,@"#-Xmx16384m
+-Xmx2g -Xms896m -Xmx6G # user comment
+-XX:+UseZGC -XX:+AlwaysPreTouch -XX:UseAVX=0 -XX:+UseLargePages
+-XX:CompilerDirectivesFile=../mikohime/configurator/shared/java28/combat.json
+-javaagent:fr.jar -javaagent:fr-resource-cache-agent.jar=gameRoot=.
+""-javaagent:../mods/AFAP/agent/AFAPAgent.jar""
+""-javaagent:../mods/Patch With Spaces/agent/StarsectorPrepatcherAgent.jar""
+#-javaagent:../mikohime/configurator/shared/java28/logging.jar");
+        var gui=new Mikohime(Path.Combine(output,"Test Preferences"));
+        gui.scan.Patch.Add(new[]{"@PATCH","Patch With Spaces","0.24.2"});
+        gui.scan["LargePagesPrivilegeStatus"]="Assigned";
+        var saved=SavedConfig.Read(folder);gui.Restore(saved);
+        var d=gui.Prepare();
+        Assert(d.Get("MIKO_HEAP_MIB")=="6144"&&d.Get("MIKO_INITIAL_MIB")=="896"&&d.Get("MIKO_PRETOUCH")=="1","file-only import, quoted options, units, comments and last value");
+        Assert(d.Get("MIKO_GC")=="zgc"&&!d.ContainsKey("MIKO_COMPILER")&&d.Get("MIKO_ASYNC")=="0"&&d.Get("MIKO_DIAGNOSTICS")=="0","ZGC and logging restored without the retired compiler option");
+        Assert(d.Get("MIKO_OLD_CPU")=="1"&&d.Get("MIKO_LOW_CORE")=="1"&&d.Get("MIKO_LARGE_PAGES")=="1","CPU and large pages restored");
+        Assert(d.Get("MIKO_AFAP_FOLDER")=="AFAP"&&d.Get("MIKO_RESOURCE_CACHE")=="1"&&d.Get("GUI_PATCH")=="Patch With Spaces","saved agents matched to live scan");
+        gui.scan.Patch.Clear();gui.scan.Afap.Clear();gui.scan["LargePagesPrivilegeStatus"]="Not assigned";
+        gui.Reset();gui.Restore(saved);d=gui.Prepare();
+        Assert(d.Get("MIKO_AFAP")=="0"&&d.Get("MIKO_PREPATCHER")=="0"&&d.Get("MIKO_LARGE_PAGES")=="0"&&saved.Notes.Count>=3,"unavailable options disabled with warnings");
+        File.WriteAllText(file,"-Xmx8192m -Xms1024m --enable-final-field-mutation=ALL-UNNAMED");
+        gui.scan=Snapshot.Preview();gui.Reset();gui.Restore(SavedConfig.Read(folder));d=gui.Prepare();
+        Assert(d.Get("MIKO_GC")=="shenandoah","Java 28 profile without a saved collector uses the new default");
+        Assert(d.Get("MIKO_MEMORY_MODE")=="efficient"&&d.Get("MIKO_FAST_RENDERING")=="0"&&d.Get("MIKO_PREPATCHER")=="0"&&d.Get("MIKO_AFAP")=="0","inferred memory profile and installed but disabled agents");
+        File.WriteAllText(file,"-Xmx3g -XX:+UseG1GC --enable-final-field-mutation=ALL-UNNAMED");
+        gui.Reset();gui.Restore(SavedConfig.Read(folder));
+        Assert(gui.Prepare().Get("MIKO_GC")=="g1","existing Java 28 G1 selection overrides the new default");
+        File.WriteAllText(file,"-Xmx3g -XX:+UseShenandoahGC --enable-final-field-mutation=ALL-UNNAMED");
+        saved=SavedConfig.Read(folder);gui.Reset();gui.Restore(saved);
+        Assert(saved.Major=="28"&&gui.Prepare().Get("MIKO_GC")=="shenandoah","Java 28 Shenandoah imports without companion files");
+        File.WriteAllText(file,"-Xmx3g -XX:+UseShenandoahGC");
+        Assert(SavedConfig.Read(folder).Major=="27","recognize Java 27 profile");
+        File.WriteAllText(file,"-Xmx3g -XX:TieredStopAtLevel=4");
+        Assert(SavedConfig.Read(folder).Major=="17","recognize Java 17 profile");
+    }
+    static async Task TestShenandoah(Mikohime gui,string path){
+        var area=(StackPanel)gui.w.FindName("Page");
+        gui.Show(2);
+        var collector=Children<ComboBox>(area).First();
+        collector.SelectedIndex=3;
+        Assert(gui.Prepare().Get("MIKO_GC")=="shenandoah","choose Shenandoah for the existing tuned G1 profile");
+        var previous=File.ReadAllBytes(path);
+        await gui.BuildReview();
+        var options=SavedConfig.Arguments(gui.args);
+        Assert(previous.SequenceEqual(File.ReadAllBytes(path))&&gui.summary.Contains("shenandoah"),"Shenandoah review names the collector without writing the launcher");
+        Assert(options.Count(a=>a=="-XX:+UseShenandoahGC")==1&&!options.Contains("-XX:+UseG1GC")&&!options.Contains("-XX:+UseZGC")&&
+            !options.Contains("-XX:+ExplicitGCInvokesConcurrent")&&!options.Contains("-XX:MaxGCPauseMillis=20")&&
+            !options.Any(a=>a.StartsWith("-XX:Shenandoah")),"Java 28 uses one collector without tuned G1 or Java 27 tuning");
+        await gui.Save();
+        var saved=SavedConfig.Read(root);
+        Assert(saved.Info.Get("Garbage collector")=="shenandoah"&&saved.Has("-XX:+UseShenandoahGC")&&saved.Major=="28","Shenandoah persisted in saved arguments and configuration summary");
+        await gui.LoadGame(root,"");
+        gui.Show(2);
+        Assert(Children<ComboBox>(area).First().SelectedIndex==3&&gui.Prepare().Get("MIKO_GC")=="shenandoah","reopening Java 28 selects Shenandoah");
+        await gui.BuildReview();
+        Assert(gui.args==File.ReadAllText(path).Replace("\r","").Trim(),"reopening and reviewing Shenandoah reproduces the same JVM arguments");
+    }
+    static void TestArtworkPicker(Mikohime gui){
+        gui.Show(6);
+        var area=(StackPanel)gui.w.FindName("Page");
+        Func<ComboBox> menu=()=>Children<ComboBox>(area).Single();
+        Assert(SavedConfig.Art.Length==12&&menu().Items.Count==13,"twelve packaged backgrounds and Keep current, without duplicates");
+        foreach(var art in SavedConfig.Art){
+            menu().SelectedItem=art.Label;
+            Assert(gui.draft.Get("MIKO_BACKGROUND")==art.Id&&Children<Image>(area).Any(x=>x.Source!=null),
+                "preview "+art.File);
+        }
+        Shot(gui,gui.game==null?"preview-background":"installed-background");
+    }
+    static async Task TestInstalledArtwork(Mikohime gui){
+        string current=Path.Combine(root,"mikohime","launcher_bg.jpg");
+        var before=File.ReadAllBytes(current);
+        await gui.LoadGame(root,"");
+        TestArtworkPicker(gui);
+        var snowy=SavedConfig.Art.Single(a=>a.File.Contains("(Custom)"));
+        Assert(gui.draft.Get("MIKO_BACKGROUND")==snowy.Id,"snowy courtyard can be selected by its original filename");
+        await gui.BuildReview();
+        Assert(File.ReadAllBytes(current).SequenceEqual(before)&&gui.summary.Contains(snowy.File),"review preserves the existing artwork");
+        await gui.Save();
+        var selected=Path.Combine(root,"mikohime","bg",snowy.File);
+        Assert(File.ReadAllBytes(current).SequenceEqual(File.ReadAllBytes(selected)),"apply copies the exact courtyard JPEG");
+        await gui.LoadGame(root,"");
+        Assert(gui.draft.Get("MIKO_BACKGROUND")==snowy.Id,"saved courtyard choice restored after reopen");
+    }
+    static async Task TestBackups(){
+        string game=Path.Combine(output,"Backups "+Guid.NewGuid().ToString("N").Substring(0,8));
+        Action<string,string> write=(relative,content)=>{
+            string path=Path.Combine(game,relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllText(path,content);
+        };
+        Directory.CreateDirectory(Path.Combine(game,"starsector-core"));
+        write("starsector.exe","");
+        var gui=BackupHistory.Folder(game,"GUI");
+        var settings=BackupHistory.Folder(game,"Settings");
+        var components=BackupHistory.Folder(game,"Components");
+        const string old="Miko component backups";
+        for(int i=1;i<=4;i++){
+            string stamp="2026010"+i+"-154500-";
+            write("Miko GUI backup "+stamp+@"abcde\Configure_Me.cmd","old "+i);
+            write("Miko settings backup "+stamp+@"1234abcd\Miko_Simple.txt","old "+i);
+        }
+        write(old+@"\FastRendering-20260101-120000-12345678\starsector-core\fr.bat","one");
+        write(old+@"\Prepatcher-20260102-120000-12345678\mods\StarsectorPrepatcher\mod_info.json","two");
+        write(old+@"\VramOptimizer-20260103-120000-12345678\mods\VramOptimizer\mod_info.json","three");
+        const string jar="fr-resource-cache-agent-0.5.0-12345678.jar";
+        write(Path.Combine(old,jar),"old agent");
+        File.SetCreationTime(Path.Combine(game,old,jar),new DateTime(2026,1,4));
+        write(old+@"\notes.txt","mine");
+        write(@"Miko settings backup 20250101-000000-12345678\notes.txt","mine");
+        write(@"mikohime\backups\Settings\20240101-120000-123-12345678.pending\Miko_Simple.txt","in progress");
+        var changes=Package.Changes(game);
+        Assert(!Directory.Exists(gui)&&!Directory.Exists(components),"inspection leaves legacy backups alone");
+        Assert(Package.Install(game,changes)==""&&!Directory.GetDirectories(game,"Miko GUI backup *").Any(),"first install migrates existing history without creating a new copy");
+        Assert(Directory.GetDirectories(gui).Length==3&&!Directory.GetDirectories(gui,"20260101*").Any(),"GUI keeps the newest three by timestamp");
+        Assert(Directory.GetDirectories(settings).Length==4&&!Directory.GetDirectories(settings,"20260101*").Any()&&
+            File.ReadAllText(Path.Combine(settings,@"20260102-154500-1234abcd\Miko_Simple.txt"))=="old 2","three settings backups plus interrupted work preserved");
+        Assert(Directory.GetFileSystemEntries(components).Length==3&&!Directory.GetDirectories(components,"FastRendering-*").Any()&&
+            File.ReadAllText(Path.Combine(components,jar))=="old agent","one shared component history includes legacy cache JARs");
+        Assert(File.Exists(Path.Combine(game,old,"notes.txt"))&&File.Exists(Path.Combine(game,@"Miko settings backup 20250101-000000-12345678\notes.txt")),"unrelated folders and files stay in place");
+        for(int i=1;i<=4;i++){
+            write("Configure_Me.cmd","previous "+i);
+            string saved=Package.Install(game,Package.Changes(game));
+            Assert(Path.GetDirectoryName(saved)==gui&&File.ReadAllText(Path.Combine(saved,"Configure_Me.cmd"))=="previous "+i&&
+                Directory.GetDirectories(gui).Length==3,"installation backup "+i+" is accessible and rotated");
+        }
+        Assert(Package.Changes(game).Count==0&&Directory.GetDirectories(gui).Select(p=>File.ReadAllText(Path.Combine(p,"Configure_Me.cmd"))).OrderBy(v=>v)
+            .SequenceEqual(new[]{"previous 2","previous 3","previous 4"}),"rotation preserves the last three real package replacements");
+        string releases=Environment.GetEnvironmentVariable("MIKO_TEST_RELEASES");
+        if(String.IsNullOrEmpty(releases))return;
+        var zip=Directory.GetFiles(releases,"fast_rendering_v*.zip").Single();
+        var fields=new Fields{{"GUI_ARCHIVE",zip}};
+        await Engine.Run(game,"Import_FastRendering",fields);
+        Assert(Directory.GetFileSystemEntries(components).Length==3&&!Directory.GetDirectories(components,"FastRendering-*").Any(),"new component installation makes no backup");
+        write(@"starsector-core\fr.bat","previous launcher");
+        string result=await Engine.Run(game,"Import_FastRendering",fields);
+        string renderer=Directory.GetDirectories(components,"FastRendering-*").Single();
+        Assert(!renderer.EndsWith(".pending")&&result.Contains(renderer)&&File.ReadAllText(Path.Combine(renderer,@"starsector-core\fr.bat"))=="previous launcher"&&
+            Directory.GetFileSystemEntries(components).Length==3&&!Directory.GetDirectories(components,"Prepatcher-*").Any(),"successful component import rotates the shared history and reports the final path");
+    }
+    static async Task TestReopen(string path){
+        var content=File.ReadAllBytes(path);
+        var reopened=new Mikohime(Path.Combine(output,"Test Preferences"));await reopened.Connect(root);Shot(reopened,"restored");
+        Assert(reopened.game==root&&((Border)reopened.w.FindName("ScanBar")).Visibility==Visibility.Collapsed,
+            "reopening a generated profile goes directly to the saved settings");
+        var d=reopened.Prepare();
+        Assert(d.Get("MIKO_JAVA")=="jdk-28+29"&&d.Get("MIKO_HEAP_MIB")=="4096"&&d.Get("MIKO_INITIAL_MIB")=="1024"&&d.Get("MIKO_PRETOUCH")=="0","saved Java and explicit memory overrides");
+        Assert(d.Get("MIKO_GC")=="tuned"&&!d.ContainsKey("MIKO_COMPILER")&&d.Get("MIKO_ASYNC")=="1"&&d.Get("MIKO_DIAGNOSTICS")=="1","restored collector and diagnostics with JVM compiler defaults");
+        Assert(d.Get("MIKO_LOGGING")=="Reduced"&&d.Get("MIKO_BACKGROUND")=="gamma","saved logging and artwork");
+        string history=BackupHistory.Folder(root,"Settings");
+        Func<string[]> copies=()=>Directory.Exists(history)?Directory.GetDirectories(history).OrderBy(s=>s).ToArray():new string[0];
+        var before=copies();
+        await reopened.Refresh();
+        await reopened.BuildReview();
+        Assert(content.SequenceEqual(File.ReadAllBytes(path))&&File.ReadAllText(path).Replace("\r","").Trim()==reopened.args,"reopen, rescan and review reproduce all arguments");
+        await reopened.Save();
+        Assert(content.SequenceEqual(File.ReadAllBytes(path)),"unchanged Apply preserves Miko_Simple.txt byte for byte");
+        Assert(before.SequenceEqual(copies()),"rescan, review and unchanged Apply leave backup history alone");
+        await reopened.BuildReview();
+        string background=Path.Combine(root,@"mikohime\launcher_bg.jpg");
+        byte[] art=File.ReadAllBytes(background);
+        try{
+            File.AppendAllText(background,"outside edit");
+            try{await reopened.Save();throw new Exception("artwork was overwritten");}
+            catch(SettingsChangedException ex){Assert(ex.Message.Contains("launcher_bg.jpg")&&File.ReadAllBytes(background).Length>art.Length,"external artwork edit after review preserved");}
+        }finally{File.WriteAllBytes(background,art);}
+        try{
+            File.AppendAllText(path,"\r\n# external edit\r\n");
+            try{await reopened.Save();throw new Exception("stale apply accepted");}
+            catch(IOException ex){Assert(ex.Message.Contains("changed since review"),"external edit after review is protected");}
+            try{await reopened.BuildReview();throw new Exception("stale draft accepted");}
+            catch(IOException ex){Assert(ex.Message.Contains("changed since loading"),"external edit before review is protected");}
+        }finally{File.WriteAllBytes(path,content);}
+        foreach(string target in new[]{@"mikohime\mikohime.properties","Miko_Rouge.bat","Miko_Silent.bat","Miko_Info.txt"}){
+            string other=Path.Combine(root,target);
+            var bytes=File.ReadAllBytes(other);
+            try{
+                if(target=="Miko_Rouge.bat")File.Delete(other);
+                else File.AppendAllText(other,"\r\n# external change\r\n");
+                try{await reopened.BuildReview();throw new Exception("stale review accepted "+target);}
+                catch(SettingsChangedException ex){Assert(ex.Message.Contains(target)&&reopened.proof=="","outside change protected for "+target);}
+                if(target=="Miko_Rouge.bat"){
+                    var missing=SavedConfig.Read(root);File.WriteAllBytes(other,bytes);
+                    Assert(missing.Digest!=SavedConfig.Read(root).Digest,"missing and recreated files have different fingerprints");
+                }
+            }finally{File.WriteAllBytes(other,bytes);}
+        }
+        reopened.draft["MIKO_LOGGING"]="Minimal";
+        await reopened.BuildReview();reopened.Show(Mikohime.ReviewStep);Shot(reopened,"restored-review");
+        var old=copies();
+        await reopened.Save();Shot(reopened,"restored-done");
+        var backup=copies().Except(old).Single();
+        Assert(!backup.EndsWith(".pending")&&copies().Length<=3&&Children<Button>((StackPanel)reopened.w.FindName("Page")).Any(b=>b.Content as string=="Open settings backup"),"saved settings button opens the completed nested backup");
+        Assert(File.ReadAllBytes(Path.Combine(backup,"Miko_Simple.txt")).SequenceEqual(content)&&File.Exists(Path.Combine(backup,"mikohime","mikohime.properties")),"original settings backed up intact");
+        var reloaded=SavedConfig.Read(root);
+        Assert(reloaded.Logging=="Minimal"&&reloaded.Heap("-Xmx")==4096&&reloaded.Background=="gamma","one-setting edit persisted without resetting others");
+    }
+    static async Task TestPerf(Mikohime gui,string session){
+        var folder=Path.Combine(output,"Perf Test");
+        var core=Path.Combine(folder,"starsector-core",session);
+        Assert(new FileInfo(Path.Combine(folder,"starsector.exe")).Length==0,"isolated perf fixture");
+        var area=(StackPanel)gui.w.FindName("Page");
+        var action=(Button)gui.w.FindName("Primary");
+        Func<string,Button> button=name=>Children<Button>(area).First(b=>b.Content as string==name);
+        Action<Button> click=b=>b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Func<int,ComboBox> choice=n=>Children<ComboBox>(area).ElementAt(n);
+        Action<int,bool> check=(n,on)=>{
+            var box=Children<CheckBox>(area).ElementAt(n);
+            box.IsChecked=on;box.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        };
+        gui.Show(Mikohime.PerfPage);
+        Assert(action.Content as string=="Choose game","preview cannot measure the sample runtime");
+        gui.game=folder;
+        gui.scan=new Snapshot("@DATA|JavaPath|Test Java 28\n@DATA|JavaVersion|28\n@JAVA|Test Java 28|28|28-test");
+        gui.Reset();gui.Show(Mikohime.PerfPage);
+        var original=gui.draft.ToArray();
+        var files=Directory.GetFiles(folder,"*",SearchOption.AllDirectories).ToArray();
+        gui.proof="reviewed";
+        Shot(gui,"perf-classic");
+        Assert(Children<CheckBox>(area).Count()==4&&action.IsEnabled,"four Java 28 collector choices");
+        check(1,false);check(2,false);check(3,false);
+        Assert(!action.IsEnabled,"at least two collectors required");
+        check(1,true);check(2,true);check(3,true);
+        var sample=PerfProbe.Parse("GC(1) Pause Full 45ms\nMIKO_BEGIN\nGC(2) Pause Young 3.125ms\nGC(3) Y: Pause Mark Start 0.100ms\nMIKO_END\nGC(4) Pause 50ms\nMIKO_RESULT 1000 2000000000 3000000 5000000\n");
+        Assert(sample.Rate==500&&sample.P99==3&&sample.Pause==3.125&&sample.Worst==5,"warm-up and shutdown pauses excluded, units correct");
+        Assert(Double.IsNaN(PerfProbe.Parse("MIKO_BEGIN\nMIKO_END\nMIKO_RESULT 1000 2000000000 3000000 5000000\n").Pause),"missing pause data is not a zero");
+        Assert(PerfProbe.Arguments("28","tuned",false,false).Contains("-XX:MaxGCPauseMillis=20")&&
+            PerfProbe.Arguments("27","shenandoah",true,true).Contains("-XX:UseAVX=0")&&
+            !PerfProbe.Arguments("28","shenandoah",true,false).Contains("CICompilerCount")&&
+            !PerfProbe.Arguments("17","g1",true,false).Contains("CompactObjectHeaders"),"profile flags and legacy Java compatibility");
+        click(action);
+        Assert(gui.busy&&!gui.perfReady.IsCompleted,"test starts asynchronously");
+        await Task.Delay(300);
+        Shot(gui,"perf-running");
+        click((Button)gui.w.FindName("Cancel"));
+        await gui.perfReady;
+        Assert(!gui.busy&&gui.perfResults.Count==0&&gui.proof=="reviewed","cancel discards unfinished results");
+        click(action);await gui.perfReady;
+        foreach(var row in gui.perfResults){
+            Assert(row.Error==null&&row.Runs.Count==1&&row.Runs[0].Rate>0&&row.Runs[0].P99>0&&row.Runs[0].Pause>0,
+                "measured "+row.Key+" with an observed pause "+row.Error);
+        }
+        Assert(gui.perfResults.Count==4&&gui.draft.SequenceEqual(original)&&gui.proof=="reviewed","measurements never alter the draft");
+        Shot(gui,"perf-results");
+        click((Button)gui.w.FindName("Theme"));Shot(gui,"perf-results-orbital");
+        Shot(gui,"perf-results-small",754,493);
+        Assert(Children<Button>(area).Any(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="Shenandoah In draft"),"Perf Test marks the default Shenandoah row");
+        click(Children<Button>(area).Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="Tuned G1 Use in draft"));
+        Assert(gui.draft.Get("MIKO_GC")=="tuned"&&gui.proof==""&&original.Count(p=>gui.draft[p.Key]!=p.Value)==1,"explicit selection changes only collector and invalidates review");
+        Assert(action.Content as string=="Review and Apply Settings","draft selection offers explicit review");
+        gui.Show(2);gui.Show(Mikohime.PerfPage);
+        Assert(gui.perfResults.Count==4,"results retained while navigating");
+        choice(0).SelectedIndex=1;
+        choice(1).SelectedIndex=1;
+        Assert(gui.perfResults.Count==0&&action.IsEnabled,"changing comparisons clears stale scores");
+        click(action);await gui.perfReady;
+        Assert(gui.perfResults.Count==2&&gui.perfResults.All(r=>r.Error==null&&r.Runs.Count==3),"three rotated passes for each CPU mode");
+        Shot(gui,"perf-cpu");
+        click(button("Use in draft"));
+        Assert(gui.draft.Get("MIKO_LOW_CORE")=="1"&&gui.draft.Get("MIKO_GC")=="tuned","CPU choice keeps collector");
+        choice(0).SelectedIndex=2;
+        string[] paths=new[]{"tuned test.jfr","incomplete.jfr","broken.jfr"}.Select(f=>Path.Combine(core,f)).ToArray();
+        var before=paths.Select(File.GetLastWriteTimeUtc).ToArray();
+        await gui.CompareRecordings(paths);
+        Shot(gui,"perf-recordings");
+        var details=String.Join("\n",Children<TextBlock>(area).Select(t=>t.Text));
+        Assert(details.Contains("Tuned G1")&&details.Contains("ZGC")&&details.Contains("12.00 ms")&&details.Contains("18.00 ms"),"real JFR metadata and phase p99 exclude paused frames");
+        Assert((details.Contains("(thread)")||details.Contains("(frames)"))&&details.Contains("To title   —")&&details.Contains("Could not read this recording"),"matched markers, missing title and bad input handled separately");
+        Assert(before.SequenceEqual(paths.Select(File.GetLastWriteTimeUtc))&&files.SequenceEqual(Directory.GetFiles(folder,"*",SearchOption.AllDirectories)),
+            "no game files or recordings written and no history.csv created");
+        gui.draft["MIKO_JAVA_VERSION"]="17";
+        gui.scan.Java[0][2]="17";gui.Show(Mikohime.PerfPage);
+        Assert(!choice(0).IsEnabled&&choice(0).SelectedIndex==1&&action.IsEnabled,"Java 17 offers only CPU tests");
+        if(File.Exists(Path.Combine(folder,@"Test Java 17\bin\java.exe"))){
+            gui.draft["MIKO_JAVA"]="Test Java 17";
+            gui.scan.Java[0][1]="Test Java 17";
+            gui.Show(Mikohime.PerfPage);
+            choice(1).SelectedIndex=0;
+            click(action);await gui.perfReady;
+            Assert(gui.perfResults.Count==2&&gui.perfResults.All(r=>r.Error==null&&r.Runs.Count==1),"both CPU modes run with the game Java 17 runtime");
+        }
+        gui.draft["MIKO_JAVA"]=@"..\untrusted";gui.Show(Mikohime.PerfPage);
+        Assert(action.Content as string=="Java & memory","unverified Java cannot run");
+    }
+    static async Task TestCustomJava(Mikohime gui,string exe,string major){
+        var folder=Directory.CreateDirectory(Path.Combine(output,"Custom JVM "+Guid.NewGuid().ToString("N"))).FullName;
+        Directory.CreateDirectory(Path.Combine(folder,"starsector-core"));
+        Directory.CreateDirectory(Path.Combine(folder,"mods"));
+        File.WriteAllText(Path.Combine(folder,"starsector.exe"),"");
+        Package.Install(folder,Package.Changes(folder));
+        var opening=gui.Connect(folder);
+        gui.Show(1);
+        var preview=(StackPanel)gui.w.FindName("Page");
+        Assert(Children<Button>(preview).Single(b=>b.Content as string=="Browse for java.exe").IsEnabled,"Java picker enabled while scanning");
+        Children<TextBox>(preview).First().Text="3072";
+        await gui.UseJavaFile(exe);
+        await opening;
+        Assert(gui.game==folder&&gui.draft.Get("MIKO_HEAP_MIB")=="3072"&&!File.Exists(Path.Combine(folder,"Miko_Simple.txt")),"choosing Java during first setup preserves the draft and writes no launcher");
+        string home=gui.draft.Get("MIKO_JAVA");
+        Assert(Path.IsPathRooted(home)&&Engine.JavaHome(home),"external Java selected from a local path");
+        foreach(string invalid in new[]{@"..\Other",@"\\host\jdk",@"C:\Java\..\bin",@"C:\%TEMP%\jdk",@"C:\jdk&cmd",@"C:relative","."})
+            Assert(!Engine.JavaHome(invalid),"invalid Java path rejected "+invalid);
+        gui.Show(1);
+        Shot(gui,"custom-jdk");
+        Assert(gui.draft.Get("MIKO_JAVA_VERSION")==major&&gui.draft.Get("MIKO_JAVA")==home,"detected Java "+major);
+        gui.draft["MIKO_HEAP_MIB"]="1024";
+        if(new[]{"17","27","28"}.Contains(major))gui.draft["MIKO_COMPAT"]="1";
+        gui.draft["MIKO_LOW_CORE"]="0";
+        Assert(gui.Prepare().Get("MIKO_GC")=="default"&&gui.Prepare().Get("MIKO_AFAP")=="0","runtime defaults and no version-specific agents");
+        await gui.BuildReview();
+        Assert(!gui.args.Contains("-XX:")&&!gui.args.Contains("java28/")&&gui.summary.Contains("Compatibility profile"),"portable VM defaults");
+        Assert(!gui.warnings.Contains("FINDSTR")&&!gui.warnings.Contains(".pending:"),"external Java launcher validation stays quiet");
+        gui.Show(Mikohime.PerfPage);
+        var area=(StackPanel)gui.w.FindName("Page");
+        var check=Children<CheckBox>(area).ToArray();
+        Assert(check.Length==5,"collector tests include runtime default");
+        foreach(var c in check.Skip(2)){c.IsChecked=false;c.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));}
+        ((Button)gui.w.FindName("Primary")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await gui.perfReady;
+        Assert(gui.perfResults.Count==2&&gui.perfResults.All(r=>r.Error==null&&r.Runs.Count==1),"JDK default and G1 measured on Java "+major);
+        Shot(gui,"custom-jdk-perf");
+        Children<Button>(area).First(b=>b.Content as string=="Use in draft").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert(gui.Prepare().Get("MIKO_GC")=="g1"&&gui.proof=="","explicit benchmark selection for custom Java");
+        gui.draft["MIKO_LOW_CORE"]="1";
+        await gui.BuildReview();
+        Assert(gui.args.Contains("-XX:+UseG1GC")&&gui.args.Contains("-XX:ConcGCThreads=1")&&!gui.args.Contains("CICompilerCount")&&!gui.args.Contains("CompactObjectHeaders"),"compatibility flags validated");
+        await gui.Save();
+        var saved=SavedConfig.Read(folder);
+        Assert(saved.Runtime==home&&saved.Major==major&&saved.FromLauncher,"saved external runtime and actual major");
+        var reopened=new Mikohime(Path.Combine(output,"Test Preferences"));
+        await reopened.LoadGame(folder,"");
+        Assert(reopened.draft.Get("MIKO_JAVA")==home&&reopened.Prepare().Get("MIKO_GC")=="g1","restore selected runtime and collector on reopen");
+        Assert(reopened.SavedLaunch(folder).FileName.StartsWith(home+"\\bin\\")&&reopened.VanillaLaunch(folder).Arguments.Contains("--launcher"),"both launch paths accept the external Java selection");
+        var start=reopened.SavedLaunch(folder);
+        Assert(GameActivity.Matches(folder,start.FileName,()=>"\""+start.FileName+"\" "+start.Arguments)&&
+            !GameActivity.Matches(folder,start.FileName,()=>@"java.exe @C:\Other\Miko_Simple.txt")&&
+            !GameActivity.Matches(folder,start.FileName,()=>@"java.exe -cp idea.jar org.jetbrains.jps.cmdline.Launcher"),"shared Java process detection requires this game’s argument file");
+        await reopened.BuildReview();
+        Assert(reopened.args==gui.args,"review round trip on external Java");
+        var edited=new Mikohime(Path.Combine(output,"Test Preferences"));
+        var reading=edited.Connect(folder);
+        edited.Show(1);
+        var form=(StackPanel)edited.w.FindName("Page");
+        Children<TextBox>(form).First().Text="16384";
+        await reading;
+        Assert(edited.game==null&&Children<Button>(form).Single(b=>b.Content as string=="Browse for java.exe").IsEnabled,"Browse remains enabled with pending saved settings and preview edits");
+        try{await edited.UseJavaFile(Path.Combine(folder,"starsector.exe"));throw new Exception("Invalid Java selection accepted");}
+        catch(IOException){Assert(edited.game==null&&edited.draft.Get("MIKO_HEAP_MIB")=="16384","invalid Java selection keeps the pending draft");}
+        var original=File.ReadAllBytes(Path.Combine(folder,"Miko_Simple.txt"));
+        await edited.UseJavaFile(exe);
+        Assert(edited.game==folder&&edited.draft.Get("MIKO_JAVA")==home&&edited.draft.Get("MIKO_HEAP_MIB")=="16384"&&
+            edited.Prepare().Get("MIKO_GC")=="g1"&&original.SequenceEqual(File.ReadAllBytes(Path.Combine(folder,"Miko_Simple.txt"))),
+            "Browse merges the selected JDK and preview heap with saved settings without applying");
+        var unknown=new Mikohime(Path.Combine(folder,"Other user"));
+        await unknown.LoadGame(folder,"");
+        Assert(unknown.scan.Java.Count==0,"a copied launcher does not probe an external executable");
+        bool refused=false;
+        try{unknown.SavedLaunch(folder);}catch(IOException){refused=true;}
+        Assert(refused,"an unfamiliar external Java must be chosen first");
+        var changed=reopened.Prepare();
+        changed["GUI_EXPECTED_JAVA"]="999";
+        refused=false;
+        try{await Engine.Run(folder,"review",changed);}catch(IOException e){refused=e.Message.Contains("version changed");}
+        Assert(refused,"a runtime changed since scan requires a new review");
+        changed=reopened.Prepare();
+        changed["MIKO_GC"]="unsupported";
+        refused=false;
+        try{await Engine.Run(folder,"review",changed);}catch(IOException e){refused=e.Message.Contains("Unknown collector");}
+        Assert(refused&&SavedConfig.Read(folder).Digest==saved.Digest,"invalid collector rejected without changing the saved profile");
+    }
+    static async Task Test(){
+        var argv=Environment.GetCommandLineArgs();
+        if(argv.Contains("--consent")){await TestConsent();return;}
+        if(argv.Contains("--theme")){await TestTheme(Path.Combine(output,"Theme "+Guid.NewGuid().ToString("N")));return;}
+        var gui=new Mikohime(Path.Combine(output,"Test Preferences"));var screen=(Grid)gui.w.Content;
+        // Consent is local to this test window. Only the explicit live tests use HTTP.
+        if(!argv.Any(a=>a=="--updates-live"||a=="--all-live"||a=="--live-versions"))
+            gui.releases.Read=url=>Task.FromResult<string>(null);
+        if(argv.Any(a=>new[]{"--updates","--updates-live","--all","--all-live","--versions","--live-versions"}.Contains(a)))
+            gui.SetInternet(true);
+        if(argv.Contains("--updates")||argv.Contains("--updates-live")){await TestHomeUpdates(gui,argv.Contains("--updates-live"));return;}
+        if(argv.Contains("--java-batch")){await TestJavaBatch(gui,argv.Last());return;}
+        if(argv.Contains("--all")||argv.Contains("--all-live")){await TestInstallAll(gui,argv.Contains("--all-live"));return;}
+        if(argv.Contains("--cache")){await TestCacheReset(gui);return;}
+        if(argv.Contains("--backups")){await TestBackups();return;}
+        if(argv.Contains("--dds")){await TestDdsCreator(gui);return;}
+        if(argv.Contains("--perf")){await TestPerf(gui,argv.Last());return;}
+        if(argv.Contains("--custom-java")){await TestCustomJava(gui,argv[2],argv[3]);return;}
+        if(argv.Contains("--launch")){await TestLaunch(gui);return;}
+        if(argv.Contains("--launch-menu")){await TestLaunchMenu(gui);return;}
+        if(argv.Contains("--versions")||argv.Contains("--live-versions")){await TestVersions(gui,argv.Contains("--live-versions"));return;}
+        gui.releases.Read=u=>Task.FromResult("1.0.0");
+        for(int i=0;i<Mikohime.ReviewStep;i++){
+            gui.Show(i);Shot(gui,"view"+i);
+            if(i==6)Assert(Children<Image>((StackPanel)gui.w.FindName("Page")).Any(x=>x.Source!=null),"launcher background renders independently of header art");
+        }
+        TestArtworkPicker(gui);
+        gui.Show(1);Shot(gui,"edit");
+        var area=(StackPanel)gui.w.FindName("Page");
+        Children<TextBox>(area).First().Text="256";
+        bool caught=false;
+        try{gui.Prepare();}catch(IOException){caught=true;}
+        Assert(caught,"invalid heap blocked");
+        gui.Reset();gui.Show(2);Shot(gui,"performance");
+        Assert(Children<ComboBox>(area).Count()==1&&!gui.Prepare().ContainsKey("MIKO_COMPILER"),"Performance only offers the collector selector");
+        Assert(gui.Prepare()["MIKO_GC"]=="shenandoah"&&Children<ComboBox>(area).First().SelectedItem.ToString().StartsWith("Shenandoah"),"Shenandoah selected by default on Java 28");
+        Children<ComboBox>(area).First().SelectedIndex=0;
+        Assert(gui.Prepare()["MIKO_GC"]=="g1","G1 is still selectable");
+        Children<ComboBox>(area).First().SelectedIndex=2;
+        Assert(gui.Prepare()["MIKO_GC"]=="zgc","collector selection");
+        var collector=Children<ComboBox>(area).First();
+        collector.SelectedIndex=3;
+        Assert(collector.SelectedItem.ToString().Contains("Recommended")&&gui.Prepare()["MIKO_GC"]=="shenandoah","Shenandoah is recommended on Java 28");
+        Shot(gui,"shenandoah");
+        gui.Show(3);Shot(gui,"agents");
+        var fr=Children<CheckBox>(area).First();
+        fr.IsChecked=false;fr.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert(gui.Prepare()["MIKO_RESOURCE_CACHE"]=="0"&&gui.Prepare()["MIKO_AFAP"]=="0","rendering dependencies");
+        gui.Show(1);Shot(gui,"edit");Children<ComboBox>(area).First().SelectedIndex=1;
+        Assert(!gui.Prepare().ContainsKey("MIKO_GC"),"Java 27 keeps its own collector preset");
+        Children<ComboBox>(area).First().SelectedIndex=2;
+        Assert(!gui.Prepare().ContainsKey("MIKO_GC"),"Java 17 ignores Java 28 options");
+        gui.Show(0);Shot(gui,"home");Log("PASS all WPF pages");
+        if(Environment.GetCommandLineArgs().Contains("--views"))return;
+        TestImport();
+        Assert(Path.GetFileName(root)=="Game Test" && new FileInfo(Path.Combine(root,"starsector.exe")).Length==0,"isolated fixture");
+        var changes=Package.Changes(root);
+        var artwork=Path.Combine(root,"mikohime","launcher_bg.jpg");
+        var before=File.Exists(artwork)?File.ReadAllBytes(artwork):null;
+        if(changes.Count>0)Package.Install(root,changes);
+        Assert(Package.Changes(root).Count==0,"embedded installer in path with spaces");
+        Assert(before==null?File.Exists(artwork):before.SequenceEqual(File.ReadAllBytes(artwork)),"installer creates or preserves background");
+        if(argv.Contains("--backgrounds")){await TestInstalledArtwork(gui);return;}
+        var data=await Engine.Run(root,"scan",new Fields());
+        Log(data);
+        gui.game=root;gui.scan=new Snapshot(data);gui.Reset();gui.Show(0);Shot(gui,"live");
+        Assert(gui.draft.Get("MIKO_JAVA_VERSION")=="28","Java 28 detected");
+        var path=Path.Combine(root,"Miko_Simple.txt");
+        string existing=File.Exists(path)?File.ReadAllText(path):null;
+        gui.draft["MIKO_HEAP_MIB"]="4096";gui.draft["MIKO_GC"]="tuned";
+        gui.draft["MIKO_INITIAL_MIB"]="1024";gui.draft["MIKO_PRETOUCH"]="0";gui.draft["MIKO_DIAGNOSTICS"]="1";
+        gui.draft["MIKO_BACKGROUND"]="gamma";gui.draft["MIKO_LOGGING"]="Reduced";
+        await gui.BuildReview();gui.Show(Mikohime.ReviewStep);Shot(gui,"review");
+        Assert(!gui.warnings.Contains("FINDSTR")&&!gui.warnings.Contains(".pending:"),"local Java launcher validation stays quiet");
+        Assert((File.Exists(path)?File.ReadAllText(path):null)==existing,"review non-destructive");
+        Assert(gui.args.Contains("-Xmx4096m") && gui.args.Contains("-Xms1024m") && !gui.args.Contains("CompilerDirectivesFile")&&!gui.args.Contains("CICompilerCount"),"preview heap with default compiler settings");
+        string proof=gui.proof;
+        gui.proof="different";
+        try{await gui.Save();throw new Exception("Mismatch should fail");}catch(IOException ex){Assert(ex.Message.Contains("changed since review"),"stale review refused: "+ex.Message);}
+        gui.proof=proof;
+        await DuringModBuild(Path.Combine(root,"jdk-28+29"),async ()=>{
+            gui.Show(Mikohime.ReviewStep);
+            Assert(((Button)gui.w.FindName("Primary")).IsEnabled,"mod build leaves Apply enabled for the first save");
+            GameActivity.Track(root,true);
+            try{
+                gui.Show(Mikohime.ReviewStep);
+                Assert(((Button)gui.w.FindName("Primary")).IsEnabled,"Apply stays enabled during gameplay");
+                await gui.Save();
+                Assert(File.Exists(path)&&gui.page==Mikohime.DoneStep,"settings saved with both a game and unrelated Java build running");
+            }finally{GameActivity.Track(root,false);}
+        });
+        Assert(File.ReadAllText(path).Replace("\r","").Trim()==gui.args,"review equals saved arguments");
+        Assert(File.ReadAllText(path).Contains("MaxGCPauseMillis=20"),"tuned G1");
+        Assert(File.ReadAllBytes(Path.Combine(root,"mikohime","launcher_bg.jpg")).SequenceEqual(File.ReadAllBytes(Path.Combine(root,"mikohime","bg","gamma_bg.jpg"))),"artwork applied");
+        Assert(File.Exists(Path.Combine(root,"Miko_Silent.bat"))&&File.Exists(Path.Combine(root,"Miko_Rouge.bat")),"both launchers");
+        Assert(!Directory.Exists(Path.Combine(root,".configure_me.lock"))&&!Directory.GetFiles(root,"*.pending").Any(),"transaction cleanup");
+        Shot(gui,"complete");
+        await TestReopen(path);
+        await gui.LoadGame(root,"");
+        await TestShenandoah(gui,path);
+        string releases=Environment.GetEnvironmentVariable("MIKO_TEST_RELEASES");
+        if(!String.IsNullOrEmpty(releases)){
+            gui.Show(7);Shot(gui,"downloads-before");
+            foreach(var item in new Dictionary<string,string>{{"FastRendering","fast_rendering_v*.zip"},{"Prepatcher","StarsectorPrepatcher-*.zip"},{"VramOptimizer","VramOptimizer-win-x64-sc.zip"}}){
+                string action="Import_"+item.Key;
+                var fields=new Fields{{"GUI_ARCHIVE",Directory.GetFiles(releases,item.Value).Single()}};
+                string result=await Engine.Run(root,action,fields);
+                await gui.RefreshInstalled(action);
+                Assert(result.Contains("installed")||result.Contains("Installed"),item.Key+" ZIP installed and detected");
+            }
+            gui.Show(7);Shot(gui,"downloads-after");
+            Assert(gui.scan.Yes("VramOptimizerAvailable") && gui.scan.Get("VramOptimizerVersion").StartsWith("v1."),"VRAM Optimizer version detection");
+            Assert(gui.draft.Get("MIKO_FAST_RENDERING")=="1" && gui.draft.Get("MIKO_PREPATCHER")=="1","both agents selected in draft");
+            Assert(File.ReadAllText(path).Replace("\r","").Trim()==gui.args,"install leaves launcher alone");
+            await gui.BuildReview();
+            Assert(gui.args.Contains("-javaagent:fr.jar") && gui.args.Contains("StarsectorPrepatcherAgent.jar") && gui.args.IndexOf("-javaagent:fr.jar")<gui.args.IndexOf("StarsectorPrepatcherAgent.jar"),"both agents in launcher order");
+            string vram=Path.Combine(root,@"mods\VramOptimizer"),renamed=Path.Combine(root,@"mods\VRAM Optimizer (Test)!");
+            if(Directory.Exists(vram))Directory.Move(vram,renamed);
+            try{
+                var dependency=Directory.CreateDirectory(Path.Combine(root,@"mods\A Dependency")).FullName;
+                File.WriteAllText(Path.Combine(dependency,"mod_info.json"),"{\"id\":\"a\",\"dependencies\":[{\"id\":\"VramOptimizer\"}]}");
+                await gui.Refresh();
+                gui.Show(7);
+                Assert(gui.scan.DdsCreatorPath(root)==Path.Combine(renamed,"bin","DDSCreator.exe")&&Children<Button>(area).Any(b=>(b.Content as string)=="Open DDSCreator"&&b.IsEnabled),"DDSCreator follows the actual VRAM Optimizer folder");
+            }finally{Directory.Move(renamed,vram);}
+            await Engine.Run(root,"Import_AFAP",new Fields{{"GUI_ARCHIVE",Directory.GetFiles(releases,"AFAP-*.zip").Single()}});
+            await gui.RefreshInstalled("Import_AFAP");
+            var afap=gui.scan.Afap.Single();
+            if(afap[3]!="true"){
+                await Engine.Run(root,"Options_AFAP",new Fields{{"GUI_FOLDER",afap[1]},{"GUI_REVISION",afap[8]},{"GUI_OPTIONS","true,true,false,false,1"}});
+                await gui.Refresh();afap=gui.scan.Afap.Single();
+            }
+            gui.draft["MIKO_AFAP"]="1";gui.draft["MIKO_AFAP_FOLDER"]=afap[1];
+            await gui.BuildReview();await gui.Save();await gui.LoadGame(root,"");
+            Assert(gui.draft.Get("MIKO_AFAP")=="1"&&gui.draft.Get("MIKO_AFAP_FOLDER")==afap[1],"explicit AFAP choice restored");
+            await Engine.Run(root,"Options_AFAP",new Fields{{"GUI_FOLDER",afap[1]},{"GUI_REVISION",afap[8]},{"GUI_OPTIONS","false,true,false,false,1"}});
+            var hint=await gui.RefreshInstalled("Options_AFAP");
+            gui.Show(3);Shot(gui,"disabled-afap");
+            Assert(gui.draft.Get("MIKO_AFAP")=="0"&&gui.draft.Get("MIKO_AFAP_FOLDER")==""&&hint.Contains("turned off"),"disabled AFAP clears explicit selection with a reason");
+            Assert(Children<ComboBox>(area).First().Items.Count==2,"disabled AFAP cannot be selected");
+            await gui.BuildReview();await gui.Save();
+            Assert(!File.ReadAllText(path).Contains("AFAPAgent.jar"),"review and apply succeed after disabling AFAP");
+        }
+        bool rejected=false;
+        try{await Engine.Run(root,"Import_AFAP",new Fields{{"GUI_ARCHIVE",Path.Combine(root,"starsector.exe")}});}
+        catch(IOException){rejected=true;}
+        Assert(rejected && !Directory.Exists(Path.Combine(root,".configure_me.lock")),"invalid ZIP rejected and lock released");
+        var noJava=Path.Combine(output,"No Java");
+        Directory.CreateDirectory(Path.Combine(noJava,"starsector-core"));
+        if(!File.Exists(Path.Combine(noJava,"starsector.exe")))File.WriteAllBytes(Path.Combine(noJava,"starsector.exe"),new byte[0]);
+        Assert(new FileInfo(Path.Combine(noJava,"starsector.exe")).Length==0,"isolated empty fixture");
+        Package.Install(noJava,Package.Changes(noJava));
+        await gui.LoadGame(noJava,"");
+        Shot(gui,"empty");
+        Assert(gui.draft.Get("MIKO_LOGGING")=="Full"&&gui.draft.Get("MIKO_BACKGROUND")==""&&gui.draft.Get("MIKO_INITIAL_MIB")=="","switching to a fresh game clears the previous draft");
+        Assert(gui.scan.Java.Count==0 && gui.draft.Get("MIKO_JAVA")=="","missing runtime detected");
+        try{gui.Prepare();throw new Exception("Should require Java");}catch(IOException){Log("PASS missing Java blocked");}
+    }
+    [STAThread]static void Main(){
+        if(Mikohime.PrintLaunchOptions())return;
+        if(Path.GetFileName(Package.Exe)=="java.exe"){
+            if(Path.GetFileName(Environment.CurrentDirectory)=="starsector-core"&&
+                Path.GetFileName(Path.GetDirectoryName(Environment.CurrentDirectory)).StartsWith("Vanilla "))
+                File.WriteAllText("vanilla.txt",String.Join(" ",Environment.GetCommandLineArgs().Skip(1)));
+            return;
+        }
+        // The --dds fixture launches a copy of this test binary in place of the real utility.
+        if(Path.GetFileName(Package.Exe)=="DDSCreator.exe"){
+            if(Environment.GetCommandLineArgs().Length==1){
+                var file=Path.Combine(Package.Home,"probe.txt");
+                File.WriteAllText(file+".tmp",Environment.CurrentDirectory);
+                File.Move(file+".tmp",file);
+            }
+            return;
+        }
+        try{
+            File.WriteAllText(Path.Combine(output,"test.log"),"");
+            var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+            app.Startup+=async(s,e)=>{
+                try{await Test();Log("DONE");app.Shutdown(0);}
+                catch(Exception ex){Log(ex.ToString());app.Shutdown(1);}
+            };
+            Environment.ExitCode=app.Run();
+        }catch(Exception ex){Log(ex.ToString());Environment.ExitCode=1;}
+    }
+}

@@ -184,8 +184,10 @@ cleanup() {
 
 on_signal() {
     local sig="$1"
-    printf '\n%sInterrupted (%s). Cleaning up; no files were partially written.%s\n' \
+    printf '\n%sInterrupted (%s). Recovering pending writes.%s\n' \
         "${ColorYellow:-}" "$sig" "${ColorReset:-}" >&2
+    trap '' TERM INT
+    if [[ "$LOCK_OWNED" == 1 ]]; then recover_configuration || warn "Recovery pending. Keep .miko-recovery."; fi
     cleanup
     trap - EXIT
     exit 130
@@ -220,6 +222,18 @@ is_supported_major() {
 # Lock, write-access, and installation validation
 # -----------------------------------------------------------------------------
 acquire_lock() {
+    if command -v flock >/dev/null; then
+        exec 9<"$GAME_ROOT" || return 1
+        flock -n 9 || return 1
+        if [[ -f "$LOCK_DIR/owner.meta" ]] && grep -Fxq "host=$(hostname)" "$LOCK_DIR/owner.meta"; then
+            local prior
+            prior=$(sed -n 's/^pid=//p' "$LOCK_DIR/owner.meta")
+            if [[ "$prior" =~ ^[1-9][0-9]*$ && ! -d "/proc/$prior" ]]; then
+                rm -f -- "$LOCK_DIR/owner.meta"
+                rmdir -- "$LOCK_DIR" || return 1
+            fi
+        fi
+    fi
     if ! mkdir -- "$LOCK_DIR" 2>/dev/null; then
         printf 'Another configurator instance is already running, or a stale lock exists:\n' >&2
         printf '  %s\n' "$LOCK_DIR" >&2
@@ -771,32 +785,10 @@ BG_PENDING=""
 declare -a COMMIT_TARGETS=()
 declare -a COMMIT_PENDINGS=()
 
-# Whole lines removed for old-CPU (pre-AVX2) compatibility.
-OLDCPU_STRIP_LINES=(
-    '-XX:UseAVX=3'
-    '-XX:AVX3Threshold=0'
-    '-XX:CopyAVX3Threshold=0'
-    '-XX:+UseFMA'
-    '-XX:+UseBMI1Instructions'
-    '-XX:+UseBMI2Instructions'
-)
-
 sappend() { printf '%s\n' "$@" >> "$SIMPLE_PENDING"; }
 
 logging_prefix() {
-    [[ "$LOGGING_MODE" == "Minimal" ]] && printf '#' || true
-}
-
-strip_exact_lines() {
-    # stdin -> stdout, dropping lines equal to any argument.
-    local llist; llist="$(printf '%s\n' "$@")"
-    awk -v llist="$llist" '
-        BEGIN {
-            n = split(llist, arr, "\n")
-            for (i = 1; i <= n; i++) if (arr[i] != "") drop[arr[i]] = 1
-        }
-        { if (!($0 in drop)) print }
-    '
+    [[ "$LOGGING_MODE" == "Minimal" || ( "$JAVA_VERSION" == 28 && ${MIKO_DIAGNOSTICS:-0} != 1 ) ]] && printf '#' || true
 }
 
 append_jvm_diagnostic_logging() {
@@ -821,14 +813,26 @@ append_jvm_logger_options() {
 }
 
 append_agents_and_classpath() {
+    local cp="$BASE_CLASSPATH"
+    if [[ "$JAVA_VERSION" == 28 ]]; then
+        if [[ "${MIKO_ASYNC:-1}" == 1 ]]; then
+            cp="${cp/disruptor-4.0.0.jar/configurator\/shared\/java28\/disruptor-3.4.4.jar}"
+            sappend '-javaagent:mikohime/configurator/shared/java28/logging.jar'
+        fi
+        if [[ "${MIKO_DIAGNOSTICS:-0}" == 1 ]]; then
+            cp="${cp/lwjgl.jar/configurator\/shared\/java28\/diagnostics.jar}"
+            sappend '-XX:NativeMemoryTracking=summary'
+            sappend '"-XX:StartFlightRecording=settings=profile,maxsize=256m,dumponexit=true,jdk.Compilation#threshold=0ms,jdk.DirectBufferStatistics#period=1s,jdk.ThreadCPULoad#period=1s"'
+        fi
+    fi
     [[ "$RESOURCE_CACHE_STATUS" == Enabled ]] &&
         sappend "-javaagent:fr-resource-cache-agent.jar=gameRoot=.,installRoot=.,cacheDir=./fr-resource-cache,flushDelaySeconds=30${RESOURCE_CACHE_MEMORY_OPTION},maxFileSize=1048576"
     [[ "$FAST_RENDERING_STATUS" == Enabled ]] &&
         sappend "$FAST_RENDERING_AGENT"
     if [[ "$FAST_RENDERING_STATUS" == Enabled ]]; then
-        sappend "-classpath fr.jar:$BASE_CLASSPATH"
+        sappend "-classpath fr.jar:$cp"
     else
-        sappend "-classpath $BASE_CLASSPATH"
+        sappend "-classpath $cp"
     fi
     return 0
 }
@@ -856,19 +860,34 @@ append_platform_system_properties() {
 load_jvm_profile() {
     local profile="$SHARED_DIR/jvm/java-$1.args"
     [[ -s "$profile" ]] || { warn "Missing or empty JVM profile: $profile"; return 1; }
+    local gc_filter="" agent_filter=""
+    local jdk_dir
+    jdk_dir="$(dirname -- "$(dirname -- "$SELECTED_JAVA")")"
+    if [[ "$jdk_dir" == *[Mm][Ii][Kk][Oo] ]]; then
+        agent_filter='s/^-XX:+UnlockDiagnosticVMOptions$/&\n-XX:+AllowUnverifiedAgentClasses/'
+    fi
+    if [[ "$1" == 28 ]]; then
+        case "${MIKO_GC:-shenandoah}" in
+            shenandoah)
+                if ! "$SELECTED_JAVA" -Xms64m -Xmx128m -XX:+UnlockExperimentalVMOptions -XX:+UseCompactObjectHeaders -XX:+UseShenandoahGC -XX:+UseStringDeduplication -version >/dev/null 2>&1; then
+                    warn "Java 28 could not start with Shenandoah. Choose G1 or another runtime."
+                    return 1
+                fi ;;
+            g1) gc_filter='s/^-XX:+UseShenandoahGC$/-XX:+UseG1GC/' ;;
+            tuned) gc_filter='s/^-XX:+UseShenandoahGC$/-XX:+UseG1GC\n-XX:+ExplicitGCInvokesConcurrent\n-XX:MaxGCPauseMillis=20/' ;;
+            zgc) gc_filter='s/^-XX:+UseShenandoahGC$/-XX:+UseZGC/' ;;
+            *) warn "MIKO_GC must be shenandoah, g1, tuned or zgc"; return 1 ;;
+        esac
+    fi
     tr -d '\r' < "$profile" |
-        sed 's#@MIKOHIME_COMPILER_DIRECTIVES@#mikohime/.rouge_owo#g' > "$SIMPLE_PENDING"
+        sed -e "$agent_filter" -e "$gc_filter" > "$SIMPLE_PENDING"
 }
 
 write_simple_java27() {
     load_jvm_profile 27 || return 1
-    sappend '-XX:+UseCriticalCompilerThreadPriority'
     sappend '-XX:ThreadPriorityPolicy=1'
     sappend '#-XX:MaxGCPauseMillis=100'
-    sappend '-XX:CompilerDirectivesFile=mikohime/.rouge_owo'
-    if [[ "$(basename -- "$(dirname -- "$(dirname -- "$SELECTED_JAVA")")")" == "jdk-27+22Miko" ]]; then
-        sappend '-XX:+AllowUnverifiedAgentClasses'
-    fi
+
     append_jvm_diagnostic_logging
     append_jvm_logger_options
     append_platform_system_properties
@@ -876,40 +895,56 @@ write_simple_java27() {
     sappend "-Xms${HEAP_MIB}m"
     sappend "-Xmx${HEAP_MIB}m"
     if [[ "$LOW_CORE_MODE" == "Yes" ]]; then
-        sappend '-XX:CICompilerCount=2'
         sappend '-XX:ConcGCThreads=1'
     fi
     [[ "$LARGE_PAGES_ENABLED" == "Yes" ]] && sappend '-XX:+UseLargePages'
-    if [[ "$OLD_CPU_MODE" == "Yes" ]]; then
-        strip_exact_lines "${OLDCPU_STRIP_LINES[@]}" < "$SIMPLE_PENDING" > "$SIMPLE_PENDING.tmp" || return 1
-        mv -f -- "$SIMPLE_PENDING.tmp" "$SIMPLE_PENDING" || return 1
-        sappend '-XX:UseAVX=0'
-    else
-        sappend '-XX:+UseCMoveUnconditionally'
-    fi
+    [[ "$OLD_CPU_MODE" == "Yes" ]] && sappend '-XX:UseAVX=0'
     append_agents_and_classpath
     append_game_paths
+    return 0
+}
+
+resolve_java28_memory() {
+    local flag
+    for flag in "${MIKO_ASYNC:-1}" "${MIKO_DIAGNOSTICS:-0}" "${MIKO_PRETOUCH:-0}"; do
+        [[ "$flag" == 0 || "$flag" == 1 ]] || return 1
+    done
+    TOUCH=-
+    case "${MIKO_MEMORY_MODE:-balanced}" in
+        balanced) INITIAL_MIB=$((HEAP_MIB / 4)) ;;
+        efficient) INITIAL_MIB=$((HEAP_MIB / 8)) ;;
+        performance) INITIAL_MIB=$HEAP_MIB; TOUCH=+ ;;
+        *) return 1 ;;
+    esac
+    (( INITIAL_MIB < 512 )) && INITIAL_MIB=512
+    if [[ -n "${MIKO_INITIAL_MIB:-}" ]]; then
+        [[ "$MIKO_INITIAL_MIB" =~ ^[1-9][0-9]{0,6}$ ]] || return 1
+        (( MIKO_INITIAL_MIB >= 512 && MIKO_INITIAL_MIB <= HEAP_MIB )) || return 1
+        INITIAL_MIB=$MIKO_INITIAL_MIB
+    fi
+    case "${MIKO_PRETOUCH:-}" in 0) TOUCH=- ;; 1) TOUCH=+ ;; esac
     return 0
 }
 
 write_simple_modern() {
     load_jvm_profile "$JAVA_VERSION" || return 1
     append_jvm_diagnostic_logging
-    if [[ "$JAVA_VERSION" == 28 ]]; then
-        if [[ "$(basename -- "$(dirname -- "$(dirname -- "$SELECTED_JAVA")")")" == "jdk-28+13Miko" ]]; then
-            sappend '-XX:+AllowUnverifiedAgentClasses'
-        fi
-    fi
+
     [[ "$OLD_CPU_MODE" == "Yes" ]] && sappend '-XX:UseAVX=0'
     if [[ "$LOW_CORE_MODE" == "Yes" ]]; then
-        sappend '-XX:CICompilerCount=2'
         sappend '-XX:ConcGCThreads=1'
     fi
     [[ "$LARGE_PAGES_ENABLED" == "Yes" ]] && sappend '-XX:+UseLargePages'
     append_jvm_logger_options
     append_platform_system_properties
     sappend '-Xss4m'
-    sappend "-Xms${HEAP_MIB}m"
+    if [[ "$JAVA_VERSION" == 28 ]]; then
+        sappend "-XX:${TOUCH}AlwaysPreTouch"
+        sappend "-XX:${TOUCH}AlwaysPreTouchStacks"
+        sappend "-Xms${INITIAL_MIB}m"
+    else
+        sappend "-Xms${HEAP_MIB}m"
+    fi
     sappend "-Xmx${HEAP_MIB}m"
     append_agents_and_classpath
     append_game_paths
@@ -919,7 +954,7 @@ write_simple_modern() {
 write_info() {
     local vm_line
     case "$JAVA_VERSION" in
-        28) vm_line="Java 28 safe G1 preset" ;;
+        28) vm_line="Java 28 ${MIKO_GC:-shenandoah} preset" ;;
         17) vm_line="Java 17 safe G1 preset" ;;
         *)  vm_line="Mikohime Java 27 preset" ;;
     esac
@@ -929,6 +964,10 @@ write_info() {
         printf 'Java installation  : %s (Java %s)\n' "$SELECTED_JAVA" "$JAVA_VERSION"
         printf 'VM tuning          : %s\n' "$vm_line"
         if [[ "$JAVA_VERSION" == 28 ]]; then
+            printf 'Garbage collector  : %s\n' "${MIKO_GC:-shenandoah}"
+            printf 'Heap mode          : %s, initial %s MiB, pre-touch %s\n' "${MIKO_MEMORY_MODE:-balanced}" "$INITIAL_MIB" "$TOUCH"
+            printf 'Async requested    : %s\n' "${MIKO_ASYNC:-1}"
+            printf 'Diagnostics        : %s\n' "${MIKO_DIAGNOSTICS:-0}"
             printf 'Compact headers    : Enabled\n'
         fi
         if [[ "$LOW_CORE_MODE" == "Yes" ]]; then
@@ -1045,6 +1084,13 @@ validate_agent_order() {
 }
 
 validate_pending_files() {
+    if [[ "$JAVA_VERSION" == 28 ]]; then
+        local flag
+        for flag in BytecodeVerificationLocal BytecodeVerificationRemote; do
+            [[ $(grep -Fxc -- "-XX:-$flag" "$SIMPLE_PENDING") == 1 ]] || return 1
+            if grep -Fxq -- "-XX:+$flag" "$SIMPLE_PENDING"; then return 1; fi
+        done
+    fi
     local f
     for f in "$SIMPLE_PENDING" "$LAUNCHER_PENDING" "$LOGGING_PENDING" "$INFO_PENDING"; do
         [[ -s "$f" ]] || { warn "A generated file is missing or empty."; return 1; }
@@ -1081,48 +1127,89 @@ validate_pending_files() {
     return 0
 }
 
-commit_files() {
-    # Atomically install every (target, pending) pair. Existing targets are
-    # backed up first; on any failure all changes are rolled back and backups
-    # are restored. Backups are removed only after the whole set commits.
-    local suffix=".configure_backup_${TRANSACTION_ID}"
-    local -a c_backup=() c_had=()
-    local i j committed=-1 target pending
-    for i in "${!COMMIT_TARGETS[@]}"; do
-        target="${COMMIT_TARGETS[$i]}"
-        c_backup[$i]="${target}${suffix}"
-        c_had[$i]="No"
-        if [[ -e "$target" ]]; then
-            if ! cp -p -- "$target" "${c_backup[$i]}" 2>/dev/null; then
-                for j in "${!c_backup[@]}"; do rm -f -- "${c_backup[$j]}" 2>/dev/null; done
-                return 1
+# Preserve the complete journal until every original is verified.
+recover_configuration() {
+    local dir="$GAME_ROOT/.miko-recovery" i dest old new current
+    local -a paths=(Miko_Simple.txt Miko_Rouge.sh mikohime/mikohime.properties Miko_Info.txt mikohime/launcher_bg.jpg)
+    [[ -d "$dir" ]] || return 0
+    [[ ! -L "$dir" ]] || return 1
+    if [[ -f "$dir/ready" ]]; then
+        local -a rows
+        mapfile -t rows < "$dir/ready" || return 1
+        (( ${#rows[@]} == 4 || ${#rows[@]} == 5 )) || return 1
+        for i in "${!rows[@]}"; do
+            dest="$GAME_ROOT/${paths[i]}"
+            read -r old new <<< "${rows[i]}"
+            current=-
+            if [[ -e "$dest" ]]; then
+                current=$(sha256sum < "$dest") || return 1
+                current=${current%% *}
             fi
-            c_had[$i]="Yes"
-        fi
-    done
+            [[ "$current" == "$old" ]] && continue
+            [[ "$current" == "$new" || "$current" == - ]] || return 1
+            if [[ "$old" == - ]]; then
+                rm -f -- "$dest" || return 1
+            else
+                [[ "$(sha256sum < "$dir/$i.old")" == "$old  -" ]] || return 1
+                cp -p -- "$dir/$i.old" "$dir/$i.restore" &&
+                    mv -fT -- "$dir/$i.restore" "$dest" &&
+                    cmp -s -- "$dir/$i.old" "$dest" || return 1
+            fi
+        done
+    fi
+    clear_journal
+}
+
+clear_journal() {
+    local dir="$GAME_ROOT/.miko-recovery"
+    rm -f -- "$dir/ready" || return 1
+    rm -f -- "$dir/draft" "$dir"/{0..4}.{old,restore} || return 1
+    rmdir -- "$dir"
+}
+
+commit_files() {
+    local dir="$GAME_ROOT/.miko-recovery" i target old new
+    recover_configuration || return 1
+    mkdir -m 700 -- "$dir" || return 1
     for i in "${!COMMIT_TARGETS[@]}"; do
-        target="${COMMIT_TARGETS[$i]}"
-        pending="${COMMIT_PENDINGS[$i]}"
-        if mv -f -- "$pending" "$target" 2>/dev/null; then
-            committed=$i
-        else
-            for j in "${!COMMIT_TARGETS[@]}"; do
-                if [[ "${c_had[$j]}" == "Yes" ]]; then
-                    [[ -e "${c_backup[$j]}" ]] && mv -f -- "${c_backup[$j]}" "${COMMIT_TARGETS[$j]}" 2>/dev/null
-                elif (( j <= committed )); then
-                    rm -f -- "${COMMIT_TARGETS[$j]}" 2>/dev/null
-                fi
-            done
-            for j in "${!c_backup[@]}"; do rm -f -- "${c_backup[$j]}" 2>/dev/null; done
+        target=${COMMIT_TARGETS[i]}
+        old=-
+        if [[ -e "$target" ]]; then
+            [[ -f "$target" && ! -L "$target" ]] || return 1
+            cp -p -- "$target" "$dir/$i.old" || return 1
+            old=$(sha256sum < "$dir/$i.old") || return 1
+        fi
+        new=$(sha256sum < "${COMMIT_PENDINGS[i]}") || return 1
+        printf '%s %s\n' "${old%% *}" "${new%% *}" >> "$dir/draft" || return 1
+    done
+    mv -T -- "$dir/draft" "$dir/ready" || return 1
+    for i in "${!COMMIT_TARGETS[@]}"; do
+        if ! mv -fT -- "${COMMIT_PENDINGS[i]}" "${COMMIT_TARGETS[i]}"; then
+            recover_configuration || warn "Restore incomplete. Keep .miko-recovery and retry."
             return 1
         fi
     done
-    for i in "${!c_backup[@]}"; do rm -f -- "${c_backup[$i]}" 2>/dev/null; done
-    return 0
+    clear_journal
 }
 
+runtime_file_ok() {
+    local dir="$SHARED_DIR/java28" digest
+    digest=$(sha256sum < "$dir/$1" 2>/dev/null) || return 1
+    grep -Fxq -- "${digest%% *}  $1" "$dir/checksums.txt" 2>/dev/null
+}
 generate_configuration() {
     reset_pending_paths
+    if [[ "$JAVA_VERSION" == 28 ]]; then
+        if [[ ${MIKO_ASYNC:-1} == 1 ]] && ! (runtime_file_ok logging.jar && runtime_file_ok disruptor-3.4.4.jar); then
+            warn "Missing or damaged Java 28 logging files. Using synchronous logging."
+            MIKO_ASYNC=0
+        fi
+        if [[ ${MIKO_DIAGNOSTICS:-0} == 1 ]] && ! runtime_file_ok diagnostics.jar; then
+            warn "Missing or damaged diagnostics. Using standard LWJGL."
+            MIKO_DIAGNOSTICS=0
+        fi
+        resolve_java28_memory || { warn "Invalid Java 28 memory or diagnostic options."; return 1; }
+    fi
     write_info || { warn "Unable to write the configuration summary."; return 1; }
     if [[ "$JAVA_VERSION" == 27 ]]; then
         write_simple_java27 || return 1
@@ -1152,7 +1239,7 @@ generate_configuration() {
         COMMIT_TARGETS+=("$MIKOHIME_DIR/launcher_bg.jpg")
         COMMIT_PENDINGS+=("$BG_PENDING")
     fi
-    commit_files || { warn "Unable to install the new configuration; previous files were restored."; return 1; }
+    commit_files || { warn "Unable to install the new configuration; check any recovery warnings."; return 1; }
     return 0
 }
 # -----------------------------------------------------------------------------
@@ -1174,6 +1261,16 @@ reset_selections() {
 }
 
 recommend_heap() {
+    if [[ "$JAVA_VERSION" == 28 ]]; then
+        local result
+        result=$("$SELECTED_JAVA" -Xmx128m "$SHARED_DIR/java28/Heap.java" 2>/dev/null) || result=""
+        if [[ "$result" =~ ^([0-9]+)\|(.+)$ ]]; then
+            printf '%s\n' "$result"
+        else
+            printf '2048|automatic estimate unavailable - conservative fallback\n'
+        fi
+        return
+    fi
     local system_mib="${PHYSICAL_MEMORY_MIB:-0}"
     awk -F'|' -v memory="$system_mib" '
         /^[[:space:]]*#/ { next }
@@ -1232,7 +1329,6 @@ resolve_java_noninteractive() {
 
 resolve_memory_noninteractive() {
     local rec value
-    rec="$(recommend_heap)"
     if [[ -n "${MIKO_HEAP_MIB:-}" ]]; then
         HEAP_MIB="$MIKO_HEAP_MIB"
     elif [[ -n "${MIKO_HEAP_PRESET:-}" ]]; then
@@ -1240,12 +1336,14 @@ resolve_memory_noninteractive() {
         [[ -n "$value" ]] || die "MIKO_HEAP_PRESET is not a known preset index."
         HEAP_MIB="$value"
     else
-        HEAP_MIB="$rec"
+        rec="$(recommend_heap)"
+        HEAP_MIB="${rec%%|*}"
     fi
     is_positive_integer "$HEAP_MIB" || die "Memory must be a positive integer of MiB."
     (( HEAP_MIB >= 512 && HEAP_MIB <= 1048576 )) ||
         die "Memory must be between 512 and 1048576 MiB."
     HEAP_DESCRIPTION="$(describe_heap_value "$HEAP_MIB")"
+    if [[ ${rec:-} == *'|'* ]]; then HEAP_DESCRIPTION="$HEAP_MIB MiB - ${rec#*|}"; fi
     if [[ -n "$SAFE_HEAP_MIB" ]] && (( HEAP_MIB > SAFE_HEAP_MIB )); then
         warn "Selected heap ${HEAP_MIB} MiB exceeds 75% of physical RAM (${SAFE_HEAP_MIB} MiB). Proceeding as requested."
     fi
@@ -1352,7 +1450,7 @@ prompt_line() {
 
 print_header() {
     printf '==============================================================================\n'
-    printf '                          Mikohime Java Configurator\n'
+    printf '                      Mikohime Java Configurator v1.0.0\n'
     printf '   Currently maintained by Yue - Unofficial Configure_Me.sh by Gaius Cassius\n'
     printf '==============================================================================\n'
 }
@@ -1635,7 +1733,7 @@ confirm_memory_selection() {
 }
 
 choose_memory() {
-    local rec; rec="$(recommend_heap)"
+    local rec details; details="$(recommend_heap)"; rec="${details%%|*}"
     while true; do
         printf '\nStep 3 of 7 - Memory\n'
         printf -- '--------------------------------------------------------------------------\n'
@@ -1644,6 +1742,7 @@ choose_memory() {
         else
             printf 'Physical memory could not be detected (recommended heap %s MiB)\n' "$rec"
         fi
+        if [[ "$JAVA_VERSION" == 28 ]]; then printf '  R. Use recommendation - %s\n' "${details#*|}"; fi
         local idx
         for idx in 1 2 3 4 5 6; do
             printf '  %s. %s\n' "$idx" "${HEAP_DESC[$idx]}"
@@ -1654,6 +1753,10 @@ choose_memory() {
         case "$REPLY_LINE" in
             [Xx]) return 2 ;;
             [Bb]) return 1 ;;
+            [Rr]) if [[ "$JAVA_VERSION" == 28 ]]; then
+                      HEAP_MIB="$rec"; HEAP_DESCRIPTION="$rec MiB - ${details#*|}"
+                      if confirm_memory_selection; then return 0; fi
+                  fi ;;
             [Aa]) choose_preset_group 11 12 13 14 && confirm_memory_selection && return 0 ;;
             [Ee]) choose_preset_group 15 16 && confirm_memory_selection && return 0 ;;
             [Cc]) if choose_custom_memory; then confirm_memory_selection && return 0; fi ;;
@@ -1895,6 +1998,30 @@ configure_interactive() {
 }
 
 review_and_commit() {
+    if [[ "$JAVA_VERSION" == 28 ]]; then
+        printf 'Java 28 initial heap (minimum 512 MiB)\n  B. Balanced (25%%)\n  E. Efficient (12.5%%)\n  P. Performance (100%%, pre-touch)\n'
+        while true; do
+            printf '  D. JFR frame and audio diagnostics [%s]   L. Async logging [%s] (1 = on)\n' "${MIKO_DIAGNOSTICS:-0}" "${MIKO_ASYNC:-1}"
+            printf '  G. Collector [%s] - Shenandoah (default), G1, tuned G1 or ZGC\n' "${MIKO_GC:-shenandoah}"
+            prompt_line "Choose memory [B/e/p] or toggle [d/l/g]: "
+            case "$REPLY_LINE" in
+                [Gg]) case "${MIKO_GC:-shenandoah}" in
+                          g1) MIKO_GC=tuned ;;
+                          tuned) MIKO_GC=zgc ;;
+                          zgc) MIKO_GC=shenandoah ;;
+                          *) MIKO_GC=g1 ;;
+                      esac ;;
+                [Dd]) if [[ ${MIKO_DIAGNOSTICS:-0} == 1 ]]; then MIKO_DIAGNOSTICS=0; else MIKO_DIAGNOSTICS=1; fi ;;
+                [Ll]) if [[ ${MIKO_ASYNC:-1} == 1 ]]; then MIKO_ASYNC=0; else MIKO_ASYNC=1; fi ;;
+                [Ee]) MIKO_MEMORY_MODE=efficient; break ;;
+                [Pp]) MIKO_MEMORY_MODE=performance; break ;;
+                [Bb]|"") MIKO_MEMORY_MODE=balanced; break ;;
+                *) return 1 ;;
+            esac
+        done
+        resolve_java28_memory || return 1
+        printf 'Initial heap: %s MiB, pre-touch %s\n' "$INITIAL_MIB" "$TOUCH"
+    fi
     printf '\nStep 7 of 7 - Review\n'
     printf -- '--------------------------------------------------------------------------\n'
     printf 'Java              : %s (Java %s)\n' "$SELECTED_JAVA" "$JAVA_VERSION"
@@ -1979,6 +2106,7 @@ main() {
     validate_installation
     install_traps
     acquire_lock || exit 1
+    recover_configuration || die "Recovery incomplete. Keep .miko-recovery and check for conflicting edits."
     check_write_access || exit 1
 
     case "$mode" in

@@ -1,7 +1,8 @@
 param(
     [Parameter(Mandatory = $true)]
     [ValidateSet(
-        'CheckComponentUpdates',
+        'RuntimeFiles','RestoreConfiguration','InstallConfiguration','RegisterOwner','ClearStaleLock',
+        'Snapshot','CheckComponentUpdates',
         'CompareVersions',
         'CopyCustomBackground',
         'DetectUnsafeNames',
@@ -304,9 +305,10 @@ function Get-VramOptimizer {
             continue
         }
         $raw = [IO.File]::ReadAllText($metadata)
-        if ($raw -notmatch '(?im)"id"\s*:\s*"VramOptimizer"') {
-            continue
-        }
+        if ($raw -notmatch '(?im)"id"\s*:\s*"VramOptimizer"' -or $raw -notmatch '^\s*\{') { continue }
+        try { $info = ConvertFrom-Json -InputObject $raw -ErrorAction Stop }
+        catch { continue }
+        if ($info.id -isnot [string] -or $info.id -ne 'VramOptimizer') { continue }
 
         $version = 'version unknown'
         $versionFile = Join-Path $directory.FullName 'VOpt.version'
@@ -331,7 +333,11 @@ function Get-VramOptimizer {
                 }
             }
         }
-        Write-Output "Yes|$version"
+        if ($env:GUI_ACTION -eq 'scan') {
+            # Keep Unicode and CMD metacharacters out of the batch protocol.
+            $folder = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($directory.Name))
+            Write-Output "Yes|$version|$folder"
+        } else { Write-Output "Yes|$version" }
         return
     }
 }
@@ -346,7 +352,18 @@ function Install-Jdk {
 
     $ProgressPreference = 'SilentlyContinue'
     Invoke-WebRequest -Uri $url -OutFile $archivePath
-    $actualHash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash
+    if ($major -eq '28') {
+        # Embedded PowerShell environments may not expose Get-FileHash.
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try {
+            $stream = [IO.File]::OpenRead($archivePath)
+            try {
+                $actualHash = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '')
+            } finally { $stream.Dispose() }
+        } finally { $sha.Dispose() }
+    } else {
+        $actualHash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash
+    }
     if ($actualHash -ne $expectedHash) {
         throw 'The downloaded JDK checksum does not match.'
     }
@@ -1075,9 +1092,18 @@ function Open-AudioConfigurator {
 function Render-Profile {
     $profile = Get-RequiredEnvironmentValue 'JVM_PROFILE_PATH'
     $output = Get-RequiredEnvironmentValue 'JVM_PROFILE_OUTPUT'
-    $directives = Get-RequiredEnvironmentValue 'JVM_COMPILER_DIRECTIVES'
     $text = [IO.File]::ReadAllText($profile)
-    $text = $text.Replace('@MIKOHIME_COMPILER_DIRECTIVES@', $directives)
+    # All profiles already unlock diagnostic options. Match only the chosen JDK directory.
+    if ($env:JavaPath -match 'Miko[\\/]*$') {
+        $text = $text.Replace('-XX:+UnlockDiagnosticVMOptions', "-XX:+UnlockDiagnosticVMOptions`n-XX:+AllowUnverifiedAgentClasses")
+    }
+    if ([IO.Path]::GetFileName($profile) -eq 'java-28.args') {
+        switch ($env:CollectorMode) {
+            'g1'    { $text = $text.Replace('-XX:+UseShenandoahGC','-XX:+UseG1GC') }
+            'zgc'   { $text = $text.Replace('-XX:+UseShenandoahGC','-XX:+UseZGC') }
+            'tuned' { $text = $text.Replace('-XX:+UseShenandoahGC',"-XX:+UseG1GC`n-XX:+ExplicitGCInvokesConcurrent`n-XX:MaxGCPauseMillis=20") }
+        }
+    }
     $unresolved = [regex]::Match($text, '@[A-Z][A-Z0-9_]*@')
     if ($unresolved.Success) {
         throw "Unresolved JVM profile token: $($unresolved.Value)"
@@ -1103,6 +1129,8 @@ function Validate-Args {
     }
     if ($major -eq '28') {
         foreach ($line in @(
+            '-XX:-BytecodeVerificationLocal',
+            '-XX:-BytecodeVerificationRemote',
             '-Xlog:async',
             '#-DAsyncLogger.WaitStrategy=busyspin'
         )) {
@@ -1110,8 +1138,15 @@ function Validate-Args {
                 throw "Expected exactly one Java 28 argument: $line"
             }
         }
-        if (@($lines | Where-Object { $_ -match '^-XX:CompilerDirectivesFile=' }).Count -ne 1) {
-            throw 'Expected exactly one Java 28 compiler-directives argument.'
+        $collector = switch ($env:CollectorMode) {
+            'g1'    { '-XX:+UseG1GC' }
+            'tuned' { '-XX:+UseG1GC' }
+            'zgc'   { '-XX:+UseZGC' }
+            default { '-XX:+UseShenandoahGC' }
+        }
+        $enabled = @($lines | Where-Object { $_ -cmatch '^-XX:\+Use\w+GC$' })
+        if ($enabled.Count -ne 1 -or $enabled[0] -cne $collector) {
+            throw "Expected a single Java 28 collector flag matching $collector."
         }
         if ($lines -contains '-DAsyncLogger.WaitStrategy=busyspin') {
             throw 'Java 28 busy-spin logger wait must remain disabled.'
@@ -1119,8 +1154,147 @@ function Validate-Args {
     }
 }
 
-try {
+function Get-ContentDigest([string]$Path) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        $stream = [IO.File]::OpenRead($Path)
+        try { return [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '') }
+        finally { $stream.Dispose() }
+    } finally { $sha.Dispose() }
+}
+
+function Test-RuntimeFile([string]$Name) {
+    try {
+        $dir = Join-Path $PSScriptRoot '..\shared\java28'
+        $actual = Get-ContentDigest (Join-Path $dir $Name)
+        return [IO.File]::ReadAllLines((Join-Path $dir 'checksums.txt')) -contains "$actual  $Name"
+    } catch { return $false }
+}
+
+# The recovery journal stores only indices and hashes. Never take target paths from disk.
+$targets = @('Miko_Simple.txt','Miko_Rouge.bat','mikohime\mikohime.properties','Miko_Info.txt','Miko_Silent.bat','mikohime\launcher_bg.jpg')
+$journal = Join-Path $PWD '.miko-recovery'
+function Close-Journal {
+    $archive = "$journal.done.$([guid]::NewGuid().ToString('N'))"
+    [IO.Directory]::Move($journal,$archive)
+    foreach ($entry in [IO.Directory]::GetFiles($archive)) {
+        if ([IO.Path]::GetFileName($entry) -match '^([0-5]\.(old|restore|replaced)|ready|draft)$') {
+            [IO.File]::Delete($entry)
+        }
+    }
+    [IO.Directory]::Delete($archive)
+}
+function Restore-Configuration {
+    if (![IO.Directory]::Exists($journal)) { return }
+    if ((Get-Item -Force -LiteralPath $journal).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected recovery link' }
+    if ([IO.File]::Exists("$journal\ready")) {
+        $rows = [IO.File]::ReadAllLines("$journal\ready")
+        if ($rows.Count -notin 5,6) { throw 'Incomplete journal. Backups retained.' }
+        for ($i=0;$i -lt $rows.Count;$i++) {
+            $dest = Join-Path $PWD $targets[$i]
+            $old,$new = $rows[$i].Split(' ')
+            $current = if ([IO.File]::Exists($dest)) { Get-ContentDigest $dest } else { '-' }
+            if ($current -eq $old) { continue }
+            if ($current -ne $new -and $current -ne '-') { throw "Conflicting edits to $dest. Backups retained." }
+            if ($old -eq '-') { [IO.File]::Delete($dest); continue }
+            if ((Get-ContentDigest "$journal\$i.old") -ne $old) { throw 'Damaged backup. Journal retained.' }
+            [IO.File]::Copy("$journal\$i.old","$journal\$i.restore",$true)
+            if ([IO.File]::Exists($dest)) { [IO.File]::Replace("$journal\$i.restore",$dest,"$journal\$i.replaced"); [IO.File]::Delete("$journal\$i.replaced") }
+            else { [IO.File]::Move("$journal\$i.restore",$dest) }
+            if ((Get-ContentDigest $dest) -ne $old) { throw 'Restore failed. Journal retained.' }
+        }
+    }
+    Close-Journal
+}
+function Install-Configuration {
+    Restore-Configuration
+    $pending = @($env:SimpleOutputFile,$env:LauncherOutputFile,$env:LoggingOutputFile,$env:InfoOutputFile,$env:SilentLauncherOutputFile)
+    if ($env:BackgroundSource) { $pending += $env:BackgroundOutputFile }
+    [IO.Directory]::CreateDirectory($journal) | Out-Null
+    try {
+        $rows = for ($i=0;$i -lt $pending.Count;$i++) {
+            $dest = Join-Path $PWD $targets[$i]
+            $old = '-'
+            if ([IO.File]::Exists($dest)) {
+                [IO.File]::Copy($dest,"$journal\$i.old")
+                $old = Get-ContentDigest "$journal\$i.old"
+            }
+            "$old $(Get-ContentDigest (Join-Path $PWD $pending[$i]))"
+        }
+        [IO.File]::WriteAllLines("$journal\draft",[string[]]$rows)
+        [IO.File]::Move("$journal\draft","$journal\ready")
+        for ($i=0;$i -lt $pending.Count;$i++) {
+            $dest = Join-Path $PWD $targets[$i]
+            $src = Join-Path $PWD $pending[$i]
+            if ([IO.File]::Exists($dest)) { [IO.File]::Replace($src,$dest,"$journal\$i.replaced"); [IO.File]::Delete("$journal\$i.replaced") }
+            else { [IO.File]::Move($src,$dest) }
+        }
+    } catch { Restore-Configuration; throw }
+    Close-Journal
+}
+
+function Register-Owner {
+    $owner=Join-Path $PWD '.configure_me.lock\owner.pid'
+    $process=Get-CimInstance Win32_Process -Filter "ProcessId=$PID"
+    [IO.File]::WriteAllText($owner,[string]$process.ParentProcessId)
+}
+function Clear-StaleLock {
+    $lock=Join-Path $PWD '.configure_me.lock'
+    $owner=Join-Path $lock 'owner.pid'
+    if (![IO.File]::Exists($owner)) { throw 'Unknown lock owner' }
+    $id=[int][IO.File]::ReadAllText($owner)
+    if ($id -le 0 -or (Get-Process -Id $id -ErrorAction SilentlyContinue)) { throw 'Active configurator' }
+    if ([IO.File]::ReadAllText($owner) -ne "$id") { throw 'Lock changed' }
+    [IO.File]::Delete($owner)
+    [IO.File]::Delete((Join-Path $lock 'owner.txt'))
+    [IO.Directory]::Delete($lock)
+}
+
+function Read-Probe([string]$Name) {
+    try { Invoke-ConfiguratorAction $Name }
+    catch { [Console]::Error.WriteLine("Skipped $Name - $($_.Exception.Message)") }
+}
+
+function Get-DetectionSnapshot {
+    if(Read-Probe DetectUnsafeNames){'Unsafe|Yes'}
+    foreach($folder in (Read-Probe ListJavaFolders)){"Java|$folder"}
+    foreach($entry in (Read-Probe GetOpenAlAddonStatus)){"Audio|$entry"}
+    foreach($entry in (Read-Probe DetectVramOptimizer)){"Vram|$entry"}
+    foreach($entry in (Read-Probe GetSystemInfo)){
+        "System|$entry"
+        $env:HELPER_MEMORY_MIB=$entry.Split('|')[0]
+        "Memory|$(Read-Probe GetMemorySummary)"
+    }
+    $env:HELPER_MINIMUM_VERSION=$env:MinimumPrepatcherVersion
+    foreach($folder in (Read-Probe ListPrepatcherFolders)){
+        $env:HELPER_METADATA_PATH=Join-Path $PWD "mods\$folder\mod_info.json"
+        "Patch|$folder|$(Read-Probe GetPrepatcherVersion)"
+    }
+    foreach($jar in 'fr.jar','fr.agent.jar','fr-resource-cache-agent.jar'){
+        $env:HELPER_JAR_PATH=Join-Path $PWD "starsector-core\$jar"
+        if(!(Test-Path -LiteralPath $env:HELPER_JAR_PATH -PathType Leaf)){continue}
+        $env:HELPER_JAR_VERSION_STRICT=if($jar -eq 'fr-resource-cache-agent.jar'){'Strict'}else{''}
+        $version=Read-Probe GetJarVersion
+        if(!$version){continue}
+        if($jar -eq 'fr-resource-cache-agent.jar'){
+            $env:ResourceCacheVersion=$version
+            "Cache|$version|$(Read-Probe ResourceCacheUsesDefaultMemory)"
+        }elseif($jar -eq 'fr.jar'){"Renderer|$version"}
+        else{"Legacy|$version"}
+    }
+    'Complete|Yes'
+}
+
+function Invoke-ConfiguratorAction([string]$Action) {
     switch ($Action) {
+        'InstallConfiguration' { Install-Configuration }
+        'RestoreConfiguration' { Restore-Configuration }
+        'RegisterOwner' { Register-Owner }
+        'ClearStaleLock' { Clear-StaleLock }
+        'RuntimeFiles' {
+            if ((Test-RuntimeFile 'logging.jar') -and (Test-RuntimeFile 'disruptor-3.4.4.jar')) { 'Logging' }
+            if (Test-RuntimeFile 'diagnostics.jar') { 'Diagnostics' }
+        }
         'CheckComponentUpdates' {
             [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
             Write-ComponentUpdateStatus 'Fast Rendering' 'UPDATE_FAST_RENDERING_AVAILABLE' 'UPDATE_FAST_RENDERING_VERSION' 'UPDATE_FAST_RENDERING_API'
@@ -1297,7 +1471,11 @@ try {
         }
     }
 }
-catch {
+
+try {
+    if($Action -eq 'Snapshot'){Get-DetectionSnapshot}
+    else{Invoke-ConfiguratorAction $Action}
+} catch {
     Write-Host "Error: $($_.Exception.Message)" -ForegroundColor Red
     exit 1
 }

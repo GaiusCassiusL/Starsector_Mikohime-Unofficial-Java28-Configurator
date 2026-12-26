@@ -12,7 +12,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd -- "$SCRIPT_DIR/../../.." && pwd)"
 CONFIG="$REPO_ROOT/configurator/linux/Configure_Me.sh"
-SHARED_SRC="$REPO_ROOT/configurator/shared"
+SHARED_SRC="$REPO_ROOT/src/build/dist/linux/mikohime/configurator/shared"
 WORK="$REPO_ROOT/src/build/linux-config-tests"
 
 PASS=0
@@ -142,7 +142,12 @@ for ver in 17 27 28; do
     assert_exec "$launcher" "Miko_Rouge.sh is executable"
     assert_havex "$simple" 'com.fs.starfarer.StarfarerLauncher' "launcher class present"
     assert_true "[[ \"\$(awk 'NF{l=\$0} END{print l}' '$simple')\" == 'com.fs.starfarer.StarfarerLauncher' ]]" "launcher class is final line"
-    assert_havex "$simple" '-Xms8192m' "heap min set"
+    if [[ $ver == 28 ]]; then
+        assert_havex "$simple" '-Xms2048m' "balanced minimum"
+        assert_have "$simple" 'disruptor-3.4.4.jar' "compatible async dependency"
+    else
+        assert_havex "$simple" '-Xms8192m' "heap min set"
+    fi
     assert_havex "$simple" '-Xmx8192m' "heap max set"
     assert_nothave "$simple" '-classpath fr.jar:' "Fast Rendering is absent from Linux classpath"
     cpline="$(grep -E '^-classpath ' "$simple" | head -n1)"
@@ -156,6 +161,9 @@ for ver in 17 27 28; do
     assert_have "$simple" '-Dcom.fs.starfarer.settings.paths.saves=./saves' "linux saves path"
     assert_have "$simple" '-Dcom.fs.starfarer.settings.linux=true' "Linux runtime marker present"
     assert_have "$launcher" '@Miko_Simple.txt' "launcher references argfile"
+    assert_nothave "$simple" 'CompilerDirectivesFile' "no compiler directives on $ver"
+    assert_nothave "$simple" 'CICompilerCount' "default compiler thread count on $ver"
+    assert_nothave "$simple" 'Tiered' "default compilation tiers on $ver"
     assert_have "$launcher" './fakejava/java'"$ver" "launcher references relative java"
     case "$ver" in
         17)
@@ -163,22 +171,22 @@ for ver in 17 27 28; do
             assert_nothave "$simple" '--enable-final-field-mutation=ALL-UNNAMED' "no final-field-mutation on 17"
             assert_nothave "$simple" '-XX:+ErrorLogSecondaryErrorDetails' "no secondary error details on 17"
             assert_havex "$simple" '-XX:+UseG1GC' "G1 GC on 17"
-            assert_havex "$simple" '-XX:TieredStopAtLevel=4' "tiered stop level on 17"
             ;;
         27)
-            assert_havex "$simple" '-XX:+UseCriticalCompilerThreadPriority' "critical compiler priority on 27"
             assert_nothave "$simple" '-XX:+AllowUnverifiedAgentClasses' "custom agent verification flag absent on standard 27"
             assert_havex "$simple" '#-XX:MaxGCPauseMillis=100' "commented pause target on 27"
             assert_nothave "$simple" '-XX:MaxGCPauseMillis=20' "original pause target stripped on 27"
-            assert_havex "$simple" '-XX:+UseCMoveUnconditionally' "AVX2 hint on 27"
             assert_nothave "$simple" '-XX:+ErrorLogSecondaryErrorDetails' "secondary error details dropped on 27"
             assert_havex "$simple" '-XX:+UseShenandoahGC' "shared Java 27 profile retained"
             ;;
         28)
+            assert_havex "$simple" '-XX:+UseShenandoahGC' "Shenandoah is the default on 28"
+            assert_nothave "$simple" 'UseG1GC' "default on 28 excludes G1"
             assert_havex "$simple" '-XX:+UseCompactObjectHeaders' "compact headers enabled on 28"
-            assert_havex "$simple" '-XX:CompilerDirectivesFile=mikohime/.rouge_owo' "compiler directives enabled on 28"
-            assert_havex "$simple" '-XX:+UseCompressedOops' "compressed object pointers enabled on 28"
-            assert_havex "$simple" '-XX:+HotCodeHeap' "hot code heap enabled on 28"
+            assert_nothave "$simple" 'UseCompressedOops' "automatic compressed pointers on 28"
+            assert_nothave "$simple" 'HotCodeHeap' "automatic code heap on 28"
+            assert_havex "$simple" '-XX:-BytecodeVerificationLocal' "local verification off on 28"
+            assert_havex "$simple" '-XX:-BytecodeVerificationRemote' "remote verification off on 28"
             assert_nothave "$simple" '-XX:+AllowUnverifiedAgentClasses' "custom agent verification flag absent on standard 28"
             assert_havex "$simple" '#-XX:+DisableExplicitGC' "explicit GC disabling commented on 28"
             if grep -Fxq -- '-XX:+DisableExplicitGC' "$simple"; then
@@ -186,9 +194,9 @@ for ver in 17 27 28; do
             else
                 ok "explicit GC disabling is not active on 28"
             fi
-            assert_havex "$simple" '-XX:+AlwaysPreTouchStacks' "pretouch stacks on 28"
+            assert_havex "$simple" '-XX:-AlwaysPreTouchStacks' "balanced skips stack pre-touch"
             assert_havex "$simple" '--enable-final-field-mutation=ALL-UNNAMED' "final field mutation on 28"
-            assert_havex "$simple" '-XX:+ErrorLogSecondaryErrorDetails' "secondary error details on 28"
+            assert_havex "$simple" '#-XX:+ErrorLogSecondaryErrorDetails' "diagnostics off by default on 28"
             assert_have "$simple" '-Djava.library.path=mikohime/linux' "linux native path on 28"
             assert_havex "$simple" '#-DAsyncLogger.WaitStrategy=busyspin' "busy-spin logger wait disabled by default on 28"
             if grep -Fxq -- '-DAsyncLogger.WaitStrategy=busyspin' "$simple"; then
@@ -200,11 +208,52 @@ for ver in 17 27 28; do
     esac
 done
 
+section "Java 28 memory modes and opt-in diagnostics"
+root="$WORK/java28-options"
+make_root "$root"
+for gc in shenandoah g1 tuned zgc; do
+    run_gen "$root" MIKO_JAVA="$root/fakejava/java28" MIKO_HEAP_MIB=8192 MIKO_GC="$gc"
+    assert_true "[[ $(grep -Ec '^-XX:\+Use[A-Za-z0-9]+GC$' "$root/Miko_Simple.txt") == 1 ]]" "single collector for $gc"
+    case "$gc" in
+        shenandoah) assert_havex "$root/Miko_Simple.txt" '-XX:+UseShenandoahGC' "explicit Shenandoah" ;;
+        g1) assert_havex "$root/Miko_Simple.txt" '-XX:+UseG1GC' "explicit G1" ;;
+        tuned) assert_havex "$root/Miko_Simple.txt" '-XX:+ExplicitGCInvokesConcurrent' "concurrent explicit collection"
+               assert_havex "$root/Miko_Simple.txt" '-XX:MaxGCPauseMillis=20' "pause target" ;;
+        zgc) assert_havex "$root/Miko_Simple.txt" '-XX:+UseZGC' "ZGC enabled"
+             assert_nothave "$root/Miko_Simple.txt" 'UseG1GC' "ZGC excludes G1" ;;
+    esac
+done
+cp "$root/Miko_Simple.txt" "$root/before"
+if run_gen "$root" MIKO_JAVA="$root/fakejava/java28" MIKO_HEAP_MIB=8192 MIKO_GC=invalid || ! cmp -s "$root/before" "$root/Miko_Simple.txt"; then
+    bad "invalid GC selection"
+else
+    ok "invalid GC rejected without replacing arguments"
+fi
+run_gen "$root" MIKO_JAVA="$root/fakejava/java28" MIKO_HEAP_MIB=8192 MIKO_COMPILER=combat
+assert_nothave "$root/Miko_Simple.txt" 'CompilerDirectivesFile' "legacy compiler choice ignored"
+assert_nothave "$root/Miko_Info.txt" 'Compiler profile' "no compiler profile summary"
+for spec in 'efficient 1024 -' 'balanced 2048 -' 'performance 8192 +'; do
+    read -r mode initial sign <<< "$spec"
+    run_gen "$root" MIKO_JAVA="$root/fakejava/java28" MIKO_HEAP_MIB=8192 MIKO_MEMORY_MODE="$mode"
+    assert_havex "$root/Miko_Simple.txt" "-Xms${initial}m" "initial heap $mode"
+    assert_havex "$root/Miko_Simple.txt" "-XX:${sign}AlwaysPreTouch" "pretouch $mode"
+done
+run_gen "$root" MIKO_JAVA="$root/fakejava/java28" MIKO_HEAP_MIB=8192 MIKO_INITIAL_MIB=768 MIKO_PRETOUCH=1 MIKO_ASYNC=0 MIKO_DIAGNOSTICS=1
+assert_havex "$root/Miko_Simple.txt" '-Xms768m' "explicit heap"
+assert_have "$root/Miko_Simple.txt" 'java28/diagnostics.jar' "diagnostic LWJGL"
+assert_nothave "$root/Miko_Simple.txt" 'java28/logging.jar' "synchronous opt-out"
+assert_have "$root/Miko_Simple.txt" 'disruptor-4.0.0.jar' "original sync library"
+if run_gen "$root" MIKO_JAVA="$root/fakejava/java28" MIKO_HEAP_MIB=1024 MIKO_INITIAL_MIB=2048; then
+    bad "Oversized initial heap accepted"
+else
+    ok "Oversized initial heap rejected"
+fi
+
 # --- Custom Miko Java builds -------------------------------------------------
 section "Custom Miko Java builds"
-for spec in '27 jdk-27+22Miko' '28 jdk-28+13Miko'; do
+for spec in '27 jdk-27+22Miko' '28 jdk-28+13Miko' '28 jdk-28+29Miko'; do
     read -r ver folder <<< "$spec"
-    root="$WORK/mikojava$ver"
+    root="$WORK/mikojava$folder"
     make_root "$root"
     make_java "$root/$folder/bin/java" "$ver-ea"
     run_gen "$root" MIKO_JAVA="$root/$folder" MIKO_HEAP_MIB=4096
@@ -222,7 +271,7 @@ assert_havex "$simple" '#-DAsyncLogger.WaitStrategy=busyspin' "Full keeps Java 2
 run_gen "$root" MIKO_JAVA="$root/fakejava/java28" MIKO_HEAP_MIB=4096 MIKO_LOGGING=Reduced
 assert_havex "$props" 'log4j.rootLogger=INFO, file' "Reduced drops console appender"
 assert_have "$props" 'log4j.logger.com.fs.starfarer.loading=WARN' "Reduced suppresses verbose loggers"
-assert_havex "$simple" '-XX:+PrintCommandLineFlags' "Reduced keeps JVM diagnostics uncommented"
+assert_havex "$simple" '#-XX:+PrintCommandLineFlags' "Reduced keeps JVM console diagnostics off"
 assert_havex "$simple" '#-DAsyncLogger.WaitStrategy=busyspin' "Reduced keeps Java 28 busy-spin wait disabled"
 run_gen "$root" MIKO_JAVA="$root/fakejava/java28" MIKO_HEAP_MIB=4096 MIKO_LOGGING=Minimal
 assert_have "$props" 'log4j.rootLogger=INFO, file' "Minimal drops console appender"

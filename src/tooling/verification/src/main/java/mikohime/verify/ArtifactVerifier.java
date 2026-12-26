@@ -653,6 +653,10 @@ public final class ArtifactVerifier {
         Stream.concat(UPSTREAM_ARTIFACTS.stream(), REBUILT_ARTIFACTS.stream())
             .map(ArtifactSpec::fileName)
             .forEach(expected::add);
+        expected.add("configurator/shared/java28/checksums.txt");
+        expected.add("configurator/shared/java28/logging.jar");
+        expected.add("configurator/shared/java28/diagnostics.jar");
+        expected.add("configurator/shared/java28/heap.jar");
         Path distribution = projectRoot.resolve("../distribution").normalize();
         collectFiles(
             projectRoot.resolve("../configurator/shared").normalize(),

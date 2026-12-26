@@ -1,6 +1,6 @@
 @ECHO OFF
 SETLOCAL EnableExtensions DisableDelayedExpansion
-TITLE Mikohime Java Configurator
+TITLE Mikohime Java Configurator v1.0.0
 set "NonInteractiveMode=No"
 if /I "%~1"=="--non-interactive" set "NonInteractiveMode=Yes"
 CD /D "%~dp0"
@@ -51,7 +51,6 @@ set "MinHeapPrefix=-Xms"
 set "MaxHeapPrefix=-Xmx"
 set "ThreadStackSize=-Xss4m"
 set "LargePagesArgument=-XX:+UseLargePages"
-set "Avx2Argument=-XX:+UseCMoveUnconditionally"
 
 for /f "usebackq eol=# tokens=1,2,* delims=|" %%A in ("!SharedConfigRoot!\memory-presets.tsv") do (
     set "HeapValue[%%A]=%%B"
@@ -63,9 +62,7 @@ for /f "usebackq eol=# tokens=1,* delims==" %%A in ("!SharedConfigRoot!\java-ver
 set "BaseClassPath="
 for /f "usebackq eol=# delims=" %%A in ("!SharedConfigRoot!\classpath.entries") do set "BaseClassPath=!BaseClassPath!;%%A"
 set "BaseClassPath=!BaseClassPath:~1!"
-set "BaseClasspathArgument=-classpath !BaseClassPath!"
 set "FastRenderingAgent=-javaagent:fr.agent.jar"
-set "FastRenderingClasspath=-classpath fr.jar;!BaseClassPath!"
 set "ResourceCacheAgentPrefix=-javaagent:fr-resource-cache-agent.jar=gameRoot=.,installRoot=..,cacheDir=..\\fr-resource-cache,flushDelaySeconds=30"
 set "ResourceCacheAgentSuffix=,maxFileSize=1048576"
 set "ResourceCacheAgentLegacy=!ResourceCacheAgentPrefix!,memoryCacheMiB=128!ResourceCacheAgentSuffix!"
@@ -74,6 +71,7 @@ set "ResourceCacheDestination=starsector-core\fr-resource-cache-agent.jar"
 set "Jdk27DownloadUrl=!Jdk27WindowsUrl!"
 set "Jdk27Sha256=!Jdk27WindowsSha256!"
 set "Jdk28DownloadUrl=!Jdk28WindowsUrl!"
+set "Jdk28RuntimeVersion=!Jdk28Version:28+=28-beta+!"
 set "Jdk28Sha256=!Jdk28WindowsSha256!"
 
 set "SavesPathArgument=-Dcom.fs.starfarer.settings.paths.saves=..\\saves"
@@ -103,234 +101,188 @@ call "!GenerationModule!" CheckWriteAccess
 if errorlevel 1 exit /b 1
 call "!GenerationModule!" AcquireConfiguratorLock
 if errorlevel 1 exit /b 1
-call "!EnvironmentModule!" RefreshEnvironment
-if /I "!NonInteractiveMode!"=="Yes" goto :RunNonInteractive
+set "CachedHeapMiB="
+set "NeedDetection=1"
+set "AfapViewKey="
+set "ConsoleOnly="
+if /I "%~1"=="--console" set "ConsoleOnly=1"
+if /I "!NonInteractiveMode!"=="Yes" (
+    call "!EnvironmentModule!" RefreshEnvironment
+    if errorlevel 1 goto :NonInteractiveFailed
+    goto :RunNonInteractive
+)
 
 REM ============================================================================
 REM Main menu and configuration workflow
 REM ============================================================================
 :MainMenu
-:MainMenuScreen
 cls
 call "!UiModule!" PrintHeader
-echo System status
-echo --------------------------------------------------------------------------
-if /I "!ModernJavaAvailable!"=="Yes" (
-    echo   Java                  : !ColorGreen!Ready - Java 27 or 28 detected!ColorReset!
-) else if !JavaOptionCount! GTR 0 (
-    echo   Java                  : !ColorYellow!Usable - Java 17 detected; Java 28 is recommended!ColorReset!
-) else (
-    echo   Java                  : !ColorRed!Action needed - install a supported Java version!ColorReset!
+set "PendingHome="
+if not defined ResetToEditor if not defined ConsoleOnly if not defined CachedHeapMiB (
+    set "PendingHome=.miko-home.!TransactionId!"
+    start "" /b powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File "!WindowsConfigRoot!\Home.ps1" -Pending
 )
-for /L %%N in (1,1,!JavaOptionCount!) do echo     Java !JavaOptionVersion[%%N]! - !JavaOptionPath[%%N]!
-if defined PhysicalMemoryGiB echo   Memory                : Approximately !PhysicalMemoryGiB! GB
-if defined PhysicalCoreCount echo   Processor             : !PhysicalCoreCount! physical cores, !LogicalProcessorCount! logical processors
-echo   Optional enhancements :
-call "!UiModule!" PrintComponentStatus "Compact"
-echo     These are optional; select 3 to manage them.
-echo(
-echo 1. Apply recommended configuration
-echo 2. Basic setup
-echo 3. Advanced setup ^(all options^)
-echo 4. Manage Java and optional components
-echo 5. Change launcher background
-echo 6. Exit
-echo H. Help
-echo(
-choice /c 123456H /n /m "Select an option: "
-if errorlevel 7 (
-    call :MainHelp
-    goto :MainMenuScreen
+if defined ConsoleOnly (
+    echo 1. Recommended settings    2. Advanced setup
+    echo J. Get mods and Java    G. Background    X. Exit
 )
-if errorlevel 6 goto :ExitConfigurator
-if errorlevel 5 (
-    call "!UiModule!" BackgroundMenu
-    goto :MainMenuScreen
+if defined NeedDetection (
+    echo Checking Java and installed components in the background...
+    call "!EnvironmentModule!" RefreshEnvironment
+    if errorlevel 1 (
+        set "SetupBlocked=memory"
+        set "SetupSummary=Component detection failed"
+        set "SetupDetails=Close the configurator and retry."
+        set "SetupHint=No changes were made."
+        if defined PendingHome call :FinishHome
+        goto :ExitConfigurator
+    )
+    set "NeedDetection="
 )
-if errorlevel 4 (
-    call :ManageComponents
-    goto :MainMenuScreen
-)
-if errorlevel 3 goto :ConfigureJava
-if errorlevel 2 goto :BasicConfiguration
-goto :RecommendedConfiguration
-
-:RecommendedConfiguration
+for %%K in (MIKO_INITIAL_MIB MIKO_PRETOUCH ManualHeap HeapEvidence RuntimeChecked SetupBlocked BackgroundSource) do set "%%K="
+set "MIKO_MEMORY_MODE=balanced"
+set "MIKO_ASYNC=1"
+set "MIKO_DIAGNOSTICS=0"
+set "MIKO_GC=shenandoah"
+set "MIKO_AFAP=auto"
+set "MIKO_AFAP_FOLDER="
 call :SetRecommendedDefaults
+if defined PendingHome if exist "!PendingHome!.choice" (
+    call :FinishHome
+    goto :ExitConfigurator
+)
+call :ReadAfapView
+set "SetupSummary=Java !JavaVersion!   /   !SelectedHeapMiB! MiB maximum"
+set "SetupDetails=!JavaPath!   -   Automatic CPU settings. Installed enhancements will be enabled."
+if "!JavaVersion!"=="28" set "SetupDetails=!JavaPath!   -   Balanced memory and installed enhancements."
+set "SetupHint=Applies recommended settings and verified installed components."
+if defined HeapEvidence if not "!HeapEvidence:INSUFFICIENT RAM=!"=="!HeapEvidence!" set "SetupBlocked=memory"
+if defined HeapEvidence if not "!HeapEvidence:fallback=!"=="!HeapEvidence!" set "SetupBlocked=memory"
+if defined SafeHeapMiB if !SelectedHeapMiB! GTR !SafeHeapMiB! set "SetupBlocked=memory"
+if defined SetupBlocked (
+    set "SetupSummary=Check available memory"
+    set "SetupDetails=The automatic memory budget could not be confirmed."
+    set "SetupHint=Free some memory or choose a manual limit in Advanced setup."
+)
 if not defined JavaPath (
-    cls
-    call "!UiModule!" PrintHeader
-    echo !ColorYellow!A supported Java installation is required.!ColorReset!
-    echo Use Manage Java and optional components to install Java 27 or Java 28.
-    echo(
-    pause
-    goto :MainMenuScreen
+    set "SetupBlocked=java"
+    set "SetupSummary=Java is required"
+    set "SetupDetails=Install Java !Jdk28Version! or choose a local Java folder in Advanced setup."
+    set "SetupHint=You will be asked before downloading anything."
 )
-call :OfferRecommendedResourceCache
-set "ConfigurationKind=Recommended"
-goto :RecommendedReview
+if defined ResetToEditor (
+    set "ResetToEditor="
+    goto :Advanced
+)
+if defined ConsoleOnly goto :ConsoleHome
+if defined PendingHome (
+    call :FinishHome
+) else (
+    powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File "!WindowsConfigRoot!\Home.ps1"
+    set "HomeAction=!errorlevel!"
+)
+if "!HomeAction!"=="10" goto :Quick
+if "!HomeAction!"=="20" goto :Advanced
+if "!HomeAction!"=="30" goto :Tools
+if "!HomeAction!"=="40" goto :Art
+if "!HomeAction!"=="50" goto :ExitConfigurator
+if "!HomeAction!"=="60" goto :InstallJava
 
-:BasicConfiguration
-call "!UiModule!" ResetSelections
-call :BasicChooseJava
-if errorlevel 2 goto :MainMenuScreen
-call :BasicChooseOptionalComponents
-if errorlevel 2 goto :MainMenuScreen
-if errorlevel 1 goto :BasicConfiguration
-call :BasicChooseMemory
-if errorlevel 2 goto :MainMenuScreen
-if errorlevel 1 goto :BasicConfiguration
-set "RecommendedLowCoreMode=No"
-if !LogicalProcessorCount! LEQ 4 set "RecommendedLowCoreMode=Yes"
-set "LowCoreMode=!RecommendedLowCoreMode!"
-set "OldCpuMode=No"
-set "LargePagesEnabled=No"
-set "LoggingMode=Full"
-set "ConfigurationKind=Customized"
-goto :RecommendedReview
+goto :ConsoleHome
 
-:BasicChooseJava
-:BasicChooseJavaAgain
-cls
-call "!UiModule!" PrintHeader
-echo Basic setup 1 of 3 - Java
-echo --------------------------------------------------------------------------
-echo Java 28 is recommended. Java 27 is a compatibility alternative, and
-echo Java 17 is a legacy fallback.
-echo(
-set "DisplayedJavaOptionCount=!JavaOptionCount!"
-if !DisplayedJavaOptionCount! GTR 9 set "DisplayedJavaOptionCount=9"
-for /L %%N in (1,1,!DisplayedJavaOptionCount!) do (
-    call :SetJavaRole "!JavaOptionVersion[%%N]!"
-    echo %%N. !JavaOptionDescription[%%N]! - !JavaRole!
-    echo    !JavaOptionPath[%%N]!
-)
-if "!DisplayedJavaOptionCount!"=="0" echo No supported Java installations were detected.
-echo C. Specify a Java folder manually
-echo X. Back to the main menu
-echo H. What should I choose?
-echo(
-choice /c 123456789CXH /n /m "Select an option: "
-set "MenuChoice=!errorlevel!"
-if "!MenuChoice!"=="12" (
-    echo(
-    echo Choose Java 28 unless a mod specifically requires Java 27 or Java 17.
-    echo Miko-named Java folders may include compatibility support unavailable in
-    echo standard builds. The configurator applies those options only when appropriate.
-    pause
-    goto :BasicChooseJavaAgain
-)
-if "!MenuChoice!"=="11" exit /b 2
-if "!MenuChoice!"=="10" (
-    call :ChooseCustomJava
-    exit /b !errorlevel!
-)
-if !MenuChoice! GTR !DisplayedJavaOptionCount! (
-    echo !ColorYellow!Invalid selection.!ColorReset!
-    pause
-    goto :BasicChooseJavaAgain
-)
-set "JavaPath=!JavaOptionPath[%MenuChoice%]!"
-set "JavaVersion=!JavaOptionVersion[%MenuChoice%]!"
-exit /b 0
-
-:SetJavaRole
-set "JavaRole=Legacy fallback"
-if "%~1"=="27" set "JavaRole=Compatibility alternative"
-if "%~1"=="28" set "JavaRole=Recommended"
-exit /b 0
-
-:BasicChooseOptionalComponents
-:BasicChooseOptionalComponentsAgain
-cls
-call "!UiModule!" PrintHeader
-echo Basic setup 2 of 3 - Optional enhancements
-echo --------------------------------------------------------------------------
-call "!UiModule!" PrintComponentStatus "Detailed"
-echo(
-echo 1. Enable detected recommended enhancements
-echo 2. Leave optional enhancements disabled
-echo 3. Choose each installed enhancement
-echo B. Back
-echo X. Cancel and return to the main menu
-echo H. Explain these components
-choice /c 123BXH /n /m "Select an option: "
-if errorlevel 6 (
-    echo(
-    echo Fast Rendering improves rendering performance. Its resource cache can improve
-    echo loading behavior and works only with Fast Rendering. Prepatcher supports mods
-    echo that patch game classes. VRAM Optimizer is managed by its own mod installation.
-    pause
-    goto :BasicChooseOptionalComponentsAgain
-)
-if errorlevel 5 exit /b 2
-if errorlevel 4 exit /b 1
-if errorlevel 3 (
-    call "!UiModule!" ResolvePrepatcherSelection
-    if errorlevel 2 exit /b 2
-    if errorlevel 1 goto :BasicChooseOptionalComponentsAgain
-    call "!UiModule!" ChooseRendering
-    exit /b !errorlevel!
-)
-if errorlevel 2 (
-    set "FastRenderingStatus=Disabled"
-    set "ResourceCacheStatus=Disabled"
-    set "PrepatcherFolder="
-    set "PrepatcherAgent="
-    set "PrepatcherStatus=Disabled"
+REM Cache display state only. Review and generation always revalidate the agent.
+:ReadAfapView
+set "ViewKey=!JavaVersion!;!FastRenderingStatus!;!FastRenderingAgent!;!MIKO_AFAP!;!MIKO_AFAP_FOLDER!"
+if "!ViewKey!"=="!AfapViewKey!" (
+    set "AfapState=!ViewState!"
+    set "AfapMessage=!ViewMessage!"
+    set "AfapFolder=!ViewFolder!"
     exit /b 0
 )
-call :EnableRecommendedEnhancements
+call "!GenerationModule!" ResolveAfap
+set "AfapViewKey=!ViewKey!"
+set "ViewState=!AfapState!"
+set "ViewMessage=!AfapMessage!"
+set "ViewFolder=!AfapFolder!"
 exit /b 0
 
-:BasicChooseMemory
-:BasicChooseMemoryAgain
-call :SetHeapRecommendation
-cls
-call "!UiModule!" PrintHeader
-echo Basic setup 3 of 3 - Game memory
-echo --------------------------------------------------------------------------
-if defined PhysicalMemoryGiB echo Detected system memory        : Approximately !PhysicalMemoryGiB! GB
-echo Recommended for this computer : !RecommendedHeapDescription!
-echo(
-echo 1. Use the recommended amount
-call "!UiModule!" PrintHeapPreset "2" "1"
-call "!UiModule!" PrintHeapPreset "3" "3"
-call "!UiModule!" PrintHeapPreset "4" "4"
-call "!UiModule!" PrintHeapPreset "5" "5"
-echo A. Advanced memory settings
-echo B. Back
-echo X. Cancel and return to the main menu
-echo H. Why does this matter?
-choice /c 12345ABXH /n /m "Select an option: "
-set "MenuChoice=!errorlevel!"
-if "!MenuChoice!"=="9" (
-    echo(
-    echo This is the maximum memory available to Starsector. Too little can cause
-    echo crashes with large mod lists; too much leaves too little for Windows and
-    echo other programs. The recommended amount is a safe starting point.
-    pause
-    goto :BasicChooseMemoryAgain
-)
-if "!MenuChoice!"=="8" exit /b 2
-if "!MenuChoice!"=="7" exit /b 1
-if "!MenuChoice!"=="6" (
-    call :ChooseAdvancedMemory
-    exit /b !errorlevel!
-)
-if "!MenuChoice!"=="5" call :SetHeapSelection "5"
-if "!MenuChoice!"=="4" call :SetHeapSelection "4"
-if "!MenuChoice!"=="3" call :SetHeapSelection "3"
-if "!MenuChoice!"=="2" call :SetHeapSelection "1"
-if "!MenuChoice!"=="1" (
-    set "SelectedHeapMiB=!RecommendedHeapMiB!"
-    set "SelectedHeapDescription=!RecommendedHeapDescription!"
-)
-call :ConfirmMemorySelection
-if errorlevel 1 goto :BasicChooseMemoryAgain
+:FinishHome
+powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "!WindowsConfigRoot!\Home.ps1" -Publish
+set "HomeAction=!errorlevel!"
+for %%S in (ready pid choice) do del /q "!PendingHome!.%%S" 2>nul
+set "PendingHome="
 exit /b 0
+
+:ConsoleHome
+echo(
+echo !SetupSummary!
+echo !SetupDetails!
+echo !SetupHint!
+echo AFAP: !AfapMessage!
+echo(
+if not defined SetupBlocked echo 1. Apply recommended settings
+if "!SetupBlocked!"=="java" echo 1. Choose a Java download
+if "!SetupBlocked!"=="memory" echo 1. Review memory settings
+echo 2. Advanced setup
+echo(
+echo J. Get mods and Java    G. Background    X. Exit
+choice /c 12JGX /n /m "Select an option: "
+if errorlevel 5 goto :ExitConfigurator
+if errorlevel 4 goto :Art
+if errorlevel 3 goto :Tools
+if errorlevel 2 goto :Advanced
+if not errorlevel 1 goto :ExitConfigurator
+:Quick
+if "!SetupBlocked!"=="java" goto :InstallJava
+if defined SetupBlocked goto :Advanced
+if "!AfapState!"=="Error" goto :Advanced
+
+echo Applying recommended settings...
+goto :ApplyReviewedConfiguration
+
+:InstallJava
+call "!UiModule!" InstallJavaMenu
+set "NeedDetection=1"
+goto :MainMenu
+:Tools
+call :ManageComponents
+goto :MainMenu
+:Art
+call "!UiModule!" BackgroundMenu
+goto :MainMenu
+
 
 :SetHeapRecommendation
+set "HeapEvidence="
+if "!JavaVersion!"=="28" (
+    if defined CachedHeapMiB if /I "!CachedHeapPath!"=="!JavaPath!" (
+        set "RecommendedHeapMiB=!CachedHeapMiB!"
+        set "HeapEvidence=!CachedHeapEvidence!"
+        set "RecommendedHeapDescription=!CachedHeapMiB! MiB - !CachedHeapEvidence!"
+        exit /b 0
+    )
+    if defined PendingHome if exist "!PendingHome!.choice" exit /b 1
+    if /I not "!NonInteractiveMode!"=="Yes" echo Calculating memory recommendation for enabled mods...
+    set HeapCommand="!SharedConfigRoot!\java28\Heap.java"
+    if exist "!SharedConfigRoot!\java28\heap.jar" set HeapCommand=-jar "!SharedConfigRoot!\java28\heap.jar"
+    set "RecommendedHeapMiB=2048"
+    set "HeapEvidence=automatic estimate unavailable - conservative fallback"
+    for /f "tokens=1,* delims=|" %%A in ('""!JavaPath!\bin\java.exe" -Xmx128m !HeapCommand! 2^>nul"') do (
+        if not "%%B"=="" (
+            call "!GenerationModule!" ValidatePositiveInteger "%%A"
+            if not errorlevel 1 (
+                set "RecommendedHeapMiB=%%A"
+                set "HeapEvidence=%%B"
+                set "CachedHeapPath=!JavaPath!"
+                set "CachedHeapMiB=%%A"
+                set "CachedHeapEvidence=%%B"
+            )
+        )
+    )
+    set "RecommendedHeapDescription=!RecommendedHeapMiB! MiB - !HeapEvidence!"
+    exit /b 0
+)
 set "RecommendedHeapMiB="
 set "RecommendedHeapDescription="
 set "RecommendationMemoryMiB=0"
@@ -346,7 +298,11 @@ exit /b 0
 
 :SetRecommendedDefaults
 call "!UiModule!" ResetSelections
-call :SelectRecommendedJavaVersion "28"
+for /L %%N in (1,1,!JavaOptionCount!) do if not defined JavaPath if "!JavaOptionLabel[%%N]!"=="!Jdk28Version!" (
+    set "JavaPath=!JavaOptionPath[%%N]!"
+    set "JavaVersion=28"
+)
+if not defined JavaPath call :SelectRecommendedJavaVersion "28"
 if not defined JavaPath call :SelectRecommendedJavaVersion "27"
 if not defined JavaPath call :SelectRecommendedJavaVersion "17"
 call :SetHeapRecommendation
@@ -365,87 +321,12 @@ if !PrepatcherCount! GTR 0 (
 )
 exit /b 0
 
-:OfferRecommendedResourceCache
-if /I not "!FastRenderingAvailable!"=="Yes" exit /b 0
-if /I "!ResourceCacheAvailable!"=="Yes" exit /b 0
-cls
-call "!UiModule!" PrintHeader
-echo Recommended enhancement available
-echo --------------------------------------------------------------------------
-echo Fast Rendering is installed, but FR Resource Cache is not installed.
-echo FR Resource Cache is a recommended companion that can improve loading
-echo behavior when Fast Rendering is enabled.
-echo(
-echo The latest release will be downloaded from:
-echo   !ResourceCacheReleasesUrl!
-echo(
-choice /c YN /n /m "Download, install, and enable FR Resource Cache? [Y/N] "
-if errorlevel 2 exit /b 0
-call "!UiModule!" DownloadLatestResourceCache
-if errorlevel 1 (
-    echo(
-    echo !ColorYellow!FR Resource Cache could not be installed. Recommended setup
-    echo will continue with Fast Rendering enabled and Resource Cache disabled.!ColorReset!
-    pause
-    exit /b 0
-)
-call "!EnvironmentModule!" RefreshEnvironment
-call :EnableRecommendedEnhancements
-if /I not "!ResourceCacheAvailable!"=="Yes" (
-    echo(
-    echo !ColorYellow!FR Resource Cache was downloaded but could not be detected.
-    echo Recommended setup will continue with Resource Cache disabled.!ColorReset!
-    pause
-    exit /b 0
-)
-echo(
-echo !ColorGreen!FR Resource Cache was installed and enabled successfully.!ColorReset!
-pause
-exit /b 0
-
 :SelectRecommendedJavaVersion
 for /L %%N in (1,1,!JavaOptionCount!) do if not defined JavaPath if "!JavaOptionVersion[%%N]!"=="%~1" (
     set "JavaPath=!JavaOptionPath[%%N]!"
     set "JavaVersion=!JavaOptionVersion[%%N]!"
 )
 exit /b 0
-
-:RecommendedReview
-call "!GenerationModule!" NormalizeSelections
-if errorlevel 1 goto :ConfigurationBuildFailed
-cls
-call "!UiModule!" PrintHeader
-echo Review - !ConfigurationKind! setup
-echo --------------------------------------------------------------------------
-echo Java              : !JavaPath! ^(Java !JavaVersion!^)
-echo Game memory       : !SelectedHeapDescription!
-echo Fast Rendering    : !FastRenderingStatus!
-if /I "!FastRenderingStatus!"=="Enabled" echo FR Resource Cache : !ResourceCacheStatus!
-if /I "!PrepatcherStatus!"=="Enabled" (
-    echo Prepatcher        : Enabled ^(!PrepatcherFolder!^)
-) else (
-    echo Prepatcher        : Disabled
-)
-echo Limited-CPU mode  : !LowCoreMode!
-echo Large Pages       : Disabled ^(safe default^)
-echo Troubleshooting   : Full logging retained
-echo(
-set "SafetyConcern=No"
-if defined SafeHeapMiB if !SelectedHeapMiB! GTR !SafeHeapMiB! (
-    echo !ColorYellow!Potential concern: selected memory exceeds the safe recommendation.!ColorReset!
-    set "SafetyConcern=Yes"
-)
-if /I "!SafetyConcern!"=="No" echo !ColorGreen!Recommended safety settings followed: Yes!ColorReset!
-echo(
-echo Y. Apply configuration
-echo B. Back to basic setup
-echo A. Open advanced configuration
-echo X. Cancel
-choice /c YBAX /n /m "Select an option: "
-if errorlevel 4 goto :MainMenuScreen
-if errorlevel 3 goto :ConfigureJava
-if errorlevel 2 goto :BasicConfiguration
-goto :ApplyReviewedConfiguration
 
 :ManageComponents
 :ManageComponentsAgain
@@ -459,11 +340,18 @@ echo(
 echo J. Download and install Java
 echo R. Download and install Fast Rendering resource cache
 echo U. Check installed component versions
-echo D. Open a component download page
+echo D. Get missing mods - Fast Rendering, Resource Cache, Prepatcher, VRAM Optimizer
 echo A. Manage OpenAL Soft audio add-on
+echo F. AFAP startup cache - download, update, import ZIP or manage settings
 echo X. Back to the main menu
 echo H. Help
-choice /c JRUDAXH /n /m "Select an option: "
+choice /c JRUDAXHF /n /m "Select an option: "
+if "!errorlevel!"=="8" (
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "!WindowsConfigRoot!\AFAP.ps1" -Action Manage
+    set "AfapViewKey="
+    if errorlevel 1 pause
+    goto :ManageComponentsAgain
+)
 if errorlevel 7 (
     echo(
     echo Optional components are not required to create a working launcher.
@@ -497,92 +385,175 @@ call "!UiModule!" InstallJavaMenu
 call "!EnvironmentModule!" RefreshEnvironment
 goto :ManageComponentsAgain
 
-:MainHelp
+:Advanced
+if not defined JavaPath (
+    call :ChooseJava
+    if errorlevel 1 goto :MainMenu
+    call :SetHeapRecommendation
+    set "SelectedHeapMiB=!RecommendedHeapMiB!"
+    set "SelectedHeapDescription=!RecommendedHeapDescription!"
+)
 cls
 call "!UiModule!" PrintHeader
-echo Help
-echo --------------------------------------------------------------------------
-echo Recommended configuration makes safe choices from the detected computer
-echo and installed components. Basic setup asks only about Java, enhancements,
-echo and game memory. Customize configuration exposes every option, including
-echo CPU tuning, Large Pages, and logging.
+call :ReadAfapView
+echo ADVANCED SETUP    /    Start with recommendations, then change any setting.
 echo(
-echo Nothing is replaced until you approve the final review.
-echo(
-pause
-exit /b 0
-
-:ConfigureJava
-call "!UiModule!" ResetSelections
-call :ChooseJava
-if errorlevel 2 goto :MainMenu
-
-:ConfigureRendering
-call "!UiModule!" ResolvePrepatcherSelection
-if errorlevel 2 goto :MainMenu
-if errorlevel 1 goto :ConfigureJava
-call "!UiModule!" ChooseRendering
-if errorlevel 2 goto :MainMenu
-if errorlevel 1 (
-    if not "!PrepatcherCount!"=="0" goto :ConfigureRendering
-    goto :ConfigureJava
+echo 1. Java                 !JavaPath! ^(Java !JavaVersion!^)
+echo 2. Maximum heap         !SelectedHeapMiB! MiB
+if defined HeapEvidence if "!JavaVersion!"=="28" echo    !HeapEvidence!
+echo 3. Rendering            !FastRenderingStatus!    Cache: !ResourceCacheStatus!
+echo 4. Prepatcher           !PrepatcherStatus!
+echo 5. Low-core CPU mode    !LowCoreMode!    Older CPU: !OldCpuMode!
+echo 6. Windows Large Pages  !LargePagesEnabled!
+echo 7. Logging              !LoggingMode!
+set "Keys=1234567SRX"
+if "!JavaVersion!"=="28" (
+    set "Keys=1234567SRX8LDGA"
+    echo A. AFAP startup cache   !AfapMessage!
+    echo G. Garbage collector    !MIKO_GC!
+    echo 8. Starting heap        !MIKO_MEMORY_MODE!
+    if "!MIKO_ASYNC!"=="1" (echo L. Async logging        On) else echo L. Async logging        Off
+    if "!MIKO_DIAGNOSTICS!"=="1" (echo D. Diagnostics          On) else echo D. Diagnostics          Off
 )
-
-:ConfigureMemory
-call :ChooseMemory
+echo(
+echo S. Review and save    R. Reset to defaults    X. Discard and return
+choice /c !Keys! /n /m "Edit an option: "
+set "Pick=!errorlevel!"
+if "!Pick!"=="8" goto :ReviewConfiguration
+if "!Pick!"=="9" goto :ResetAdvanced
+if "!Pick!"=="10" goto :MainMenu
+if "!Pick!"=="11" goto :StartHeap
+if "!Pick!"=="14" goto :Collector
+if "!Pick!"=="15" goto :AfapMenu
+if "!Pick!"=="12" (
+    set /a MIKO_ASYNC=1-MIKO_ASYNC >nul
+    goto :Advanced
+)
+if "!Pick!"=="13" (
+    set /a MIKO_DIAGNOSTICS=1-MIKO_DIAGNOSTICS >nul
+    goto :Advanced
+)
+if "!Pick!"=="1" (
+    call :ChooseJava
+    if errorlevel 2 goto :MainMenu
+    if errorlevel 1 goto :Advanced
+    call :SetHeapRecommendation
+    if not defined ManualHeap (
+        set "SelectedHeapMiB=!RecommendedHeapMiB!"
+        set "SelectedHeapDescription=!RecommendedHeapDescription!"
+    )
+    goto :Advanced
+)
+if "!Pick!"=="2" (
+    call :ChooseMemory
+    if errorlevel 2 goto :MainMenu
+    if not errorlevel 1 set "ManualHeap=1"
+    goto :Advanced
+)
+if "!Pick!"=="3" call "!UiModule!" ChooseRendering
+if "!Pick!"=="4" (
+    if "!PrepatcherCount!"=="0" (
+        echo Prepatcher is missing. Use Get mods and Java, then D.
+        pause
+        goto :Advanced
+    )
+    call "!UiModule!" ResolvePrepatcherSelection
+)
+if "!Pick!"=="5" call "!UiModule!" ChooseCpuSettings
+if "!Pick!"=="6" call "!UiModule!" ChooseSystemSettings
+if "!Pick!"=="7" call "!UiModule!" ChooseLogging
 if errorlevel 2 goto :MainMenu
-if errorlevel 1 goto :ConfigureRendering
+goto :Advanced
 
-:ConfigureCpu
-call "!UiModule!" ChooseCpuSettings
-if errorlevel 2 goto :MainMenu
-if errorlevel 1 goto :ConfigureMemory
+:ResetAdvanced
+set "ResetToEditor=1"
+goto :MainMenu
 
-:ConfigureSystem
-call "!UiModule!" ChooseSystemSettings
-if errorlevel 2 goto :MainMenu
-if errorlevel 1 goto :ConfigureCpu
+:StartHeap
+echo(
+echo 1. Balanced      Start at 25 percent, minimum 512 MiB
+echo 2. Efficient     Start at 12.5 percent, minimum 512 MiB
+echo 3. Performance   Commit and touch the full heap at startup
+choice /c 123B /n /m "Select 1-3 or B to go back: "
+if errorlevel 4 goto :Advanced
+if errorlevel 3 (set "MIKO_MEMORY_MODE=performance") else if errorlevel 2 (set "MIKO_MEMORY_MODE=efficient") else set "MIKO_MEMORY_MODE=balanced"
+goto :Advanced
 
-:ConfigureLogging
-call "!UiModule!" ChooseLogging
-if errorlevel 2 goto :MainMenu
-if errorlevel 1 goto :ConfigureSystem
+:AfapMenu
+echo(
+echo AFAP - !AfapMessage!
+echo Requires modern Fast Rendering. Changing Java or JVM flags can rebuild the cache.
+echo 0. Disable for this launcher
+set "AfapChoices=0"
+set "AfapCount=0"
+for /f "usebackq delims=" %%F in (`powershell.exe -NoProfile -ExecutionPolicy Bypass -File "!WindowsConfigRoot!\AFAP.ps1" -Action List`) do (
+    if !AfapCount! LSS 9 (
+        set /a AfapCount+=1 >nul
+        set "AfapCandidate[!AfapCount!]=%%F"
+        set "AfapChoices=!AfapChoices!!AfapCount!"
+        echo !AfapCount!. Use %%F
+    )
+)
+echo M. Install or manage AFAP settings now    X. Back
+choice /c !AfapChoices!MX /n /m "Choose: "
+set /a AfapPick=!errorlevel!-1 >nul
+if "!AfapPick!"=="0" (
+    set "MIKO_AFAP=0"
+    set "MIKO_AFAP_FOLDER="
+    goto :Advanced
+)
+if !AfapPick! GEQ 1 if !AfapPick! LEQ !AfapCount! (
+    for %%N in (!AfapPick!) do set "MIKO_AFAP_FOLDER=!AfapCandidate[%%N]!"
+    set "MIKO_AFAP=1"
+    goto :Advanced
+)
+set /a AfapCount+=1 >nul
+if "!AfapPick!"=="!AfapCount!" (
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File "!WindowsConfigRoot!\AFAP.ps1" -Action Manage
+    set "AfapViewKey="
+    if errorlevel 1 pause
+    goto :AfapMenu
+)
+goto :Advanced
+
+:Collector
+echo(
+echo 1. G1
+echo 2. Tuned G1    Experimental, 20 ms target and concurrent explicit GC
+echo 3. ZGC         Experimental, monitor memory and CPU usage
+echo 4. Shenandoah  Recommended default
+choice /c 1234B /n /m "Select 1-4 or B to go back: "
+if errorlevel 5 goto :Advanced
+if errorlevel 4 (set "MIKO_GC=shenandoah") else if errorlevel 3 (set "MIKO_GC=zgc") else if errorlevel 2 (set "MIKO_GC=tuned") else set "MIKO_GC=g1"
+goto :Advanced
 
 :ReviewConfiguration
+call "!GenerationModule!" ResolveAfap
+if "!AfapState!"=="Error" (
+    echo AFAP: !AfapMessage!
+    pause
+    goto :Advanced
+)
 call "!GenerationModule!" NormalizeSelections
 if errorlevel 1 goto :ConfigurationBuildFailed
 call "!GenerationModule!" WriteInfoPending
 if errorlevel 1 goto :ConfigurationBuildFailed
 cls
 call "!UiModule!" PrintHeader
-echo Step 7 of 7 - Review
-echo --------------------------------------------------------------------------
-type "%InfoOutputFile%"
-echo --------------------------------------------------------------------------
-echo Y. Create the configuration
-echo B. Back to logging options
-echo R. Restart configuration
-echo X. Cancel and return to the main menu
-echo(
-choice /c YBRX /n /m "Select an option: "
-if errorlevel 4 (
-    call "!GenerationModule!" CleanupPendingFiles
-    goto :MainMenu
-)
-if errorlevel 3 (
-    call "!GenerationModule!" CleanupPendingFiles
-    goto :ConfigureJava
-)
-if errorlevel 2 (
-    call "!GenerationModule!" CleanupPendingFiles
-    goto :ConfigureLogging
-)
-
+echo Review launcher settings
+type "!InfoOutputFile!"
+call "!GenerationModule!" CleanupPendingFiles
+if "!JavaVersion!"=="28" if "!MIKO_DIAGNOSTICS!"=="0" echo Diagnostics          : Off
+if "!JavaVersion!"=="28" if !SelectedHeapMiB! GTR !RecommendedHeapMiB! echo Warning: above the suggested !RecommendedHeapMiB! MiB heap.
+if "!JavaVersion!"=="28" if defined HeapEvidence echo !HeapEvidence!
+choice /c YBX /n /m "Y. Save    B. Edit    X. Discard: "
+if errorlevel 3 goto :MainMenu
+if errorlevel 2 goto :Advanced
+if not errorlevel 1 goto :MainMenu
 goto :ApplyReviewedConfiguration
 
+
 :ApplyReviewedConfiguration
-call "!GenerationModule!" NormalizeSelections
-if errorlevel 1 goto :ConfigurationBuildFailed
 call "!GenerationModule!" BuildPendingFiles
 if errorlevel 1 goto :ConfigurationBuildFailed
 call "!GenerationModule!" CommitGeneratedFiles
@@ -662,8 +633,6 @@ if /I "!MIKO_BACKGROUND:~0,7!"=="custom:" (
     set "BackgroundLabel=Custom (!BackgroundFileName!)"
 )
 if defined MIKO_BACKGROUND if not defined BackgroundSource goto :NonInteractiveFailed
-call "!GenerationModule!" NormalizeSelections
-if errorlevel 1 goto :NonInteractiveFailed
 call "!GenerationModule!" BuildPendingFiles
 if errorlevel 1 goto :NonInteractiveFailed
 call "!GenerationModule!" CommitGeneratedFiles
@@ -683,7 +652,7 @@ echo !ColorRed!Unable to build or validate the pending configuration.!ColorReset
 echo Existing configuration files were not replaced.
 echo Check the installation files, free disk space, and folder permissions.
 pause
-goto :ReviewConfiguration
+goto :MainMenu
 
 :ConfigurationCommitFailed
 call "!GenerationModule!" CleanupPendingFiles
@@ -713,7 +682,7 @@ echo X. Return to the main menu
 echo E. Exit
 choice /c XE /n /m "Select an option: "
 if errorlevel 2 goto :ExitConfigurator
-call "!EnvironmentModule!" RefreshEnvironment
+set "NeedDetection=1"
 goto :MainMenu
 
 :ExitConfigurator
@@ -732,7 +701,7 @@ REM ============================================================================
 :ChooseJavaAgain
 cls
 call "!UiModule!" PrintHeader
-echo Step 1 of 7 - Java
+echo Java
 echo --------------------------------------------------------------------------
 set "DisplayedJavaOptionCount=0"
 if "!JavaOptionCount!"=="0" (
@@ -748,8 +717,10 @@ if "!JavaOptionCount!"=="0" (
 echo C. Specify a Java folder manually
 echo X. Cancel and return to the main menu
 echo(
-choice /c 123456789CX /n /m "Select an option: "
+echo B. Back to advanced setup
+choice /c 123456789CXB /n /m "Select an option: "
 set "MenuChoice=!errorlevel!"
+if "!MenuChoice!"=="12" exit /b 1
 if "!MenuChoice!"=="11" exit /b 2
 if "!MenuChoice!"=="10" goto :ChooseCustomJava
 if !MenuChoice! GTR !DisplayedJavaOptionCount! (
@@ -764,7 +735,7 @@ exit /b 0
 :ChooseCustomJava
 cls
 call "!UiModule!" PrintHeader
-echo Step 1 of 7 - Custom Java folder
+echo Custom Java folder
 echo --------------------------------------------------------------------------
 echo Type one folder name located directly inside the Starsector folder, then
 echo press Enter. Do not enter a full path. Enter X to cancel.
@@ -823,9 +794,10 @@ goto :ChooseCustomJava
 
 :ChooseMemory
 :ChooseMemoryAgain
+if "!JavaVersion!"=="28" call :SetHeapRecommendation
 cls
 call "!UiModule!" PrintHeader
-echo Step 3 of 7 - Memory
+echo Memory
 echo --------------------------------------------------------------------------
 if defined PhysicalMemoryMiB (
     echo Detected physical memory: approximately !PhysicalMemoryGiB! GB
@@ -839,8 +811,18 @@ echo A. Advanced memory options ^(11-26 GB^)
 echo B. Back
 echo X. Cancel and return to the main menu
 echo(
-choice /c 123456CABX /n /m "Select an option: "
+if "!JavaVersion!"=="28" (
+    echo R. !RecommendedHeapDescription!
+    choice /c 123456CABXR /n /m "Select an option: "
+) else choice /c 123456CABX /n /m "Select an option: "
 set "MenuChoice=!errorlevel!"
+if "!MenuChoice!"=="11" (
+    set "SelectedHeapMiB=!RecommendedHeapMiB!"
+    set "SelectedHeapDescription=!RecommendedHeapDescription!"
+    call :ConfirmMemorySelection
+    if errorlevel 1 goto :ChooseMemoryAgain
+    exit /b 0
+)
 if "!MenuChoice!"=="10" exit /b 2
 if "!MenuChoice!"=="9" exit /b 1
 if "!MenuChoice!"=="8" goto :ChooseAdvancedMemory
@@ -888,7 +870,7 @@ goto :ChooseCustomMemory
 :ChooseAdvancedMemory
 cls
 call "!UiModule!" PrintHeader
-echo Step 3 of 7 - Advanced memory
+echo Advanced memory
 echo --------------------------------------------------------------------------
 echo These settings are intended for unusually large mod lists and systems
 echo with substantially more physical RAM than the selected heap.
@@ -915,7 +897,7 @@ exit /b 0
 :ChooseExtremeMemory
 cls
 call "!UiModule!" PrintHeader
-echo Step 3 of 7 - Extreme memory
+echo Extreme memory
 echo --------------------------------------------------------------------------
 echo !ColorYellow!WARNING: These heap sizes are unnecessary for almost all Starsector setups.!ColorReset!
 echo They require substantially more physical RAM than the selected heap and

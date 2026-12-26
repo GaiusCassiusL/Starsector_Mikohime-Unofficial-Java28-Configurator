@@ -1,4 +1,6 @@
 /build/
+/GUI/bin/
+/GUI/obj/
 /src/.gradle/
 /src/build/
 /src/.gradletoolchains/
@@ -9,3 +11,5 @@
 .configure_input.*.tmp
 tmp_extract/
 lwjgl_errors*.txt
+/miko-heap.log
+/miko-heap.log.*

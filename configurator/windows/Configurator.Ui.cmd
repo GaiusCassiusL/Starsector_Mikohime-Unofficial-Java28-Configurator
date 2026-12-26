@@ -22,63 +22,9 @@ exit /b 0
 
 :PrintHeader
 echo ==============================================================================
-echo                           Mikohime Java Configurator
+echo                       Mikohime Java Configurator v1.0.0
 echo                A mod by Yue (Himemiko) - Fork by Gaius Cassius
 echo ==============================================================================
-exit /b 0
-
-:PrintDetectedEnvironment
-echo Detected environment:
-echo   Java installations : !JavaOptionCount!
-for /L %%N in (1,1,!JavaOptionCount!) do echo     Java !JavaOptionVersion[%%N]! - !JavaOptionPath[%%N]!
-if /I "!ModernJavaAvailable!"=="Yes" (
-    echo   Java 27 or 28      : !ColorGreen!Installed!ColorReset!
-) else (
-    echo   Java 27 or 28      : !ColorYellow!Not found!ColorReset!
-    echo     Recommendation   : Download and install Java 27 or Java 28 ^(select J below^)
-)
-if /I "!FastRenderingAvailable!"=="Yes" (
-    echo   Fast Rendering     : !ColorGreen!Installed ^(!FastRenderingVersion!^)!ColorReset!
-) else (
-    echo   Fast Rendering     : !ColorYellow!Not found!ColorReset!
-    echo     Repository       : !FastRenderingReleasesUrl!
-)
-if /I "!ResourceCacheAvailable!"=="Yes" (
-    echo   FR Resource Cache  : !ColorGreen!Installed ^(!ResourceCacheVersion!^)!ColorReset!
-) else (
-    echo   FR Resource Cache  : !ColorYellow!Not found!ColorReset!
-    echo     Repository       : !ResourceCacheReleasesUrl!
-    echo     Install          : Select R below
-)
-if "!PrepatcherCount!"=="0" (
-    echo   Prepatcher         : !ColorYellow!Not found!ColorReset!
-    if not "!IncompatiblePrepatcherCount!"=="0" echo     Compatibility    : !IncompatiblePrepatcherCount! older or unreadable installation^(s^) ignored
-    echo     Repository       : !PrepatcherReleasesUrl!
-) else (
-    if "!PrepatcherCount!"=="1" (echo   Prepatcher         : !ColorGreen!Installed ^(v!PrepatcherCandidateVersion[1]!^)!ColorReset!) else (echo   Prepatcher         : !ColorGreen!!PrepatcherCount! compatible installations!ColorReset!)
-    if not "!IncompatiblePrepatcherCount!"=="0" echo     Compatibility    : !IncompatiblePrepatcherCount! older or unreadable installation^(s^) ignored
-)
-if /I "!VramOptimizerAvailable!"=="Yes" (
-    echo   VRAM Optimizer     : !ColorGreen!Installed ^(!VramOptimizerVersion!^)!ColorReset!
-) else (
-    echo   VRAM Optimizer     : !ColorYellow!Recommended!ColorReset!
-    echo     Repository       : !VramOptimizerReleasesUrl!
-)
-if defined PhysicalMemoryMiB (
-    set /a "PhysicalMemoryGiB=(PhysicalMemoryMiB+1023)/1024"
-    echo   Physical memory    : Approximately !PhysicalMemoryGiB! GB
-) else (
-    echo   Physical memory    : !ColorYellow!Unable to detect!ColorReset!
-)
-if defined PhysicalCoreCount (
-    echo   Physical CPU cores : !PhysicalCoreCount!
-) else (
-    echo   Physical CPU cores : !ColorYellow!Unable to detect!ColorReset!
-)
-echo   Logical processors  : !LogicalProcessorCount!
-if /I "!UnsafeComponentNamesFound!"=="Yes" (
-    echo   Component names    : !ColorYellow!Folders containing CMD metacharacters are ignored!ColorReset!
-)
 exit /b 0
 
 :PrintComponentStatus
@@ -88,14 +34,6 @@ if /I "%~1"=="Compact" (
     if "!PrepatcherCount!"=="0" (echo     Prepatcher        : Not installed) else if "!PrepatcherCount!"=="1" (echo     Prepatcher        : Installed ^(v!PrepatcherCandidateVersion[1]!^)) else (echo     Prepatcher        : !PrepatcherCount! compatible installations)
     if /I "!VramOptimizerAvailable!"=="Yes" (echo     VRAM Optimizer    : Installed ^(!VramOptimizerVersion!^)) else (echo     VRAM Optimizer    : Not installed)
     echo     OpenAL Soft       : !OpenAlAddonStatus! ^(v!OpenAlAddonVersion!^)
-    exit /b 0
-)
-if /I "%~1"=="Detailed" (
-    if /I "!FastRenderingAvailable!"=="Yes" (echo   Fast Rendering    : Installed ^(!FastRenderingVersion!^) - improves rendering performance) else (echo   Fast Rendering    : Not installed - optional)
-    if /I "!ResourceCacheAvailable!"=="Yes" (echo   FR Resource Cache : Installed ^(!ResourceCacheVersion!^) - requires Fast Rendering) else (echo   FR Resource Cache : Not installed - optional)
-    if "!PrepatcherCount!"=="0" (echo   Prepatcher        : Not installed - optional mod compatibility tool) else if "!PrepatcherCount!"=="1" (echo   Prepatcher        : Installed ^(v!PrepatcherCandidateVersion[1]!^)) else (echo   Prepatcher        : !PrepatcherCount! compatible installations)
-    if /I "!VramOptimizerAvailable!"=="Yes" (echo   VRAM Optimizer    : Installed ^(!VramOptimizerVersion!^)) else (echo   VRAM Optimizer    : Not installed - recommended separately)
-    echo   OpenAL Soft       : !OpenAlAddonStatus! ^(v!OpenAlAddonVersion!^) - optional Windows audio replacement
     exit /b 0
 )
 if /I "!FastRenderingAvailable!"=="Yes" (echo Fast Rendering    : Yes ^(!FastRenderingVersion!^)) else (echo Fast Rendering    : No)
@@ -167,13 +105,13 @@ echo The selected JDK will be downloaded and extracted beside starsector.exe.
 echo No system-wide Java installation will be performed.
 echo(
 echo 1. Java 27 ^(27+22-ea, approximately 137 MB^)
-echo 2. Java 28 ^(28+13-ea, approximately 153 MB^)
+echo 2. Java 28 ^(!Jdk28Version!, approximately 154 MiB^)
 echo B. Back
 echo(
 choice /c 12B /n /m "Select an option: "
 if errorlevel 3 exit /b 0
 if errorlevel 2 (
-    set "SelectedJdkName=Java 28 (28+13-ea)"
+    set "SelectedJdkName=Java 28 (!Jdk28Version!)"
     set "SelectedJdkMajor=28"
     set "SelectedJdkUrl=!Jdk28DownloadUrl!"
     set "SelectedJdkSha256=!Jdk28Sha256!"
@@ -188,6 +126,7 @@ if errorlevel 2 (
 
 if exist "!SelectedJdkFolder!\bin\java.exe" (
     call "!EnvironmentModule!" GetJavaMajor "!SelectedJdkFolder!" ExistingJdkMajor
+    if "!SelectedJdkMajor!"=="28" if not "!DetectedJavaLabel!"=="!Jdk28Version!" set "ExistingJdkMajor="
     if not errorlevel 1 if "!ExistingJdkMajor!"=="!SelectedJdkMajor!" (
         echo(
         echo !ColorGreen!!SelectedJdkName! is already installed.!ColorReset!
@@ -285,6 +224,7 @@ if not exist "!SelectedJdkFolder!\bin\java.exe" goto :DownloadedJdkInvalid
 call "!EnvironmentModule!" GetJavaMajor "!SelectedJdkFolder!" InstalledJdkMajor
 if errorlevel 1 goto :DownloadedJdkInvalid
 if not "!InstalledJdkMajor!"=="!SelectedJdkMajor!" goto :DownloadedJdkInvalid
+if "!SelectedJdkMajor!"=="28" if not "!DetectedJavaLabel!"=="!Jdk28Version!" goto :DownloadedJdkInvalid
 exit /b 0
 
 :DownloadedJdkInvalid
@@ -502,7 +442,7 @@ if "!PrepatcherCount!"=="0" exit /b 0
 :ChoosePrepatcherAgain
 cls
 call :PrintHeader
-echo Step 2 of 7 - StarsectorPrepatcher
+echo StarsectorPrepatcher
 echo --------------------------------------------------------------------------
 if "!PrepatcherCount!"=="1" (
     echo StarsectorPrepatcher was detected.
@@ -542,7 +482,7 @@ exit /b 0
 :ChooseRenderingAgain
 cls
 call :PrintHeader
-echo Step 2 of 7 - Optional components
+echo Optional components
 echo --------------------------------------------------------------------------
 if /I "!PrepatcherStatus!"=="Enabled" (
     echo StarsectorPrepatcher: !ColorGreen!Enabled ^(!PrepatcherFolder!^)!ColorReset!
@@ -666,7 +606,8 @@ exit /b 0
 :ChooseComponentDownload
 cls
 call :PrintHeader
-echo Component download pages
+echo Get missing mods - opens the selected project page
+call :PrintComponentStatus "Compact"
 echo --------------------------------------------------------------------------
 echo 1. Fast Rendering
 echo 2. FR Resource Cache
@@ -702,7 +643,7 @@ exit /b 0
 :ChooseCpuSettingsAgain
 cls
 call :PrintHeader
-echo Step 4 of 7 - CPU tuning
+echo CPU tuning
 echo --------------------------------------------------------------------------
 if !LogicalProcessorCount! LEQ 4 (
     set "RecommendedLowCoreMode=Yes"
@@ -754,7 +695,7 @@ exit /b 0
 :ChooseSystemSettings
 cls
 call :PrintHeader
-echo Step 5 of 7 - Windows options
+echo Windows options
 echo --------------------------------------------------------------------------
 echo Large Pages may improve performance on supported Windows editions.
 echo Status: !LargePagesPrivilegeStatus!
@@ -795,7 +736,7 @@ exit /b 0
 :ChooseLogging
 cls
 call :PrintHeader
-echo Step 6 of 7 - Logging
+echo Logging
 echo --------------------------------------------------------------------------
 echo 1. Full console and file logging
 echo 2. Reduced routine console output; retain file logging
