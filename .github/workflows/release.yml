@@ -12,24 +12,51 @@ permissions:
 jobs:
   windows:
     runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
+          java-version: "17"
+      - name: Keep Java 17 for launcher and performance tests
+        shell: pwsh
+        run: '"MIKO_JAVA17_HOME=$env:JAVA_HOME" >> $env:GITHUB_ENV'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
           java-version: "21"
           cache: gradle
-      - name: Build and verify Windows distribution
-        working-directory: src
-        run: .\gradlew.bat clean verify packageWindowsDistribution --no-daemon --console=plain
-      - name: Test Windows configurator
+      - name: Build, test and package Windows GUI and command line
         shell: pwsh
-        run: .\src\tooling\verification\windows-configurator-tests.ps1
+        run: |
+          $metadata = Get-Content configurator/shared/java-versions.properties -Raw | ConvertFrom-StringData
+          $platform = if ($IsWindows) { 'Windows' } else { 'Linux' }
+          $url = $metadata["Jdk28${platform}Url"]
+          $archive = Join-Path $env:RUNNER_TEMP ($url.Split('/')[-1])
+          Invoke-WebRequest $url -OutFile $archive
+          if ((Get-FileHash $archive).Hash -ne $metadata["Jdk28${platform}Sha256"]) { throw 'Java 28 checksum mismatch' }
+          $root = New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'runtime28')
+          tar -xf $archive -C $root
+          if ($LASTEXITCODE) { throw 'Java 28 extraction failed' }
+          $home28 = @(Get-ChildItem $root -Directory)[0].FullName
+          .\Build-Windows.ps1 -Jdk28 $home28
       - uses: actions/upload-artifact@v4
         with:
-          name: Mikohime-windows-x64
-          path: src/build/packages/Mikohime-windows-x64-v*.zip
+          name: Mikohime-windows-gui-x64
+          path: build/release/Mikohime-windows-gui-x64-v*.zip*
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mikohime-windows-cli-x64
+          path: src/build/packages/Mikohime-windows-x64-v*.zip*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: Windows-GUI-test-logs
+          path: build/reports/*.log
+          if-no-files-found: ignore
 
   linux:
     runs-on: ubuntu-latest
@@ -41,14 +68,40 @@ jobs:
           java-version: "21"
           cache: gradle
       - name: Check shell scripts
-        run: bash -n configurator/linux/Configure_Me.sh src/build.sh src/tooling/verification/linux-configurator-tests.sh
-      - name: Test Linux configurator
-        run: bash src/tooling/verification/linux-configurator-tests.sh
+        run: |
+          bash -n configurator/linux/Configure_Me.sh
+          bash -n src/build.sh
+          bash -n src/tooling/verification/linux-configurator-tests.sh
       - name: Build and verify Linux distribution
         working-directory: src
         run: bash ./gradlew clean packageLinuxDistribution :tooling:verification:verifyLinuxNatives --no-daemon --console=plain
+      - name: Test Linux configurator
+        run: bash src/tooling/verification/linux-configurator-tests.sh
+      - name: Test real Java 28 launchers and fallback
+        shell: pwsh
+        run: |
+          $metadata = Get-Content configurator/shared/java-versions.properties -Raw | ConvertFrom-StringData
+          $platform = if ($IsWindows) { 'Windows' } else { 'Linux' }
+          $url = $metadata["Jdk28${platform}Url"]
+          $archive = Join-Path $env:RUNNER_TEMP ($url.Split('/')[-1])
+          Invoke-WebRequest $url -OutFile $archive
+          if ((Get-FileHash $archive).Hash -ne $metadata["Jdk28${platform}Sha256"]) { throw 'Java 28 checksum mismatch' }
+          $root = New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'runtime28')
+          tar -xf $archive -C $root
+          if ($LASTEXITCODE) { throw 'Java 28 extraction failed' }
+          $home28 = @(Get-ChildItem $root -Directory)[0].FullName
+          & "$home28/bin/java" src/tooling/verification/CheckPackage.java
+          if ($LASTEXITCODE) { throw 'Java 28 verification failed' }
+      - name: Checksum the Linux archives
+        working-directory: src/build/packages
+        run: |
+          for archive in Mikohime-linux-x64-v*.tar.gz Mikohime-linux-x64-v*.zip; do
+            sha256sum "$archive" > "$archive.sha256"
+          done
       - uses: actions/upload-artifact@v4
         with:
-          name: Mikohime-linux-x64
-          path: src/build/packages/Mikohime-linux-x64-v*.tar.gz
+          name: Mikohime-linux-cli-x64
+          path: |
+            src/build/packages/Mikohime-linux-x64-v*.tar.gz*
+            src/build/packages/Mikohime-linux-x64-v*.zip*
           if-no-files-found: error

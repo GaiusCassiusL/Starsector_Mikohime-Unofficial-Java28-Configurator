@@ -44,3 +44,44 @@ tasks.register<JavaExec>("verifyLinuxNatives") {
         System.getProperty("os.name") == "Linux"
     }
 }
+
+// Java 28-only additions. Neither jar enters the legacy launch classpaths.
+val runtime28 = tasks.register<JavaCompile>("compileRuntime28") {
+    source(fileTree(rootProject.file("java28")) { include("**/*.java") })
+    classpath = rootProject.files(rootProject.fileTree("reference/original-binaries") { include("*.jar") })
+    destinationDirectory.set(layout.buildDirectory.dir("runtime28"))
+    options.release.set(21)
+}
+val overlay28 = tasks.register<JavaExec>("diagnosticOverlay") {
+    val lwjgl = rootProject.layout.buildDirectory.file("staging/rebuilt/lwjgl.jar")
+    val output = layout.buildDirectory.dir("overlay28")
+    dependsOn(rootProject.tasks.named("copyRebuiltJars"))
+    inputs.file(lwjgl)
+    outputs.dir(output)
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("mikohime.verify.DiagnosticOverlay")
+    args(lwjgl.get().asFile,output.get().asFile)
+}
+tasks.register<Jar>("logging28") {
+    archiveFileName.set("logging.jar")
+    destinationDirectory.set(rootProject.layout.buildDirectory.dir("java28"))
+    from(runtime28) { include("**/Logging.class") }
+    manifest.attributes["Premain-Class"] = "mikohime.runtime.Logging"
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+}
+tasks.register<Jar>("diagnostics28") {
+    archiveFileName.set("diagnostics.jar")
+    destinationDirectory.set(rootProject.layout.buildDirectory.dir("java28"))
+    from(runtime28) { include("**/Telemetry*.class") }
+    from(overlay28)
+    // LWJGL seals its packages. The diagnostic variant must contain the complete library.
+    dependsOn(rootProject.tasks.named("copyRebuiltJars"))
+    from(zipTree(rootProject.layout.buildDirectory.file("staging/rebuilt/lwjgl.jar"))) {
+        exclude("org/lwjgl/openal/AL10.class","org/lwjgl/opengl/Display.class","org/lwjgl/opengl/WindowsDisplay.class",
+            "org/lwjgl/opengl/LinuxDisplay.class","META-INF/MANIFEST.MF")
+    }
+    manifest.attributes["Sealed"] = "true"
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+}

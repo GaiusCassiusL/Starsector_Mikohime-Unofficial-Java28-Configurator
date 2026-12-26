@@ -1,12 +1,9 @@
 -XX:+UnlockDiagnosticVMOptions
 -XX:+UnlockExperimentalVMOptions
--XX:+TieredCompilation
--XX:TieredStopAtLevel=4
 -XX:+UseG1GC
 #-XX:MaxGCPauseMillis=100
 -XX:+UseStringDeduplication
 -XX:+AlwaysPreTouch
--XX:ReservedCodeCacheSize=256m
 -XX:-BytecodeVerificationLocal
 -XX:-BytecodeVerificationRemote
 -Dlog4j1.compatibility=true

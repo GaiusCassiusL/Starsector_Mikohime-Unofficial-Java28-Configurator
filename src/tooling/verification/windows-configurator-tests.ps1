@@ -80,29 +80,21 @@ try {
     $uiCmd = [IO.File]::ReadAllText((Join-Path $cmdSource 'Configurator.Ui.cmd'))
     Assert-True ($mainCmd.Contains('call "!UiModule!" ChooseComponentDownload')) 'component manager opens the selection page'
     Assert-True ($uiCmd.Contains(':ChooseComponentDownload')) 'component download selection action exists'
-    Assert-True ($mainCmd.Contains('echo 3. Advanced setup ^(all options^)')) 'main menu names option 3 Advanced setup'
-    Assert-True (-not $mainCmd.Contains('View detected system details')) 'main menu omits redundant system-details option'
-    Assert-True ($mainCmd.Contains('choice /c 123456H /n /m "Select an option: "')) 'main menu choices match the shortened menu'
-    foreach ($label in @('Java                  :', 'Memory                :', 'Processor             :', 'Optional enhancements :')) {
-        Assert-True ($mainCmd.Contains($label)) "main status label is aligned: $label"
+    $screen = Get-Content (Join-Path $cmdSource 'Home.ps1') -Raw
+    foreach ($action in 'Quick','Advanced','Tools','Art','Exit') {
+        Assert-True ($screen.Contains('Name="'+$action+'"')) "Home action $action"
     }
+    foreach ($option in '1. Apply recommended settings','2. Advanced setup','J. Get mods and Java','S. Review and save','X. Discard and return','8. Starting heap','L. Async logging','D. Diagnostics') {
+        Assert-True ($mainCmd.Contains($option)) "Menu option $option"
+    }
+    Assert-True ($mainCmd.Contains('if "!SetupBlocked!"=="java" goto :InstallJava')) 'Missing Java directs to installer'
+    Assert-True ($mainCmd.Contains('if defined SetupBlocked goto :Advanced')) 'Unconfirmed budget prevents immediate apply'
+    Assert-True ($mainCmd.Contains('set "MIKO_DIAGNOSTICS=0"')) 'Reset diagnostics'
+    Assert-True (!$mainCmd.Contains('MIKO_COMPILER') -and $mainCmd.Contains('set "Keys=1234567SRX8LDGA"')) 'Advanced menu uses JVM compiler defaults'
+    Assert-True ($mainCmd.Contains('set "MIKO_MEMORY_MODE=balanced"')) 'Reset memory mode'
+    Assert-True ($mainCmd.Contains('set "MIKO_ASYNC=1"')) 'Reset asynchronous logging'
     foreach ($label in @('Detected physical CPU cores  :', 'Available logical processors :', 'Recommended low-core tuning  :')) {
         Assert-True ($uiCmd.Contains($label)) "CPU menu label is aligned: $label"
-    }
-    foreach ($label in @('Detected system memory        :', 'Recommended for this computer :')) {
-        Assert-True ($mainCmd.Contains($label)) "memory menu label is aligned: $label"
-    }
-    foreach ($label in @(
-        'Java              :'
-        'Game memory       :'
-        'Fast Rendering    :'
-        'FR Resource Cache :'
-        'Prepatcher        :'
-        'Limited-CPU mode  :'
-        'Large Pages       :'
-        'Troubleshooting   :'
-    )) {
-        Assert-True ($mainCmd.Contains($label)) "basic review label is aligned: $label"
     }
     Assert-True ($mainCmd.Contains('Java 27 or 28     :')) 'component manager Java label aligns with component rows'
     $generationCmd = [IO.File]::ReadAllText((Join-Path $cmdSource 'Configurator.Generation.cmd'))
@@ -124,13 +116,11 @@ try {
     )) {
         Assert-True ($generationCmd.Contains($label)) "advanced review label is aligned: $label"
     }
-    Assert-True ($mainCmd.Contains('call :OfferRecommendedResourceCache')) 'recommended setup checks for missing FR Resource Cache'
-    Assert-True ($mainCmd.Contains('if /I not "!FastRenderingAvailable!"=="Yes" exit /b 0')) 'recommended cache offer requires Fast Rendering'
-    Assert-True ($mainCmd.Contains('if /I "!ResourceCacheAvailable!"=="Yes" exit /b 0')) 'recommended cache offer skips an existing installation'
-    Assert-True ($mainCmd.Contains('choice /c YN /n /m "Download, install, and enable FR Resource Cache? [Y/N] "')) 'recommended cache download requires consent'
-    Assert-True ($mainCmd.Contains('call "!UiModule!" DownloadLatestResourceCache')) 'recommended setup uses the verified cache downloader'
-    Assert-True ($mainCmd.Contains("call `"!EnvironmentModule!`" RefreshEnvironment`r`ncall :EnableRecommendedEnhancements")) 'recommended setup redetects and enables installed enhancements'
-    Assert-True ($mainCmd.Contains('will continue with Fast Rendering enabled and Resource Cache disabled')) 'recommended setup continues safely after download failure'
+    Assert-True (-not $mainCmd.Contains(':OfferRecommendedResourceCache')) 'Quick setup does not prompt for optional downloads'
+    Assert-True ($mainCmd.Contains('call "!UiModule!" InstallResourceCache')) 'Tools offers cache installation'
+    foreach ($project in 'FastRendering','ResourceCache','Prepatcher','VramOptimizer') {
+        Assert-True ($uiCmd.Contains('call :OpenDownloadPage "!'+$project+'ReleasesUrl!"')) "Download link for $project"
+    }
     Assert-True ("$mainCmd`n$uiCmd" -notmatch '(?im)^echo B\..*(?:main menu)') 'main-menu returns do not use B'
     Assert-True ($uiCmd.Contains('echo X. Back to the main menu')) 'background menu uses X to return to main'
     Assert-True ($uiCmd.Contains('-Action OpenUrl')) 'download pages use the URL-opening helper'
@@ -195,21 +185,22 @@ try {
         $rendered = Join-Path $work "java-$major.rendered.args"
         $env:JVM_PROFILE_PATH = Join-Path $profiles "java-$major.args"
         $env:JVM_PROFILE_OUTPUT = $rendered
-        $env:JVM_COMPILER_DIRECTIVES = '..\\mikohime/.rouge_owo'
         Invoke-Helper RenderProfile | Out-Null
         $text = [IO.File]::ReadAllText($rendered)
-        Assert-True (-not $text.Contains('@MIKOHIME_COMPILER_DIRECTIVES@')) "Java $major profile tokens resolve"
+        Assert-True ($text -notmatch '(?m)^-XX:.*(Compiler|Tiered|CodeCache)') "Java $major profile uses JVM compiler defaults"
         Assert-True ($text.Length -gt 0) "Java $major profile renders"
         if ($major -eq 28) {
             Assert-True ($text.Contains('-Xlog:async')) 'Java 28 profile enables asynchronous JVM logging'
-            Assert-True ($text.Contains('-XX:CompilerDirectivesFile=..\\mikohime/.rouge_owo')) 'Java 28 compiler directives resolve'
+            Assert-True ($text.Contains('-XX:+UseShenandoahGC')) 'Java 28 profile renders Shenandoah by default'
         }
     }
 
     $argsPath = Join-Path $work 'Miko_Simple.txt'
     @(
+        '-XX:-BytecodeVerificationLocal'
+        '-XX:-BytecodeVerificationRemote'
+        '-XX:+UseShenandoahGC'
         '-Xlog:async'
-        '-XX:CompilerDirectivesFile=..\\mikohime/.rouge_owo'
         '#-DAsyncLogger.WaitStrategy=busyspin'
         '-Xms8192m'
         '-Xmx8192m'
@@ -355,7 +346,7 @@ try {
     Get-ChildItem -LiteralPath $cmdSource -File |
         Where-Object { $_.Name -ne 'Configure_Me.cmd' } |
         Copy-Item -Destination (Join-Path $fixture 'mikohime\configurator\windows')
-    Copy-Item -LiteralPath (Join-Path $repoRoot 'configurator\shared') -Destination (Join-Path $fixture 'mikohime\configurator') -Recurse
+    Copy-Item -LiteralPath (Join-Path $repoRoot 'src\build\dist\windows\mikohime\configurator\shared') -Destination (Join-Path $fixture 'mikohime\configurator') -Recurse
     Get-ChildItem -LiteralPath (Join-Path $fixture 'mikohime\configurator\shared\logging') -File |
         ForEach-Object {
             $text = [IO.File]::ReadAllText($_.FullName) -replace "`r`n", "`n"
@@ -386,7 +377,9 @@ try {
         }
         Assert-True ($exitCode -eq 0) "Java $major non-interactive generation succeeds ($runOutput)"
         $generated = Get-Content -LiteralPath (Join-Path $fixture 'Miko_Simple.txt')
-        Assert-True ($generated -contains '-Xms8192m') "Java $major generated minimum heap"
+        Assert-True (!($generated -match '^-XX:.*(Compiler|Tiered|CodeCache)')) "Java $major leaves the compiler at default settings"
+        $expectedMin = if ($major -eq 28) { '-Xms2048m' } else { '-Xms8192m' }
+        Assert-True ($generated -contains $expectedMin) "Java $major generated minimum heap"
         Assert-True ($generated -contains '-Xmx8192m') "Java $major generated maximum heap"
         Assert-True ($generated -contains 'com.fs.starfarer.StarfarerLauncher') "Java $major generated launcher class"
         $silentLauncherPath = Join-Path $fixture 'Miko_Silent.bat'
@@ -395,13 +388,53 @@ try {
         Assert-True ($silentLauncher.Contains("start """" ""..\$javaFolder\bin\javaw.exe"" @..\Miko_Simple.txt")) "Java $major silent launcher uses its selected javaw and generated arguments"
         Assert-True ($silentLauncher.Contains("exit /b")) "Java $major silent launcher exits after starting the game"
         if ($major -eq 28) {
+            Assert-True ($generated -contains '-XX:+UseShenandoahGC' -and $generated -notcontains '-XX:+UseG1GC') 'Java 28 defaults to Shenandoah'
             Assert-True ($generated -contains '-Xlog:async') 'Java 28 keeps asynchronous logging enabled'
             Assert-True ($generated -contains '#-DAsyncLogger.WaitStrategy=busyspin') 'Java 28 keeps busy-spin disabled'
-            Assert-True ($generated -contains '-XX:CompilerDirectivesFile=..\\mikohime/.rouge_owo') 'Java 28 compiler directives resolve'
             Assert-True ((Get-Content -LiteralPath (Join-Path $fixture 'mikohime\launcher_bg.jpg') -Raw) -eq 'TOADSECTOR') 'Toadsector background is committed with configuration'
         }
     }
 
+    try {
+        $env:MIKO_COMPILER='combat'
+        Push-Location $fixture
+        try { & cmd.exe /d /c 'call .\Configure_Me.cmd --non-interactive' | Out-Null; $status=$LASTEXITCODE }
+        finally { Pop-Location }
+        $generated=Get-Content (Join-Path $fixture 'Miko_Simple.txt')
+        Assert-True ($status -eq 0 -and !($generated -match '^-XX:.*Compiler')) 'Legacy compiler setting is ignored'
+        Assert-True ((Get-Content (Join-Path $fixture 'Miko_Info.txt') -Raw) -notmatch 'Compiler profile') 'Compiler profile omitted from summary'
+    } finally { Remove-Item Env:MIKO_COMPILER -ErrorAction SilentlyContinue }
+
+    try {
+        foreach ($mode in 'efficient','balanced','performance','custom','invalid') {
+            $env:MIKO_MEMORY_MODE = $mode
+            if ($mode -in 'custom','invalid') {
+                $env:MIKO_MEMORY_MODE='balanced'
+                $env:MIKO_INITIAL_MIB=if ($mode -eq 'invalid') { '9999' } else { '768' }
+                $env:MIKO_ASYNC='0'
+                $env:MIKO_PRETOUCH='1'
+                $env:MIKO_DIAGNOSTICS='1'
+            }
+            Push-Location $fixture
+            try { & cmd.exe /d /c 'call .\Configure_Me.cmd --non-interactive' | Out-Null; $result=$LASTEXITCODE }
+            finally { Pop-Location }
+            if ($mode -eq 'invalid') {
+                Assert-True ($result -ne 0) 'Oversized initial heap rejected'
+                continue
+            }
+            Assert-True ($result -eq 0) "Generation: $mode"
+            $generated=Get-Content (Join-Path $fixture 'Miko_Simple.txt')
+            $min=@{efficient=1024;balanced=2048;performance=8192;custom=768}[$mode]
+            $sign=if ($mode -in 'performance','custom') { '+' } else { '-' }
+            Assert-True ($generated -contains "-Xms${min}m") "Minimum: $mode"
+            Assert-True ($generated -contains "-XX:${sign}AlwaysPreTouch") "Pre-touch: $mode"
+            if ($mode -eq 'custom') {
+                Assert-True (($generated -join ' ') -match 'diagnostics.jar' -and ($generated -join ' ') -notmatch 'logging.jar') 'Diagnostics with synchronous logging'
+            }
+        }
+    } finally {
+        Remove-Item Env:MIKO_MEMORY_MODE,Env:MIKO_INITIAL_MIB,Env:MIKO_ASYNC,Env:MIKO_DIAGNOSTICS,Env:MIKO_PRETOUCH -ErrorAction SilentlyContinue
+    }
     $frJar = Join-Path $fixture 'starsector-core\fr.jar'
     $frAgentJar = Join-Path $fixture 'starsector-core\fr.agent.jar'
     $env:MIKO_FAST_RENDERING = '1'

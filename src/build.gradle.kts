@@ -5,7 +5,24 @@ import java.util.zip.ZipEntry
 import org.gradle.api.GradleException
 import org.gradle.language.jvm.tasks.ProcessResources
 
-version = "0.8.3"
+// Include the root staging, distribution and package directories in clean.
+plugins { base }
+
+version = "1.0.0"
+
+val verifyDisruptor28 = tasks.register("verifyDisruptor28") {
+    val jar = file("../configurator/shared/java28/disruptor-3.4.4.jar")
+    inputs.file(jar)
+    doLast {
+        val hash = java.security.MessageDigest.getInstance("SHA-256").digest(jar.readBytes())
+        check(java.util.HexFormat.of().formatHex(hash) ==
+            "1524ed31f13bcabee1b6146e67be30c6317cb94fcd0c7c2f7c7a1f3e82087c51") {
+            "The Java 28 Disruptor JAR does not match Maven Central 3.4.4"
+        }
+    }
+}
+tasks.matching { it.name in setOf("assembleWindowsDistribution", "assembleLinuxDistribution") }
+    .configureEach { dependsOn(verifyDisruptor28) }
 
 // ---------------------------------------------------------------------------
 // Mikohime Source Code Test - reproducible multi-module rebuild
@@ -301,6 +318,23 @@ val writeArtifactReport by tasks.registering {
         val output = reportFile.get().asFile
         output.parentFile.mkdirs()
         output.writeText("{\n${headerLines.joinToString(",\n")}\n}\n")
+    }
+}
+
+
+// Hash the actual release artifacts, including the generated agent and overlay.
+val java28Checksums = tasks.register("java28Checksums") {
+    dependsOn(":tooling:verification:logging28", ":tooling:verification:diagnostics28", verifyDisruptor28)
+    val jars = listOf("logging.jar","diagnostics.jar").map { layout.buildDirectory.file("java28/$it").get().asFile } +
+        file("../configurator/shared/java28/disruptor-3.4.4.jar")
+    val manifest = layout.buildDirectory.file("java28/checksums.txt")
+    inputs.files(jars)
+    outputs.file(manifest)
+    doLast {
+        manifest.get().asFile.writeText(jars.joinToString("") {
+            java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(it.readBytes())) +
+                "  " + it.name + "\n"
+        })
     }
 }
 

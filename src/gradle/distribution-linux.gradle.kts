@@ -1,3 +1,5 @@
+import org.gradle.api.tasks.bundling.AbstractArchiveTask
+import org.gradle.api.tasks.bundling.Zip
 import org.gradle.api.tasks.bundling.Compression
 import org.gradle.api.tasks.bundling.Tar
 
@@ -94,6 +96,11 @@ val assembleLinuxDistribution = tasks.register<Sync>("assembleLinuxDistribution"
         from(repositoryRoot.dir("distribution/shared/configuration"))
         from(repositoryRoot.dir("distribution/shared/resources"))
         from(repositoryRoot.dir("distribution/linux/configuration"))
+        into("configurator/shared/java28") {
+            from(tasks.named("java28Checksums"))
+            from(project(":tooling:verification").tasks.named("logging28"))
+            from(project(":tooling:verification").tasks.named("diagnostics28"))
+        }
         into("configurator/shared") {
             from(repositoryRoot.dir("configurator/shared")) {
                 exclude("classpath.entries")
@@ -109,22 +116,29 @@ val assembleLinuxDistribution = tasks.register<Sync>("assembleLinuxDistribution"
     }
 }
 
-tasks.register<Tar>("packageLinuxDistribution") {
+fun AbstractArchiveTask.linuxPackage(extension: String) {
     group = "distribution"
-    description = "Packages the Linux distribution with executable launchers."
     dependsOn(assembleLinuxDistribution)
-    archiveFileName.set("Mikohime-linux-x64-v${project.version}.tar.gz")
+    archiveFileName.set("Mikohime-linux-x64-v${project.version}.$extension")
     destinationDirectory.set(layout.buildDirectory.dir("packages"))
-    compression = Compression.GZIP
     isPreserveFileTimestamps = false
     isReproducibleFileOrder = true
     from(distDir.map { it.dir("linux") })
-    eachFile {
-        mode = if (name == "Configure_Me.sh") {
-            0b111101101
-        } else {
-            0b110100100
-        }
+    dirPermissions { unix("rwxr-xr-x") }
+    filePermissions { unix("rw-r--r--") }
+    filesMatching("Configure_Me.sh") {
+        permissions { unix("rwxr-xr-x") }
     }
-    dirMode = 0b111101101
+}
+
+val packageLinuxZip = tasks.register<Zip>("packageLinuxZip") {
+    description = "Packages the Linux standalone configurator as a ZIP."
+    linuxPackage("zip")
+}
+
+tasks.register<Tar>("packageLinuxDistribution") {
+    description = "Packages the Linux standalone configurator as a tarball and ZIP."
+    dependsOn(packageLinuxZip)
+    linuxPackage("tar.gz")
+    compression = Compression.GZIP
 }

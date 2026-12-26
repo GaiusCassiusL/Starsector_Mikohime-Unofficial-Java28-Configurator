@@ -1,0 +1,257 @@
+MIKOHIME  /  WINDOWS x64
+GUI v1.0.0 - Gaius Cassius
+
+Double-click Mikohime.exe. Everything needed for setup is embedded.
+Preview uses sample values and does not write to your game.
+
+APPEARANCE
+
+Mikohime opens in the original blue and teal Classic theme by default.
+Select Orbital theme beside the Internet button to change it. Select
+Classic theme to switch back. Mikohime remembers your choice for this
+Windows account. Background controls the artwork in the Starsector launcher.
+Choose Background to preview all 12 included images. Select Keep current
+background to leave your existing artwork in place. New choices take
+effect after Review and Apply Settings. The files are in mikohime\bg.
+
+INTERNET ACCESS
+
+The first time you open Mikohime, it asks before connecting. Choose
+No, stay offline (or press Esc) to skip online checks, downloads and
+web links. You can still configure and launch your game, manage caches
+and import ZIPs Mikohime can verify locally.
+
+Yes allows automatic version checks and online verification of unfamiliar
+AFAP releases. You choose which downloads to start. Starsector, DDSCreator
+and other programs you open control their own internet connections.
+
+Mikohime remembers either answer for your Windows account across restarts
+and game folders. Select Internet on or Internet off at the top right to
+change your choice. If the preference is missing or unreadable, Mikohime
+stays offline and asks again.
+
+SETTING UP YOUR GAME
+
+1. Close Starsector. For a first test, use a spare copy of your installation.
+2. Use Choose game file or Change game. Select starsector.exe in the game
+   folder, or select fr.bat or fr.exe inside starsector-core. Mikohime uses
+   the file to locate the installation. Your launch settings stay the same.
+3. Confirm installation to copy the Mikohime runtime, setup files and GUI.
+   Replaced package files go into mikohime\backups\GUI.
+4. Existing profiles load automatically after the startup scan. For a new
+   setup, choose Use recommendations. If Java is missing, open Downloads.
+5. Select Review and Apply Settings to check your choices and generated
+   arguments. Select Apply settings on the review screen to write
+   Miko_Rouge.bat, Miko_Silent.bat and Miko_Simple.txt beside starsector.exe.
+   Choose Open game folder on the confirmation screen to find them.
+6. Choose Launch Starsector to go straight into the game. The arrow beside
+   it offers Open vanilla launcher for display, sound and mod selection.
+   Both options use your saved Mikohime settings.
+
+LAUNCHING THE GAME
+
+Launch Starsector works during the startup scan. It reads the last applied
+Java choice from Miko_Silent.bat or Miko_Rouge.bat and the saved arguments
+from Miko_Simple.txt. It leaves pending edits alone. First-time setups
+need Review and Apply Settings before either launch option is available.
+
+Under Logging, Run game in silent mode is checked by default. Uncheck it
+to show the console on your next launch from Mikohime. This preference
+saves automatically for your Windows account and applies to both launch
+options. It leaves log detail, game audio and the batch files unchanged.
+
+Double-clicking either batch file starts the game directly. Miko_Rouge.bat
+keeps the console for troubleshooting. Open vanilla launcher runs
+Miko_Rouge.bat --launcher to show the game's launcher with the same Java
+and Miko_Simple.txt settings. For older batches, the GUI reads the Java
+path from Miko_Rouge.bat and uses it to open the launcher. Review and
+apply once to add --launcher support to the batch files themselves.
+
+Direct launch reads the last resolution, fullscreen and sound settings
+saved by Starsector for your Windows account. With no saved preferences
+it uses a 1280 x 720 window and sound on.
+
+You can launch more than one copy and apply settings during play.
+New launcher settings take effect the next time you start the game.
+Instances share the same saves, logs and caches. Avoid saving to the
+same slot from multiple games. While Starsector is running, Downloads
+shows a reminder and disables installs, cache resets and DDSCreator.
+You can still launch another instance. The reminder clears automatically
+when the last instance closes.
+
+RETURNING TO A SAVED SETUP
+
+Open Mikohime.exe in the game folder or choose that game from the
+Desktop copy. You can launch with the saved settings immediately.
+The editor loads your saved settings automatically when the scan finishes.
+If you edit the preview during the scan or already have a game open in
+the editor, Mikohime asks before replacing your draft. Review your changes
+and apply them when ready.
+
+Mikohime reads the active options in Miko_Simple.txt. It also checks
+the launchers, Miko_Info.txt, logging properties and current artwork.
+Home flags settings it could not recover. Missing or incompatible agents
+stay off. Rescan leaves the current draft untouched until you choose
+Use scan results. Choose Dismiss to keep the draft as it is.
+Reload saved settings discards your edits after confirmation.
+Use recommendations starts a fresh draft.
+
+Review shows saved arguments that would change or be removed. Custom
+JVM options outside the GUI are not copied into generated launchers.
+If a file to be replaced changes on disk, Mikohime stops and offers to
+reload. Choose No to keep your draft. Review the outside edits before
+reloading, since a reload discards changes made in this window.
+When replacing an existing setup, Mikohime backs up the old settings
+in a dated folder under mikohime\backups\Settings.
+Use Open settings backup after saving to inspect those files.
+
+BACKUP HISTORY
+
+Mikohime keeps the three newest backups in each of these folders
+inside your Starsector installation.
+
+  mikohime\backups\GUI         Replaced Mikohime files
+  mikohime\backups\Settings    Previous launcher settings and artwork
+  mikohime\backups\Components  Replaced mod files and FR cache agents
+
+All component updates share three slots. When you confirm installation,
+Mikohime moves recognized backups from older builds into these folders
+and deletes copies beyond the limit. Move any backups you want to keep
+indefinitely outside this history before installing.
+
+Scanning and reviewing settings leave the history alone. A successful
+change rotates only the affected category. Folders ending in .pending
+may contain files from interrupted operations and are left for recovery.
+
+CHOOSING JAVA
+
+In Java & memory, choose a detected runtime or use Browse for java.exe
+and select bin\java.exe inside a trusted local Windows x64 JDK. Your JDK
+can live outside the Starsector folder. The game needs Java 17 or newer.
+Keep the JDK installed at that location. If you move the game to another
+computer, select its external JDK again. Use a path without folder links
+or shell characters such as !, %, & and parentheses.
+
+You can browse during the startup scan. Mikohime checks your selection
+when the scan finishes and keeps your preview edits. If you haven't picked
+a game yet, choose its launcher when prompted. Review and apply to save.
+
+Java 17, 27 and 28 have dedicated presets. Other releases automatically
+use the compatibility profile. You can also enable it on the Java page
+for a JDK that rejects its preset, or to try other collectors on 17 or 27.
+It starts with the JDK default collector. Choose another in Performance
+or Perf Test. Review checks your VM options with a small Java process.
+Mikohime uses the JDK's compiler defaults. If you used a compiler profile
+in an older build, review and apply once to remove the old directives.
+Some JDKs and mods may still be incompatible. The Java 28 preset is
+required for AFAP, its logging agent and recording game frame events.
+
+JAVA 28 GARBAGE COLLECTION
+
+New Java 28 setups default to Shenandoah. Your saved collector stays
+selected when you reopen Mikohime. To switch, open Performance, choose
+a garbage collector and review and apply your settings.
+Mikohime checks that your runtime can start with Shenandoah. If the
+check fails, choose G1 or another runtime.
+Java 27 keeps its separate Shenandoah preset.
+
+PERF TEST
+
+Choose Java & memory first, then open Perf Test under Performance.
+With the Java 28 preset or compatibility profile, select two or more of
+G1, Tuned G1, ZGC and Shenandoah. The compatibility profile also offers
+JDK default, which can use the same collector as one of your choices.
+The CPU modes test compares standard and low-core settings with the
+current collector. This test works with all profiles.
+
+Run test starts a local Java workload with a 512 MiB heap limit. Quick
+takes about five seconds per option. Repeat runs three passes and shows
+the median of each measurement. You can cancel at any time. Close busy
+programs and repeat close results before deciding.
+
+Higher steps/s means more work completed. For smoother timing look for
+lower P99 step times and shorter peak GC pauses. P99 is the time within
+which 99% of steps finished. Real frame rates depend on your mods, save
+and hardware. Use in draft selects one setting. Review and Apply Settings
+is still required to change your launcher.
+
+For a real game comparison on Java 28, enable Java Flight Recorder in
+Logging and apply. Play the same scenario with each setting and exit
+normally after each run. In Perf Test choose Game recordings. Select
+up to eight .jfr files from starsector-core together. Compare title
+times only when their timing markers match. Thread markers use the
+launcher and title screen. Frame markers use first loading and menu
+frames. Frame P99 needs at least 100 active samples in that phase.
+A dash means the recording lacks the data. Results stay in this window.
+
+DOWNLOADING JAVA, MODS AND AGENTS
+
+The section at the bottom of Home lists missing components
+and shows installed and available versions for each update. Close the game
+and choose Download and install all. Mikohime rescans the game and shows
+the planned installations and updates for confirmation.
+
+If the only runtime detected is Starsector's bundled Java 17, the list
+also includes Java 28+29-ea. After confirmation, Mikohime installs it in
+jdk-28+29 beside the original jre and selects Java 28 in your draft.
+Review and apply settings to use it on your next launch. You can switch
+back to Java 17 under Java & memory. If another runtime is detected,
+the batch skips Java. Individual Java installers remain in Downloads.
+
+The batch covers Fast Rendering, FR Resource Cache, AFAP, Starsector Prepatcher
+and VRAM Optimizer. Current and newer versions are skipped. Updates keep
+your agent selections and back up replaced files. If a version cannot be
+checked, use Refresh to try again. For incomplete or duplicate installations,
+check Downloads before making changes. OpenAL remains separate.
+
+Cancel stops the remaining downloads. A component already being installed
+can finish. Check the summary for any failures, then use the same button
+to retry missing components or updates. Check your choices in Mods & agents and
+apply settings to save the launcher. The installer leaves the game's list
+of enabled mods alone.
+
+With internet access on, Home and Downloads check GitHub for
+the latest stable release of each installed mod, including AFAP and FR
+Resource Cache. Latest means your version matches. Update shows the
+newer version. Unknown means a comparison could not be made. Use Retry
+or Refresh versions to check again. Results are cached for 30 minutes
+in this window. Version checks do not install anything.
+
+Close Starsector before choosing Download, Update or Import ZIP.
+FR Resource Cache updates back up the old agent and keep generated files.
+For a local repair of the other mods, use Import ZIP. A failed AFAP
+integrity check is shown separately from the release version.
+
+To rebuild the FR Resource Cache, close Starsector and choose Reset cache
+in the FR Resource Cache section of Downloads. Check the folder shown
+and confirm. This clears generated files in fr-resource-cache and keeps
+the agent, settings and unrelated files. The next launch with the agent
+enabled may take longer while it rebuilds the cache.
+
+Fast Rendering installs in starsector-core. Prepatcher and VRAM Optimizer
+install in mods. Setup preserves fr.vmparams, prepatcher.properties and
+VRAM Optimizer's data/config/settings.json. Replaced component files go
+into mikohime\backups\Components in the game folder.
+
+Updates keep existing mod folder names. Mods that list Prepatcher or
+VRAM Optimizer as a dependency are ignored when locating the installer
+target. If duplicate copies are detected, the message lists the folders.
+Turning off a selected AFAP installation also removes it from the draft.
+Review and apply to save that change in the launcher.
+
+Check Fast Rendering and Prepatcher in Mods & agents. Review and apply
+to save the launcher. VRAM Optimizer uses the Windows x64 self-contained
+ZIP. Close Starsector and select Open DDSCreator in Mods & agents under
+Additional components or in Downloads. Choose ProcessMods in DDSCreator's
+own window to process textures, then enable VRAM Optimizer in the game
+launcher. Opening DDSCreator alone does not process textures or change
+your enabled mods.
+
+Downloads, audio repairs and AFAP option changes take effect on confirmation.
+Online, external release pages open in your browser. Rescan after manual changes.
+Use trusted runtimes and mods. The RC1 Java 28 profile disables bytecode
+verification. The GUI uses the existing RC1 scripts in the background.
+
+Requires Windows x64 with .NET Framework 4.8 and Windows PowerShell.
+This local test executable is unsigned. No game or JDK is bundled.
+See About inside the application for licenses, credits and notices.

@@ -5,6 +5,23 @@ val distDir = layout.buildDirectory.dir("dist")
 val officialStageDir = layout.buildDirectory.dir("staging/official")
 val rebuiltStageDir = layout.buildDirectory.dir("staging/rebuilt")
 
+val compileHeap = tasks.register<JavaCompile>("compileWindowsHeap") {
+    source(repositoryRoot.file("configurator/shared/java28/Heap.java"))
+    classpath = files()
+    sourceCompatibility = "17"
+    targetCompatibility = "17"
+    options.release.set(17)
+    destinationDirectory.set(layout.buildDirectory.dir("classes/windowsHeap"))
+}
+val heapJar = tasks.register<Jar>("windowsHeapJar") {
+    from(compileHeap.flatMap { it.destinationDirectory })
+    archiveFileName.set("heap.jar")
+    destinationDirectory.set(layout.buildDirectory.dir("windowsHeap"))
+    manifest.attributes("Main-Class" to "Heap")
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+}
+
 tasks.register<Sync>("assembleWindowsDistribution") {
     group = "mikohime"
     description = "Builds the complete Windows release directory."
@@ -19,6 +36,12 @@ tasks.register<Sync>("assembleWindowsDistribution") {
         from(repositoryRoot.dir("distribution/shared/configuration"))
         from(repositoryRoot.dir("distribution/shared/resources"))
         from(repositoryRoot.dir("distribution/windows/configuration"))
+        into("configurator/shared/java28") {
+            from(heapJar)
+            from(tasks.named("java28Checksums"))
+            from(project(":tooling:verification").tasks.named("logging28"))
+            from(project(":tooling:verification").tasks.named("diagnostics28"))
+        }
         into("configurator/shared") {
             from(repositoryRoot.dir("configurator/shared"))
         }

@@ -17,5 +17,5 @@ if not exist "%JAVA_HOME%\bin\javac.exe" (
 )
 
 set "PATH=%JAVA_HOME%\bin;%PATH%"
-call ".\gradlew.bat" clean verify --no-daemon --console=plain
+call ".\gradlew.bat" clean verify packageWindowsDistribution --no-daemon --console=plain
 exit /b %ERRORLEVEL%

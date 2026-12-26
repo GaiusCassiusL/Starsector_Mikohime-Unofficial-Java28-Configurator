@@ -7,6 +7,7 @@ goto :%ConfiguratorGenerationAction%
 REM Generation, transaction, installation, and runtime validation helpers.
 
 :BuildPendingFiles
+set "RuntimeChecked="
 call :NormalizeSelections
 if errorlevel 1 exit /b 1
 call :CleanupPendingFiles
@@ -27,6 +28,86 @@ if defined BackgroundSource (
 call :ValidateAllPendingFiles
 exit /b %errorlevel%
 
+:ResolveJava28
+set "CollectorMode=shenandoah"
+if defined MIKO_GC (
+    set "CollectorMode="
+    for %%M in (shenandoah g1 tuned zgc) do if /I "!MIKO_GC!"=="%%M" set "CollectorMode=%%M"
+    if not defined CollectorMode (
+        echo Invalid MIKO_GC. Choose shenandoah, g1, tuned or zgc.
+        exit /b 1
+    )
+)
+rem An explicitly supplied Java version permits offline generation without running the JVM.
+if "!CollectorMode!"=="shenandoah" if not defined MIKO_JAVA_VERSION (
+    "!JavaPath!\bin\java.exe" -Xms64m -Xmx128m -XX:+UnlockExperimentalVMOptions -XX:+UseCompactObjectHeaders -XX:+UseShenandoahGC -XX:+UseStringDeduplication -version >nul 2>&1
+    if errorlevel 1 (
+        echo The selected Java 28 runtime could not start with Shenandoah. Choose G1 or another runtime.
+        exit /b 1
+    )
+)
+if not defined RuntimeChecked (
+    set "RuntimeLogging="
+    set "RuntimeDiagnostics="
+    for /f %%K in ('powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "!HelperScript!" -Action RuntimeFiles') do (
+        if "%%K"=="Logging" set "RuntimeLogging=1"
+        if "%%K"=="Diagnostics" set "RuntimeDiagnostics=1"
+    )
+    set "RuntimeChecked=1"
+)
+if not defined RuntimeLogging if not "!MIKO_ASYNC!"=="0" (
+    echo Warning: Java 28 logging files missing or damaged. Using synchronous logging.
+    set "MIKO_ASYNC=0"
+)
+if not defined RuntimeDiagnostics if "!MIKO_DIAGNOSTICS!"=="1" (
+    echo Warning: diagnostic library missing or damaged. Using standard LWJGL.
+    set "MIKO_DIAGNOSTICS=0"
+)
+set "HeapMode=!MIKO_MEMORY_MODE!"
+if not defined HeapMode set "HeapMode=balanced"
+set "Touch=-"
+if /I "!HeapMode!"=="balanced" (
+    set /a InitialHeap=SelectedHeapMiB/4
+) else if /I "!HeapMode!"=="efficient" (
+    set /a InitialHeap=SelectedHeapMiB/8
+) else if /I "!HeapMode!"=="performance" (
+    set "InitialHeap=!SelectedHeapMiB!"
+    set "Touch=+"
+) else exit /b 1
+if !InitialHeap! LSS 512 set "InitialHeap=512"
+if defined MIKO_INITIAL_MIB (
+    set "HeapDigits=!MIKO_INITIAL_MIB!"
+    for %%Z in (0 1 2 3 4 5 6 7 8 9) do if defined HeapDigits set "HeapDigits=!HeapDigits:%%Z=!"
+    if defined HeapDigits exit /b 1
+    if "!MIKO_INITIAL_MIB:~0,1!"=="0" exit /b 1
+    if not "!MIKO_INITIAL_MIB:~7!"=="" exit /b 1
+    set "InitialHeap=!MIKO_INITIAL_MIB!"
+    if !InitialHeap! LSS 512 exit /b 1
+    if !InitialHeap! GTR !SelectedHeapMiB! exit /b 1
+)
+if "!MIKO_PRETOUCH!"=="1" set "Touch=+"
+if "!MIKO_PRETOUCH!"=="0" set "Touch=-"
+for %%K in (MIKO_PRETOUCH MIKO_DIAGNOSTICS MIKO_ASYNC) do if defined %%K if not "!%%K!"=="1" if not "!%%K!"=="0" exit /b 1
+exit /b 0
+
+:ResolveAfap
+set "AfapFolder="
+set "AfapState=Off"
+set "AfapMessage=Not installed"
+set "AfapPresent="
+for /d %%F in ("mods\*") do if exist "%%~fF\agent\AFAPAgent.jar" set "AfapPresent=1"
+if not defined AfapPresent if not defined MIKO_AFAP exit /b 0
+if not defined AfapPresent if /I "!MIKO_AFAP!"=="auto" exit /b 0
+set "AfapState=Error"
+set "AfapMessage=Unable to check AFAP"
+for /f "usebackq tokens=1,2,3 delims=|" %%A in (`powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "!WindowsConfigRoot!\AFAP.ps1" -Action Resolve`) do (
+    set "AfapState=%%A"
+    set "AfapMessage=%%B"
+    set "AfapFolder=%%C"
+)
+if "!AfapState!"=="Error" exit /b 1
+exit /b 0
+
 :NormalizeSelections
 if not defined JavaPath exit /b 1
 call "!EnvironmentModule!" IsSupportedJavaMajor "!JavaVersion!"
@@ -35,9 +116,19 @@ call :ValidatePositiveInteger "!SelectedHeapMiB!"
 if errorlevel 1 exit /b 1
 if !SelectedHeapMiB! LSS 512 exit /b 1
 if !SelectedHeapMiB! GTR 1048576 exit /b 1
+set "InitialHeap=!SelectedHeapMiB!"
+if "!JavaVersion!"=="28" (
+    call :ResolveJava28
+    if errorlevel 1 exit /b 1
+)
 if /I not "!FastRenderingAvailable!"=="Yes" set "FastRenderingStatus=Disabled"
 if /I not "!FastRenderingStatus!"=="Enabled" set "ResourceCacheStatus=Disabled"
 if /I not "!ResourceCacheAvailable!"=="Yes" set "ResourceCacheStatus=Disabled"
+call :ResolveAfap
+if errorlevel 1 (
+    echo AFAP: !AfapMessage!
+    exit /b 1
+)
 if /I "!PrepatcherStatus!"=="Enabled" (
     if not defined PrepatcherFolder exit /b 1
     if not exist "mods\!PrepatcherFolder!\agent\StarsectorPrepatcherAgent.jar" exit /b 1
@@ -52,9 +143,17 @@ exit /b 1
 :WriteInfoPending
 type nul >"!InfoOutputFile!"
 >>"!InfoOutputFile!" echo Memory allocation    : !SelectedHeapDescription!
+if "!JavaVersion!"=="28" (
+    >>"!InfoOutputFile!" echo Garbage collector    : !CollectorMode!
+    >>"!InfoOutputFile!" echo Heap mode            : !HeapMode!, initial !InitialHeap! MiB, pre-touch !Touch!
+    if "!MIKO_ASYNC!"=="0" (>>"!InfoOutputFile!" echo Logger request       : Synchronous) else >>"!InfoOutputFile!" echo Logger request       : Asynchronous
+    if "!MIKO_DIAGNOSTICS!"=="1" >>"!InfoOutputFile!" echo Diagnostics          : JFR frame and OpenAL recording
+)
 >>"!InfoOutputFile!" echo Java installation    : !JavaPath! ^(Java !JavaVersion!^)
 if "!JavaVersion!"=="28" (
-    >>"!InfoOutputFile!" echo VM tuning            : Java 28 safe G1 preset
+    >>"!InfoOutputFile!" echo VM tuning            : Java 28 !CollectorMode! preset
+    >>"!InfoOutputFile!" echo AFAP startup cache   : !AfapMessage!
+    if "!AfapState!"=="On" >>"!InfoOutputFile!" echo AFAP installation    : !AfapFolder!
     >>"!InfoOutputFile!" echo Compact headers      : Enabled
 ) else if "!JavaVersion!"=="17" (
     >>"!InfoOutputFile!" echo VM tuning            : Java 17 safe G1 preset
@@ -96,47 +195,25 @@ if /I "!PrepatcherStatus!"=="Enabled" (
 call :ValidatePendingFile "!InfoOutputFile!"
 exit /b %errorlevel%
 
-:ApplyOldCpuCompatibility
-findstr /V /X /L /C:"-XX:UseAVX=3" /C:"-XX:AVX3Threshold=0" /C:"-XX:CopyAVX3Threshold=0" /C:"-XX:+UseFMA" /C:"-XX:+UseBMI1Instructions" /C:"-XX:+UseBMI2Instructions" "!SimpleOutputFile!">"!SimpleOutputFile!.tmp"
-if errorlevel 1 exit /b 1
-move /Y "!SimpleOutputFile!.tmp" "!SimpleOutputFile!" >nul
-if errorlevel 1 exit /b 1
->>"!SimpleOutputFile!" echo -XX:UseAVX=0
-exit /b 0
-
 :WriteJvmArguments
 call :LoadJvmProfile "!JavaVersion!"
 if errorlevel 1 exit /b 1
 if "!JavaVersion!"=="27" (
-    >>"!SimpleOutputFile!" echo -XX:+UseCriticalCompilerThreadPriority
     >>"!SimpleOutputFile!" echo -XX:ThreadPriorityPolicy=1
     >>"!SimpleOutputFile!" echo #-XX:MaxGCPauseMillis=100
-    >>"!SimpleOutputFile!" echo -XX:CompilerDirectivesFile=..\\mikohime/.rouge_owo
-    if /I "!JavaPath!"=="jdk-27+22Miko" >>"!SimpleOutputFile!" echo -XX:+AllowUnverifiedAgentClasses
 )
 call :AppendJvmDiagnosticLoggingOptions
-if "!JavaVersion!"=="28" (
-    if /I "!JavaPath!"=="jdk-28+13Miko" >>"!SimpleOutputFile!" echo -XX:+AllowUnverifiedAgentClasses
-)
-if "!JavaVersion!"=="27" (
-    if /I "!OldCpuMode!"=="Yes" (
-        call :ApplyOldCpuCompatibility
-        if errorlevel 1 exit /b 1
-    ) else (
-        >>"!SimpleOutputFile!" echo !Avx2Argument!
-    )
-) else if /I "!OldCpuMode!"=="Yes" (
+if /I "!OldCpuMode!"=="Yes" (
     >>"!SimpleOutputFile!" echo -XX:UseAVX=0
 )
 if /I "!LowCoreMode!"=="Yes" (
-    >>"!SimpleOutputFile!" echo -XX:CICompilerCount=2
     >>"!SimpleOutputFile!" echo -XX:ConcGCThreads=1
 )
 if /I "!LargePagesEnabled!"=="Yes" >>"!SimpleOutputFile!" echo !LargePagesArgument!
 call :AppendJvmLoggerOptions
 call :AppendPlatformSystemProperties
 >>"!SimpleOutputFile!" echo !ThreadStackSize!
->>"!SimpleOutputFile!" echo !MinHeapPrefix!!SelectedHeapMiB!m
+>>"!SimpleOutputFile!" echo !MinHeapPrefix!!InitialHeap!m
 >>"!SimpleOutputFile!" echo !MaxHeapPrefix!!SelectedHeapMiB!m
 call :AppendAgentsAndClasspath
 call :AppendGamePaths
@@ -150,7 +227,6 @@ if not exist "!JvmProfilePath!" (
 )
 set "JVM_PROFILE_PATH=!CD!\!JvmProfilePath!"
 set "JVM_PROFILE_OUTPUT=!CD!\!SimpleOutputFile!"
-set "JVM_COMPILER_DIRECTIVES=..\\mikohime/.rouge_owo"
 powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "!HelperScript!" -Action RenderProfile
 if errorlevel 1 exit /b 1
 call :ValidatePendingFile "!SimpleOutputFile!"
@@ -159,6 +235,7 @@ exit /b 0
 :AppendJvmDiagnosticLoggingOptions
 set "JvmLoggingPrefix="
 if /I "!LoggingMode!"=="Minimal" set "JvmLoggingPrefix=#"
+if "!JavaVersion!"=="28" if not "!MIKO_DIAGNOSTICS!"=="1" set "JvmLoggingPrefix=#"
 >>"!SimpleOutputFile!" echo !JvmLoggingPrefix!-XX:+ShowCodeDetailsInExceptionMessages
 >>"!SimpleOutputFile!" echo !JvmLoggingPrefix!-XX:+ExtensiveErrorReports
 if "!JavaVersion!"=="28" >>"!SimpleOutputFile!" echo !JvmLoggingPrefix!-XX:+ErrorLogSecondaryErrorDetails
@@ -170,6 +247,7 @@ exit /b 0
 :AppendJvmLoggerOptions
 set "JvmLoggingPrefix="
 if /I "!LoggingMode!"=="Minimal" set "JvmLoggingPrefix=#"
+if "!JavaVersion!"=="28" if not "!MIKO_DIAGNOSTICS!"=="1" set "JvmLoggingPrefix=#"
 set "BusySpinPrefix=!JvmLoggingPrefix!"
 if "!JavaVersion!"=="28" set "BusySpinPrefix=#"
 >>"!SimpleOutputFile!" echo !BusySpinPrefix!-DAsyncLogger.WaitStrategy=busyspin
@@ -184,13 +262,28 @@ exit /b 0
 exit /b 0
 
 :AppendAgentsAndClasspath
+set "LaunchClasspath=!BaseClassPath!"
+if "!JavaVersion!"=="28" (
+    >>"!SimpleOutputFile!" echo -XX:!Touch!AlwaysPreTouch
+    >>"!SimpleOutputFile!" echo -XX:!Touch!AlwaysPreTouchStacks
+    if not "!MIKO_ASYNC!"=="0" (
+        set "LaunchClasspath=!LaunchClasspath:disruptor-4.0.0.jar=configurator/shared/java28/disruptor-3.4.4.jar!"
+        >>"!SimpleOutputFile!" echo -javaagent:../mikohime/configurator/shared/java28/logging.jar
+    )
+    if "!MIKO_DIAGNOSTICS!"=="1" (
+        set "LaunchClasspath=!LaunchClasspath:lwjgl.jar=configurator/shared/java28/diagnostics.jar!"
+        >>"!SimpleOutputFile!" echo -XX:NativeMemoryTracking=summary
+        >>"!SimpleOutputFile!" echo "-XX:StartFlightRecording=settings=profile,maxsize=256m,dumponexit=true,jdk.Compilation#threshold=0ms,jdk.DirectBufferStatistics#period=1s,jdk.ThreadCPULoad#period=1s"
+    )
+)
 if /I "!ResourceCacheStatus!"=="Enabled" >>"!SimpleOutputFile!" echo !ResourceCacheAgent!
 if /I "!FastRenderingStatus!"=="Enabled" >>"!SimpleOutputFile!" echo !FastRenderingAgent!
+if "!AfapState!"=="On" >>"!SimpleOutputFile!" echo "-javaagent:../mods/!AfapFolder!/agent/AFAPAgent.jar"
 if /I "!PrepatcherStatus!"=="Enabled" >>"!SimpleOutputFile!" echo "!PrepatcherAgent!"
 if /I "!FastRenderingStatus!"=="Enabled" (
-    >>"!SimpleOutputFile!" echo !FastRenderingClasspath!
+    >>"!SimpleOutputFile!" echo -classpath fr.jar;!LaunchClasspath!
 ) else (
-    >>"!SimpleOutputFile!" echo !BaseClasspathArgument!
+    >>"!SimpleOutputFile!" echo -classpath !LaunchClasspath!
 )
 exit /b 0
 
@@ -211,11 +304,14 @@ call :ValidatePendingFile "!LoggingOutputFile!"
 exit /b %errorlevel%
 
 :WriteLauncherPending
+set "JavaHomeLaunch=..\!JavaPath!"
+if "!JavaPath:~1,1!"==":" set "JavaHomeLaunch=!JavaPath!"
+if "!JavaPath:~0,2!"=="\\" set "JavaHomeLaunch=!JavaPath!"
 type nul >"!LauncherOutputFile!"
 type "mikohime\DefaultPath">>"!LauncherOutputFile!"
 if errorlevel 1 exit /b 1
 >>"!LauncherOutputFile!" echo(
->>"!LauncherOutputFile!" echo "..\!JavaPath!\bin\java.exe" @..\Miko_Simple.txt
+>>"!LauncherOutputFile!" echo "!JavaHomeLaunch!\bin\java.exe" @..\Miko_Simple.txt
 >>"!LauncherOutputFile!" echo if errorlevel 1 pause
 call :ValidatePendingFile "!LauncherOutputFile!"
 exit /b %errorlevel%
@@ -225,7 +321,7 @@ type nul >"!SilentLauncherOutputFile!"
 type "mikohime\DefaultPath">>"!SilentLauncherOutputFile!"
 if errorlevel 1 exit /b 1
 >>"!SilentLauncherOutputFile!" echo(
->>"!SilentLauncherOutputFile!" echo start "" "..\!JavaPath!\bin\javaw.exe" @..\Miko_Simple.txt
+>>"!SilentLauncherOutputFile!" echo start "" "!JavaHomeLaunch!\bin\javaw.exe" @..\Miko_Simple.txt
 >>"!SilentLauncherOutputFile!" echo exit /b
 call :ValidatePendingFile "!SilentLauncherOutputFile!"
 exit /b %errorlevel%
@@ -256,6 +352,13 @@ if defined BackgroundSource (
     call :ValidatePendingFile "!BackgroundOutputFile!"
     if errorlevel 1 exit /b 1
 )
+if "!AfapState!"=="On" (
+    powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "!WindowsConfigRoot!\AFAP.ps1" -Action Validate
+    if errorlevel 1 exit /b 1
+) else (
+    find /I "AFAPAgent.jar" "!SimpleOutputFile!" >nul
+    if not errorlevel 1 exit /b 1
+)
 set "JVM_ARGS_PATH=!CD!\!SimpleOutputFile!"
 set "JVM_ARGS_MAJOR=!JavaVersion!"
 powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "!HelperScript!" -Action ValidateArgs
@@ -273,7 +376,7 @@ findstr /L /C:"@..\Miko_Simple.txt" "!LauncherOutputFile!" >nul
 if errorlevel 1 exit /b 1
 findstr /L /C:"start" "!SilentLauncherOutputFile!" >nul
 if errorlevel 1 exit /b 1
-findstr /L /C:"..\!JavaPath!\bin\javaw.exe" "!SilentLauncherOutputFile!" >nul
+findstr /L /C:"!JavaHomeLaunch!\bin\javaw.exe" "!SilentLauncherOutputFile!" >nul
 if errorlevel 1 exit /b 1
 findstr /L /C:"@..\Miko_Simple.txt" "!SilentLauncherOutputFile!" >nul
 if errorlevel 1 exit /b 1
@@ -310,59 +413,8 @@ for %%F in ("%~1") do if %%~zF LEQ 0 exit /b 1
 exit /b 0
 
 :CommitGeneratedFiles
-set "BackupSuffix=.configure_backup_!TransactionId!"
-set "CommitTarget[1]=Miko_Simple.txt"
-set "CommitPending[1]=!SimpleOutputFile!"
-set "CommitTarget[2]=Miko_Rouge.bat"
-set "CommitPending[2]=!LauncherOutputFile!"
-set "CommitTarget[3]=mikohime\mikohime.properties"
-set "CommitPending[3]=!LoggingOutputFile!"
-set "CommitTarget[4]=Miko_Info.txt"
-set "CommitPending[4]=!InfoOutputFile!"
-set "CommitTarget[5]=Miko_Silent.bat"
-set "CommitPending[5]=!SilentLauncherOutputFile!"
-set "CommitFileCount=5"
-set "CommitTarget[6]="
-set "CommitPending[6]="
-if defined BackgroundSource (
-    set "CommitFileCount=6"
-    set "CommitTarget[6]=mikohime\launcher_bg.jpg"
-    set "CommitPending[6]=!BackgroundOutputFile!"
-)
-
-for /L %%N in (1,1,!CommitFileCount!) do (
-    set "CommitBackup[%%N]=!CommitTarget[%%N]!!BackupSuffix!"
-    set "CommitHadOriginal[%%N]=No"
-    if exist "!CommitTarget[%%N]!" (
-        copy /Y "!CommitTarget[%%N]!" "!CommitBackup[%%N]!" >nul
-        if errorlevel 1 goto :CommitPreparationFailed
-        set "CommitHadOriginal[%%N]=Yes"
-    )
-)
-
-for /L %%N in (1,1,!CommitFileCount!) do (
-    move /Y "!CommitPending[%%N]!" "!CommitTarget[%%N]!" >nul
-    if errorlevel 1 goto :CommitRollback
-)
-call :DeleteCommitBackups
-exit /b 0
-
-:CommitPreparationFailed
-call :DeleteCommitBackups
-exit /b 1
-
-:CommitRollback
-for /L %%N in (1,1,!CommitFileCount!) do (
-    if /I "!CommitHadOriginal[%%N]!"=="Yes" if exist "!CommitBackup[%%N]!" move /Y "!CommitBackup[%%N]!" "!CommitTarget[%%N]!" >nul
-    if /I "!CommitHadOriginal[%%N]!"=="No" del /Q "!CommitTarget[%%N]!" 2>nul
-)
-call :DeleteCommitBackups
-exit /b 1
-
-:DeleteCommitBackups
-for /L %%N in (1,1,!CommitFileCount!) do if defined CommitBackup[%%N] del /Q "!CommitBackup[%%N]!" 2>nul
-exit /b 0
-
+powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "!HelperScript!" -Action InstallConfiguration
+exit /b !errorlevel!
 :CleanupPendingFiles
 del /Q "!SimpleOutputFile!" "!LauncherOutputFile!" "!SilentLauncherOutputFile!" "!LoggingOutputFile!" "!InfoOutputFile!" "!BackgroundOutputFile!" 2>nul
 del /Q "!JavaVersionOutput!" 2>nul
@@ -374,11 +426,20 @@ REM Installation and input validation
 REM ============================================================================
 
 :AcquireConfiguratorLock
+if exist "!LockDirectory!\owner.pid" powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "!HelperScript!" -Action ClearStaleLock >nul
 if exist "!LockDirectory!\." goto :ConfiguratorLockExists
 mkdir "!LockDirectory!" >nul 2>&1
 if errorlevel 1 (
     if exist "!LockDirectory!\." goto :ConfiguratorLockExists
     goto :WriteAccessFailed
+)
+powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "!HelperScript!" -Action RegisterOwner >nul 2>&1
+if exist ".miko-recovery\." (
+    powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "!HelperScript!" -Action RestoreConfiguration
+    if errorlevel 1 (
+        call :ReleaseConfiguratorLock
+        exit /b 1
+    )
 )
 >"!LockDirectory!\owner.txt" echo Started !DATE! !TIME! by !USERNAME! on !COMPUTERNAME!
 exit /b 0
@@ -391,6 +452,7 @@ if /I not "!NonInteractiveMode!"=="Yes" pause
 exit /b 1
 
 :ReleaseConfiguratorLock
+if defined LockDirectory del /Q "!LockDirectory!\owner.pid" 2>nul
 if defined LockDirectory if exist "!LockDirectory!\owner.txt" del /Q "!LockDirectory!\owner.txt" 2>nul
 if defined LockDirectory if exist "!LockDirectory!\." rmdir "!LockDirectory!" 2>nul
 exit /b 0

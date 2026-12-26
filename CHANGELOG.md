@@ -1,6 +1,84 @@
 # Changelog
 
-## [Unreleased]
+## Standalone configurators v1.0.0
+
+- Package the Windows and Linux configurators as separate ZIPs. The Linux
+  tarball remains available. Each package includes its own mikohime folder.
+- Default to Shenandoah for Java 28 on both platforms. G1, Tuned G1 and ZGC
+  remain available. Use the selected JVM's compiler defaults and ignore
+  the retired MIKO_COMPILER setting when regenerating launchers.
+
+## Windows GUI test build 27
+
+- Keep the three newest backups in each of the GUI, Settings and Components
+  folders under mikohime\backups. Installing this build moves recognized
+  backups from older builds and removes copies beyond the limit.
+- Preserve pending backups for recovery and skip linked folders during cleanup.
+- Use the selected JVM's compiler defaults for generated launchers and CPU
+  benchmarks. Reapply saved settings to drop older compiler overrides.
+- Enable Browse for java.exe during startup and while saved settings are
+  waiting to load. Choosing a JDK keeps edits made in the preview.
+
+## Windows GUI test build 26
+
+- Choose starsector.exe, fr.bat or fr.exe to locate a game installation.
+  A Fast Rendering launcher inside starsector-core selects its parent game folder.
+
+## Windows GUI test build 25
+
+- Default to Shenandoah for Java 28 in the GUI and standalone configurators.
+  The GUI keeps saved collector selections. G1, Tuned G1 and ZGC remain available.
+
+## Windows GUI test build 24
+
+- Build the Windows GUI and RC1 runtime from one checkout. Run the launcher
+  and GUI tests before packaging, verify embedded files and the player guide,
+  and provide separate GUI, Windows console and Linux artifacts with SHA-256 checksums.
+- Validate Windows launcher paths literally when a Java directory starts
+  with a number. Keep temporary launcher commands out of the review warnings.
+
+## [v0.9.0-rc1]
+
+- Enable verified compatible AFAP installations by default on Windows. Resolve new stable releases through GitHub, cache verified hashes and offer the latest official ZIP in the component manager.
+
+- Open Windows setup during detection, reuse results during navigation, consolidate component probes and package a compiled heap helper. Skip generated cache, log and temporary files in resource estimates.
+
+- Add optional AFAP integration for Windows Java 28 with Fast Rendering, verified ZIP import and download, and launcher order checks.
+- Count only AFAP agent files in Java 28 mod resource estimates to avoid counting generated cache data.
+
+## [v0.8.9]
+
+- Add optional tuned G1 and ZGC controls for Java 28 on Windows and Linux. Keep default G1 and the existing one-click setup.
+- Count slow display intervals with and without GC pauses by thread and phase.
+
+- Restore mandatory local and remote bytecode verification disable flags for Java 28 across Windows and Linux.
+
+## [v0.8.7] - Development
+
+- Estimate Java 28 maximum heap from memory pressure, graphics, active mods and prior GC observations. Keep manual overrides.
+- Restore JVM defaults for verification, tiering, compressed references and code cache sizing. Gate diagnostic output on explicit opt-in.
+- Separate swaps by thread and sampled phase. Report low FPS, variance, CPU, native and direct memory, GC, JIT, window and cursor timings.
+
+## [v0.8.6] - Development
+
+- Add Java 28 compiler profile selection to Windows and Linux via C or MIKO_COMPILER.
+- Keep Compatibility as the default. Combat lifts only the combat C2 exclusion.
+  Adaptive omits the Mikohime compiler directives entirely.
+- Check generated profiles against actual Java 28 compilation logs in both launcher tests.
+
+## [v0.8.5] - Development
+
+- Add Java 28 Balanced, Efficient and Performance heap settings with configurable initial memory and pre-touch.
+- Start an asynchronous Log4j context with Disruptor 3.4.4 on Java 28. Keep synchronous logging available.
+- Add opt-in JFR frame and audio diagnostics, a recording report and Java 28 runtime checks.
+- Check Java 28 libraries during generation and fall back if an optional library is missing or damaged.
+- Recover interrupted configuration writes and retain backups when edits conflict.
+- Support absolute Windows JDK paths and run generated launchers in both platform test jobs.
+- Preserve Java 17 and 27 profiles and the original non-diagnostic LWJGL library.
+
+## [v0.8.4] - Development
+
+- Pin Windows and Linux x64 Java 28 downloads to Temurin 28+29 EA and update the installer checksums.
 
 ## [v0.8.3] - 2026-11-11
 
