@@ -874,9 +874,8 @@ load_jvm_profile() {
                     return 1
                 fi ;;
             g1) gc_filter='s/^-XX:+UseShenandoahGC$/-XX:+UseG1GC/' ;;
-            tuned) gc_filter='s/^-XX:+UseShenandoahGC$/-XX:+UseG1GC\n-XX:+ExplicitGCInvokesConcurrent\n-XX:MaxGCPauseMillis=20/' ;;
             zgc) gc_filter='s/^-XX:+UseShenandoahGC$/-XX:+UseZGC/' ;;
-            *) warn "MIKO_GC must be shenandoah, g1, tuned or zgc"; return 1 ;;
+            *) warn "MIKO_GC must be shenandoah, g1 or zgc"; return 1 ;;
         esac
     fi
     tr -d '\r' < "$profile" |
@@ -2002,12 +2001,11 @@ review_and_commit() {
         printf 'Java 28 initial heap (minimum 512 MiB)\n  B. Balanced (25%%)\n  E. Efficient (12.5%%)\n  P. Performance (100%%, pre-touch)\n'
         while true; do
             printf '  D. JFR frame and audio diagnostics [%s]   L. Async logging [%s] (1 = on)\n' "${MIKO_DIAGNOSTICS:-0}" "${MIKO_ASYNC:-1}"
-            printf '  G. Collector [%s] - Shenandoah (default), G1, tuned G1 or ZGC\n' "${MIKO_GC:-shenandoah}"
+            printf '  G. Collector [%s] - Shenandoah (default), G1 or ZGC\n' "${MIKO_GC:-shenandoah}"
             prompt_line "Choose memory [B/e/p] or toggle [d/l/g]: "
             case "$REPLY_LINE" in
                 [Gg]) case "${MIKO_GC:-shenandoah}" in
-                          g1) MIKO_GC=tuned ;;
-                          tuned) MIKO_GC=zgc ;;
+                          g1) MIKO_GC=zgc ;;
                           zgc) MIKO_GC=shenandoah ;;
                           *) MIKO_GC=g1 ;;
                       esac ;;

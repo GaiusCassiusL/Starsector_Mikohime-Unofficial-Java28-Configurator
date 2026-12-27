@@ -1,6 +1,15 @@
 MIKOHIME  /  WINDOWS x64
 GUI v1.0.0 - Gaius Cassius
 
+JVM TEST BUILD
+
+Keep your previous Mikohime.exe. You can run Perf Test without applying
+any settings. Before applying experimental changes, keep a copy of the
+current Miko_Simple.txt and Miko_Info.txt outside the game folder.
+Use Reset JVM flags to defaults under Performance to clear the draft
+overrides. Review and apply to save. To return to your exact previous
+settings, restore the two copies together and reopen the previous EXE.
+
 Double-click Mikohime.exe. Everything needed for setup is embedded.
 Preview uses sample values and does not write to your game.
 
@@ -21,8 +30,8 @@ No, stay offline (or press Esc) to skip online checks, downloads and
 web links. You can still configure and launch your game, manage caches
 and import ZIPs Mikohime can verify locally.
 
-Yes allows automatic version checks and online verification of unfamiliar
-AFAP releases. You choose which downloads to start. Starsector, DDSCreator
+Yes allows automatic version checks and verification of release archives.
+You choose which downloads to start. Starsector, DDSCreator
 and other programs you open control their own internet connections.
 
 Mikohime remembers either answer for your Windows account across restarts
@@ -38,34 +47,43 @@ SETTING UP YOUR GAME
    the file to locate the installation. Your launch settings stay the same.
 3. Confirm installation to copy the Mikohime runtime, setup files and GUI.
    Replaced package files go into mikohime\backups\GUI.
+   Setup keeps existing OpenAL audio DLLs and fills in missing ones.
+   Use Downloads to manage the optional OpenAL Soft add-on separately.
 4. Existing profiles load automatically after the startup scan. For a new
    setup, choose Use recommendations. If Java is missing, open Downloads.
 5. Select Review and Apply Settings to check your choices and generated
    arguments. Select Apply settings on the review screen to write
    Miko_Rouge.bat, Miko_Silent.bat and Miko_Simple.txt beside starsector.exe.
    Choose Open game folder on the confirmation screen to find them.
-6. Choose Launch Starsector to go straight into the game. The arrow beside
-   it offers Open vanilla launcher for display, sound and mod selection.
-   Both options use your saved Mikohime settings.
+6. Choose Launch Starsector to open Starsector's launcher with Miko_Silent.bat.
+   Check Direct launch above the button to skip the launcher. The arrow
+   still offers Open vanilla launcher for display, sound and mod selection.
 
 LAUNCHING THE GAME
 
-Launch Starsector works during the startup scan. It reads the last applied
-Java choice from Miko_Silent.bat or Miko_Rouge.bat and the saved arguments
-from Miko_Simple.txt. It leaves pending edits alone. First-time setups
-need Review and Apply Settings before either launch option is available.
+Direct launch starts unchecked. Mikohime remembers your choice across
+restarts for your Windows account. You can switch at any time without
+applying settings. Both launch buttons follow this choice, including
+the one shown after saving.
+
+During a scan or while editing, Launch Starsector uses the last applied
+Java and Miko_Simple.txt settings. It leaves pending edits alone.
+First-time setups need Review and Apply Settings before launching.
 
 Under Logging, Run game in silent mode is checked by default. Uncheck it
-to show the console on your next launch from Mikohime. This preference
-saves automatically for your Windows account and applies to both launch
-options. It leaves log detail, game audio and the batch files unchanged.
+to show the console for Direct launch or the arrow menu. Miko_Silent.bat
+always runs without a console. The preference saves automatically and
+leaves log detail, game audio and the batch files unchanged.
 
-Double-clicking either batch file starts the game directly. Miko_Rouge.bat
-keeps the console for troubleshooting. Open vanilla launcher runs
-Miko_Rouge.bat --launcher to show the game's launcher with the same Java
+Double-click Miko_Silent.bat to open Starsector's original launcher
+without a console. It uses your saved Java and Miko_Simple.txt directly.
+It works without Mikohime.exe. If your old Miko_Silent.bat skips the
+launcher, review and apply your settings once to regenerate it.
+
+Miko_Rouge.bat starts the game directly and keeps the console open.
+Open vanilla launcher runs Miko_Rouge.bat --launcher with the same Java
 and Miko_Simple.txt settings. For older batches, the GUI reads the Java
-path from Miko_Rouge.bat and uses it to open the launcher. Review and
-apply once to add --launcher support to the batch files themselves.
+path from Miko_Rouge.bat and uses it to open the launcher.
 
 Direct launch reads the last resolution, fullscreen and sound settings
 saved by Starsector for your Windows account. With no saved preferences
@@ -141,10 +159,24 @@ use the compatibility profile. You can also enable it on the Java page
 for a JDK that rejects its preset, or to try other collectors on 17 or 27.
 It starts with the JDK default collector. Choose another in Performance
 or Perf Test. Review checks your VM options with a small Java process.
-Mikohime uses the JDK's compiler defaults. If you used a compiler profile
-in an older build, review and apply once to remove the old directives.
+If you used a compiler profile in an older build, review and apply once
+to remove the old directives.
 Some JDKs and mods may still be incompatible. The Java 28 preset is
 required for AFAP, its logging agent and recording game frame events.
+
+OPTIONAL JVM FLAGS
+
+Under Performance, check a flag to override Java's default. For example,
+check FreqInlineSize and enter 500 to add -XX:FreqInlineSize=500.
+Each row shows a trial value and the default reported by your Java
+runtime when available. Automatic values can vary with heap size.
+Unchecked flags follow your profile. Low-core mode uses one concurrent
+GC worker. Shenandoah settings appear only with that collector.
+
+Perf Test uses applicable checked flags for each collector or CPU mode. A larger
+number can slow down the game. Try one change at a time. Review and Apply
+Settings checks the flags with your selected Java runtime. Apply settings
+saves them for future launches. Mikohime reloads them from Miko_Simple.txt.
 
 JAVA 28 GARBAGE COLLECTION
 
@@ -154,15 +186,22 @@ a garbage collector and review and apply your settings.
 Mikohime checks that your runtime can start with Shenandoah. If the
 check fails, choose G1 or another runtime.
 Java 27 keeps its separate Shenandoah preset.
+Older Tuned G1 launchers load as standard G1. Review and apply to
+remove the old 20 ms pause target and concurrent explicit GC flags.
 
 PERF TEST
 
 Choose Java & memory first, then open Perf Test under Performance.
 With the Java 28 preset or compatibility profile, select two or more of
-G1, Tuned G1, ZGC and Shenandoah. The compatibility profile also offers
+G1, ZGC and Shenandoah. The compatibility profile also offers
 JDK default, which can use the same collector as one of your choices.
 The CPU modes test compares standard and low-core settings with the
 current collector. This test works with all profiles.
+
+Compare JVM flags holds the collector and CPU mode constant. It runs
+the baseline with no overrides, each checked flag alone and the full
+combination. With no flags checked, you can try two example values.
+Use in draft replaces the active overrides with the selected row.
 
 Run test starts a local Java workload with a 512 MiB heap limit. Quick
 takes about five seconds per option. Repeat runs three passes and shows
@@ -172,17 +211,72 @@ programs and repeat close results before deciding.
 Higher steps/s means more work completed. For smoother timing look for
 lower P99 step times and shorter peak GC pauses. P99 is the time within
 which 99% of steps finished. Real frame rates depend on your mods, save
-and hardware. Use in draft selects one setting. Review and Apply Settings
-is still required to change your launcher.
+and hardware. P99.9 covers 999 of 1,000 steps. Heap peak is sampled.
+Allocation measures the workload thread. A dash means a metric was
+unavailable. This build uses a revised workload, so compare scores from
+the same build. Review and Apply Settings saves your choices.
 
-For a real game comparison on Java 28, enable Java Flight Recorder in
-Logging and apply. Play the same scenario with each setting and exit
-normally after each run. In Perf Test choose Game recordings. Select
-up to eight .jfr files from starsector-core together. Compare title
+READING FLIGHT RECORDINGS
+
+Open Diagnostics and choose Read recording for a detailed report.
+In Perf Test, choose Game recordings to compare up to eight files.
+You can open .jfr files from any local folder. The file picker starts
+in starsector-core when a game is selected. You don't need to move
+or rename existing recordings or change your game settings.
+
+Both readers use Java 17 or newer with Flight Recorder support.
+If no runtime is selected, choose a trusted bin\java.exe when prompted.
+The choice only applies to that report. Regular Java recordings can
+show CPU, memory and garbage collection data. Mikohime frame and
+OpenAL statistics only appear if the recording contains those events.
+
+To record new frame and audio events, use the Java 28 preset, enable
+Java Flight Recorder in Logging and apply. Play the same scenario with
+each setting and exit normally to finish each recording. Compare title
 times only when their timing markers match. Thread markers use the
 launcher and title screen. Frame markers use first loading and menu
 frames. Frame P99 needs at least 100 active samples in that phase.
 A dash means the recording lacks the data. Results stay in this window.
+
+STARTUP PROFILER
+
+In Perf Test choose Loading analysis, then Choose recordings or
+Analyze folder. The folder scan reads .jfr files at the top level.
+You can also choose Analyze startup beside a Game recordings result.
+Use a recording that includes launch through the title screen.
+
+Loading analysis estimates the startup phases. Rules, streamer waits
+and sound decoding can overlap other work. The detailed report shows
+CPU and native samples, texture streaming, script compilation and
+game thread waits. Missing markers leave gaps in the report.
+
+Mod performance ranks plugin classes sampled in onApplicationLoad.
+Short calls may be missed. A plugin's sample share does not measure
+its exact loading time. Shared libraries can appear in multiple mods.
+
+Advanced diagnostics includes exceptions, blocked threads, sampled
+allocations, garbage collection, JIT compilation and slow file reads.
+Recording thresholds and enabled events determine what is visible.
+
+HISTORY & COMPARISONS
+
+Enter a mod list name and a setup label under Save to history. Save
+one summary or the whole batch. The default label uses detected loader
+and collector information. Give setups clear names when comparing
+changes. A default loader alone does not prove a game was unmodded.
+
+Summaries and filenames are saved for this Windows account in
+%LOCALAPPDATA%\Mikohime\load-history.csv. Saving the same recording
+again in that list updates its summary. The original .jfr is unchanged.
+History & comparisons supports CSV export and import, including the
+original LoadProfile history.csv format.
+
+Select a matching mod list and marker type, then choose a baseline and
+a second setup. The table shows each median and percentage change
+relative to the baseline. Incomplete starts, lost events and runs above
+the background CPU limit (25% by default) are excluded. Missing CPU
+samples are flagged. A dash indicates insufficient data. Legacy imports
+are kept separate from thread and frame measurements.
 
 DOWNLOADING JAVA, MODS AND AGENTS
 
@@ -219,8 +313,13 @@ in this window. Version checks do not install anything.
 
 Close Starsector before choosing Download, Update or Import ZIP.
 FR Resource Cache updates back up the old agent and keep generated files.
-For a local repair of the other mods, use Import ZIP. A failed AFAP
-integrity check is shown separately from the release version.
+For a local repair of the other mods, use Import ZIP.
+
+Mikohime detects installed AFAP and Starsector Prepatcher agents locally,
+including release candidates. Use agents from sources you trust. If a
+saved agent folder changed, Mikohime selects the only matching installation
+in the draft. Choose a folder in Mods & agents if there are multiple copies.
+Review and apply settings once to save the new paths before launching.
 
 To rebuild the FR Resource Cache, close Starsector and choose Reset cache
 in the FR Resource Cache section of Downloads. Check the folder shown

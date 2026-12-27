@@ -211,19 +211,23 @@ done
 section "Java 28 memory modes and opt-in diagnostics"
 root="$WORK/java28-options"
 make_root "$root"
-for gc in shenandoah g1 tuned zgc; do
+for gc in shenandoah g1 zgc; do
     run_gen "$root" MIKO_JAVA="$root/fakejava/java28" MIKO_HEAP_MIB=8192 MIKO_GC="$gc"
     assert_true "[[ $(grep -Ec '^-XX:\+Use[A-Za-z0-9]+GC$' "$root/Miko_Simple.txt") == 1 ]]" "single collector for $gc"
+    assert_nothave "$root/Miko_Simple.txt" '-XX:MaxGCPauseMillis=20' "no legacy pause override for $gc"
     case "$gc" in
         shenandoah) assert_havex "$root/Miko_Simple.txt" '-XX:+UseShenandoahGC' "explicit Shenandoah" ;;
         g1) assert_havex "$root/Miko_Simple.txt" '-XX:+UseG1GC' "explicit G1" ;;
-        tuned) assert_havex "$root/Miko_Simple.txt" '-XX:+ExplicitGCInvokesConcurrent' "concurrent explicit collection"
-               assert_havex "$root/Miko_Simple.txt" '-XX:MaxGCPauseMillis=20' "pause target" ;;
         zgc) assert_havex "$root/Miko_Simple.txt" '-XX:+UseZGC' "ZGC enabled"
              assert_nothave "$root/Miko_Simple.txt" 'UseG1GC' "ZGC excludes G1" ;;
     esac
 done
 cp "$root/Miko_Simple.txt" "$root/before"
+if run_gen "$root" MIKO_JAVA="$root/fakejava/java28" MIKO_HEAP_MIB=8192 MIKO_GC=tuned || ! cmp -s "$root/before" "$root/Miko_Simple.txt"; then
+    bad "retired collector accepted or arguments changed"
+else
+    ok "retired collector rejected without replacing arguments"
+fi
 if run_gen "$root" MIKO_JAVA="$root/fakejava/java28" MIKO_HEAP_MIB=8192 MIKO_GC=invalid || ! cmp -s "$root/before" "$root/Miko_Simple.txt"; then
     bad "invalid GC selection"
 else

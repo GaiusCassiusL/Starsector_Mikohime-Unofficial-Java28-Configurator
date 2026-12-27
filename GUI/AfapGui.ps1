@@ -15,7 +15,7 @@
     }
     if($Action -in 'Options','CacheFolder','Log'){
         $item=$items|Where-Object Folder -eq $env:GUI_FOLDER
-        if(!$item){throw 'Select a verified AFAP installation.'}
+        if(!$item){throw 'Select an installed AFAP agent.'}
         if($Action -eq 'Options'){
             if((Get-GuiRevision $item.Text) -ne $env:GUI_REVISION){throw 'AFAP settings changed. Rescan before saving.'}
             $values=$env:GUI_OPTIONS.Split(',')

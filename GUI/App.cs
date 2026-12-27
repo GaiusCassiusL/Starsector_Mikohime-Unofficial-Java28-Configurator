@@ -229,7 +229,7 @@ internal partial class Mikohime {
         Set("LOW_CORE",scan.Yes("LowCoreMode")?"1":"0");Set("OLD_CPU","0");Set("LARGE_PAGES","0");
         Set("LOGGING","Full");Set("ASYNC","1");Set("DIAGNOSTICS","0");
         Set("FAST_RENDERING",hasFR?"1":"0");Set("RESOURCE_CACHE",hasFR&&scan.Yes("ResourceCacheAvailable")?"1":"0");
-        Set("PREPATCHER",scan.Patch.Count>0?"1":"0");draft["GUI_PATCH"]=scan.Patch.Count>0?scan.Patch[0][1]:"";
+        Set("PREPATCHER",scan.Patch.Count==1?"1":"0");draft["GUI_PATCH"]=scan.Patch.Count==1?scan.Patch[0][1]:"";
         Set("AFAP","auto");afapIndex=0;afapNotice="";notice="";
         if(demo)previewDefaults=draft.ToArray();
     }
@@ -254,10 +254,20 @@ internal partial class Mikohime {
         if(!manualHeap && (automatic || first))Set("HEAP_MIB",data.Get("RecommendedHeapMiB","2048"));
         if(!hasFR)Set("FAST_RENDERING","0");
         if(!hasFR||!data.Yes("ResourceCacheAvailable"))Set("RESOURCE_CACHE","0");
-        if(!data.Patch.Any(x=>x[1]==draft.Get("GUI_PATCH"))){Set("PREPATCHER","0");draft["GUI_PATCH"]="";}
-        if(Tx("AFAP")=="1"&&!data.Afap.Any(x=>x[1]==Tx("AFAP_FOLDER")&&x[3]=="true")){
-            afapNotice="The selected installation is disabled or unavailable. AFAP was turned off in this draft.";
-            Set("AFAP_FOLDER","");Set("AFAP","0");
+        if(Tx("PREPATCHER")=="1"){
+            string previous=draft.Get("GUI_PATCH");
+            var patch=MatchAgent(data.Patch,previous);
+            if(patch==null){Set("PREPATCHER","0");draft["GUI_PATCH"]="";}
+            else draft["GUI_PATCH"]=patch[1];
+        }
+        if(Tx("AFAP")=="1"){
+            var item=MatchAgent(data.Afap,Tx("AFAP_FOLDER"));
+            if(item!=null&&item[3]=="true"){
+                Set("AFAP_FOLDER",item[1]);afapIndex=data.Afap.IndexOf(item);afapNotice="";
+            }else{
+                afapNotice="The selected installation is disabled or unavailable. AFAP was turned off in this draft.";
+                Set("AFAP_FOLDER","");Set("AFAP","0");
+            }
         }
         afapIndex=Math.Min(afapIndex,Math.Max(0,data.Afap.Count-1));
         if(!data.Get("LargePagesPrivilegeStatus").StartsWith("Assigned"))Set("LARGE_PAGES","0");
@@ -268,6 +278,7 @@ internal partial class Mikohime {
     }
     internal void Show(int id,bool preserve=false){
         page=id;
+        Find<TextBlock>("PerfCredit").Visibility=id==PerfPage?Visibility.Visible:Visibility.Collapsed;
         var scroll=Find<ScrollViewer>("Scroll");var offset=scroll.VerticalOffset;
         body.Children.Clear();writeControls.Clear();
         foreach(var link in nav)link.Value.Tag=link.Key==id?"Active":null;

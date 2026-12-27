@@ -19,9 +19,21 @@ if(!(Test-Path -LiteralPath "$runtime\bin\java.exe")){
     if($LASTEXITCODE){throw 'Cannot build local test runtime'}
 }
 @'
+package testmod;
+public class ExamplePlugin {
+    static volatile long value;
+    public static void onApplicationLoad(){
+        long end=System.nanoTime()+850000000L;
+        while(System.nanoTime()<end){
+            for(int i=0;i<30000;i++)value=value*31+i;
+        }
+    }
+}
+'@ | Set-Content -LiteralPath "$game\ExamplePlugin.java" -Encoding ascii
+@'
 import jdk.jfr.*;
 class StarfarerLauncher {
-    static void actionPerformed() throws Exception {Thread t=new Thread(()->{});t.start();t.join();}
+    static void actionPerformed() throws Exception {Thread t=new Thread(SampleSession::play,"Game");t.start();t.join();}
 }
 class TitleScreenState {
     static void enter() throws Exception {Thread t=new Thread(()->{});t.start();t.join();}
@@ -32,21 +44,28 @@ class SampleSession {
     static void frame(String phase,long ns){
         Frame f=new Frame();f.phase=phase;f.interval=ns;f.commit();
     }
-    public static void main(String[] args) throws Exception {
-        if (args.length>0) StarfarerLauncher.actionPerformed();
+    static boolean title;
+    static void play(){
         frame("loading",1000000);
+        if(title)testmod.ExamplePlugin.onApplicationLoad();
         for(int i=0;i<100;i++){
             frame("combat",12000000);
             frame("campaign",18000000);
             frame("combat paused",200000000);
         }
         System.gc();
-        Thread.sleep(250);
-        if (args.length>0) {TitleScreenState.enter();frame("menu",1000000);}
+        try{
+            Thread.sleep(250);
+            if (title) {TitleScreenState.enter();frame("menu",1000000);}
+        }catch(Exception ex){throw new RuntimeException(ex);}
+    }
+    public static void main(String[] args) throws Exception {
+        title=args.length>0;
+        if(title)StarfarerLauncher.actionPerformed();else play();
     }
 }
 '@ | Set-Content -LiteralPath "$game\SampleSession.java" -Encoding ascii
-& "$jdk\bin\javac.exe" -d $core "$game\SampleSession.java"
+& "$jdk\bin\javac.exe" -d $core "$game\SampleSession.java" "$game\ExamplePlugin.java"
 if($LASTEXITCODE){throw 'Cannot build test event source'}
 $session=New-Item -ItemType Directory -Path (Join-Path $core ('session-'+[guid]::NewGuid().ToString('N')))
 Push-Location $session.FullName
@@ -56,6 +75,11 @@ try{
     & "$runtime\bin\java.exe" -Xmx256m '-XX:+UseZGC' '-XX:StartFlightRecording=settings=profile,filename=incomplete.jfr,dumponexit=true' -cp .. SampleSession
     if($LASTEXITCODE){throw 'Cannot record partial session'}
     Set-Content -LiteralPath 'broken.jfr' -Value 'invalid'
+    # A normal JVM recording outside the game folder, without any Mikohime events.
+    $plain=Join-Path $PSScriptRoot "obj\$($session.Name) plain.JFR"
+    $reader=if($Jre17){"$game\Test Java 17\bin\java.exe"}else{"$runtime\bin\java.exe"}
+    & $reader -Xmx128m '-XX:+UseG1GC' "-XX:StartFlightRecording=settings=profile,filename=$plain,dumponexit=true" -version
+    if($LASTEXITCODE -or !(Test-Path -LiteralPath $plain)){throw 'Cannot record a plain Java session'}
 }finally{Pop-Location}
 if(!$UseBuiltTests){& .\Build.ps1 -TestBuild}
 & .\bin\GuiTests.exe --perf $session.Name | Out-Null

@@ -244,6 +244,28 @@ internal partial class Mikohime {
         if(demo||!Confirm("Reload saved settings","Replace this draft with the configuration currently saved on disk?"))return;
         await Work("Loading saved settings","Checking Java and installed components.",()=>LoadGame(game,lastBackup));
     }
+    // Folder names change on manual upgrades. Prefer the saved folder and
+    // only follow a move if there is a single unambiguous local replacement.
+    static string[] MatchAgent(List<string[]> candidates,string folder){
+        if(String.IsNullOrEmpty(folder))return null;
+        var exact=candidates.FirstOrDefault(x=>x[1].Equals(folder,StringComparison.OrdinalIgnoreCase));
+        return exact??(candidates.Count==1?candidates[0]:null);
+    }
+    string AgentPathNotice(){
+        if(!fromDisk||baseline==null)return "";
+        var moved=new List<string>();
+        Action<string,string> check=(jar,folder)=>{
+            string old=baseline.Agent(jar);
+            if(old!=""&&!String.IsNullOrEmpty(folder)&&!old.Equals(folder,StringComparison.OrdinalIgnoreCase))moved.Add(folder);
+        };
+        if(Tx("PREPATCHER")=="1")check("StarsectorPrepatcherAgent.jar",draft.Get("GUI_PATCH"));
+        if(canAfap&&Tx("AFAP")!="0"){
+            var item=Tx("AFAP")=="auto"?(scan.Afap.Count==1?scan.Afap[0]:null):
+                scan.Afap.FirstOrDefault(x=>x[1]==Tx("AFAP_FOLDER"));
+            if(item!=null&&item[3]=="true")check("AFAPAgent.jar",item[1]);
+        }
+        return moved.Count==0?"":"Found "+String.Join(" and ",moved)+". Review and apply settings before launching to save the new paths.";
+    }
     internal void Restore(SavedConfig saved){
         fromDisk=true;
         if(saved.Runtime!=""&&!Tx("JAVA").Equals(saved.Runtime,StringComparison.OrdinalIgnoreCase))
@@ -259,21 +281,24 @@ internal partial class Mikohime {
         Set("BACKGROUND",saved.Background);
         bool old=saved.Has("-XX:UseAVX=0");
         Set("OLD_CPU",old?"1":"0");
-        Set("LOW_CORE",old||saved.Has("-XX:ConcGCThreads=1")?"1":"0");
+        bool customThread=saved.Info.Get("JVM flags").Split(' ').Contains("-XX:ConcGCThreads=1");
+        Set("LOW_CORE",old||(!customThread&&saved.Has("-XX:ConcGCThreads=1"))?"1":"0");
         bool large=saved.Has("-XX:+UseLargePages");
         if(large&&!scan.Get("LargePagesPrivilegeStatus").StartsWith("Assigned")){
             large=false;saved.Notes.Add("Windows has not granted the large pages privilege. Large pages were turned off.");
         }
         Set("LARGE_PAGES",large?"1":"0");
         if(dedicated&&saved.Major==Tx("JAVA_VERSION")&&saved.Info.Get("VM tuning").StartsWith("Compatibility profile"))Set("COMPAT","1");
+        RestoreJvmFlags(saved);
+        if(saved.Has("-XX:+UseG1GC")&&saved.Has("-XX:MaxGCPauseMillis=20"))
+            saved.Notes.Add("Tuned G1 was retired. Applying settings will switch this launcher to standard G1.");
         if(compatibility){
             Set("COMPAT_GC",saved.Has("-XX:+UseShenandoahGC")?"shenandoah":
-                saved.Has("-XX:+UseZGC")?"zgc":saved.Has("-XX:MaxGCPauseMillis=20")?"tuned":
+                saved.Has("-XX:+UseZGC")?"zgc":
                 saved.Has("-XX:+UseG1GC")?"g1":"default");
         }else if(modern||saved.Major=="28"){
             if(saved.Has("-XX:+UseShenandoahGC"))Set("GC","shenandoah");
             else if(saved.Has("-XX:+UseZGC"))Set("GC","zgc");
-            else if(saved.Has("-XX:+ExplicitGCInvokesConcurrent")||saved.Has("-XX:MaxGCPauseMillis=20"))Set("GC","tuned");
             else if(saved.Has("-XX:+UseG1GC"))Set("GC","g1");
             Set("ASYNC",saved.AgentFile("logging.jar")?"1":"0");
             Set("DIAGNOSTICS",saved.Last("-XX:StartFlightRecording")!=""?"1":"0");
@@ -294,19 +319,21 @@ internal partial class Mikohime {
         if(fr&&!hasFR)saved.Notes.Add("Saved Fast Rendering is unavailable.");
         if(cache&&Tx("RESOURCE_CACHE")=="0")saved.Notes.Add("Saved FR Resource Cache is unavailable.");
         string patch=saved.Agent("StarsectorPrepatcherAgent.jar");
-        var found=scan.Patch.FirstOrDefault(x=>x[1].Equals(patch,StringComparison.OrdinalIgnoreCase));
+        var found=MatchAgent(scan.Patch,patch);
         Set("PREPATCHER",found==null?"0":"1");draft["GUI_PATCH"]=found==null?"":found[1];
-        if(patch!=""&&found==null)saved.Notes.Add("Prepatcher folder "+patch+" is missing or incompatible.");
+        if(patch!=""&&found==null)saved.Notes.Add(scan.Patch.Count>1?"Multiple Prepatcher folders found. Choose one in Mods & agents.":"Prepatcher agent missing or unreadable. Check mods/"+patch+".");
         string afap=saved.Agent("AFAPAgent.jar");
-        var match=scan.Afap.FirstOrDefault(x=>x[1].Equals(afap,StringComparison.OrdinalIgnoreCase)&&x[3]=="true");
+        var match=MatchAgent(scan.Afap,afap);
         bool auto=saved.Info.Get("AFAP preference")=="Automatic";
         Set("AFAP","0");Set("AFAP_FOLDER","");
         if(afap!=""){
-            if(match!=null&&canAfap){
+            if(match!=null&&match[3]=="true"&&canAfap){
                 afapIndex=scan.Afap.IndexOf(match);
                 if(auto&&scan.Afap.Count==1)Set("AFAP","auto");
                 else{Set("AFAP","1");Set("AFAP_FOLDER",match[1]);}
-            }else saved.Notes.Add("Saved AFAP installation "+afap+" is disabled, incompatible or could not be verified.");
-        }else if(auto&&scan.Afap.Count<=1&&!scan.Afap.Any(x=>x[3]=="true")&&scan.Number("InvalidAfap")==0)Set("AFAP","auto");
+            }else if(match==null)saved.Notes.Add(scan.Afap.Count>1?"Multiple AFAP folders found. Choose one in Mods & agents.":"AFAP agent missing or unreadable. Check mods/"+afap+".");
+            else if(match[3]!="true")saved.Notes.Add("AFAP is disabled in "+match[1]+"/afap.properties.");
+            else saved.Notes.Add("AFAP needs the Java 28 preset and modern Fast Rendering.");
+        }else if(auto&&scan.Afap.Count<=1&&scan.Number("InvalidAfap")==0)Set("AFAP","auto");
     }
 }

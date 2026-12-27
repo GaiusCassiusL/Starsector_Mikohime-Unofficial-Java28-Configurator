@@ -11,6 +11,19 @@ import jdk.jfr.consumer.RecordingFile;
 // Local, read-only summary. The thread-start markers and background CPU check
 // follow the approach in the contributor's LoadProfile.java.
 public final class MikoRecording {
+    // Older files keep their recorded identity even though new launchers
+    // cannot select the old 20 ms preset.
+    static String collectorName(RecordedEvent event) {
+        if (!event.hasField("youngCollector") || !event.hasField("oldCollector")) return "Unknown";
+        String names = event.getString("youngCollector")+" "+event.getString("oldCollector");
+        if (names.contains("G1"))
+            return event.hasField("isExplicitGCConcurrent") && event.hasField("pauseTarget") &&
+                event.getBoolean("isExplicitGCConcurrent") && event.getDuration("pauseTarget").equals(Duration.ofMillis(20))
+                ? "G1 (legacy tuning)" : "G1";
+        if (names.contains("Shenandoah")) return "Shenandoah";
+        if (names.contains("ZGC") || names.contains("ZYoung") || names.contains("ZOld")) return "ZGC";
+        return "Unknown";
+    }
     private static Instant earlier(Instant a, Instant b) {
         return a == null || b.isBefore(a) ? b : a;
     }
@@ -32,14 +45,7 @@ public final class MikoRecording {
                 RecordedEvent e = input.readEvent();
                 Instant time = e.getStartTime();
                 switch(e.getEventType().getName()) {
-                    case "jdk.GCConfiguration" -> {
-                        String names = e.getString("youngCollector")+" "+e.getString("oldCollector");
-                        if (names.contains("G1"))
-                            collector = e.getBoolean("isExplicitGCConcurrent") &&
-                                e.getDuration("pauseTarget").equals(Duration.ofMillis(20)) ? "Tuned G1" : "G1";
-                        else if (names.contains("Shenandoah")) collector = "Shenandoah";
-                        else if (names.contains("ZGC") || names.contains("ZYoung") || names.contains("ZOld")) collector = "ZGC";
-                    }
+                    case "jdk.GCConfiguration" -> collector = collectorName(e);
                     case "jdk.GarbageCollection" -> peakMs = Math.max(peakMs,e.getDuration("longestPause").toNanos()/1e6);
                     case "jdk.CPULoad" -> {
                         double other = e.getFloat("machineTotal")-e.getFloat("jvmUser")-e.getFloat("jvmSystem");

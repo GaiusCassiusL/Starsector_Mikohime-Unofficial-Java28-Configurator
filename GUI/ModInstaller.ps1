@@ -87,8 +87,8 @@ function Get-Target {
     }
     if($found.Count -gt 1){throw "Multiple $($spec.Label) installations found in mods. Keep one folder before updating. Detected folders are $($found -join ', ')."}
     $folder=if($found.Count){$found[0]}else{$spec.Folder}
-    if($Component -eq 'Prepatcher' -and $folder -notmatch '^StarsectorPrepatcher[ a-zA-Z0-9_+.,-]*$'){
-        throw "Rename $folder to StarsectorPrepatcher so the launcher can detect it."
+    if($Component -eq 'Prepatcher' -and $folder -match '[!%&()^|<>"]'){
+        throw "Choose a Prepatcher folder name without shell special characters."
     }
     return "mods\$folder"
 }

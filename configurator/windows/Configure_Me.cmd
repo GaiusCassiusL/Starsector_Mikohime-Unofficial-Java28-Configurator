@@ -519,12 +519,11 @@ goto :Advanced
 :Collector
 echo(
 echo 1. G1
-echo 2. Tuned G1    Experimental, 20 ms target and concurrent explicit GC
-echo 3. ZGC         Experimental, monitor memory and CPU usage
-echo 4. Shenandoah  Recommended default
-choice /c 1234B /n /m "Select 1-4 or B to go back: "
-if errorlevel 5 goto :Advanced
-if errorlevel 4 (set "MIKO_GC=shenandoah") else if errorlevel 3 (set "MIKO_GC=zgc") else if errorlevel 2 (set "MIKO_GC=tuned") else set "MIKO_GC=g1"
+echo 2. ZGC         Experimental, monitor memory and CPU usage
+echo 3. Shenandoah  Recommended default
+choice /c 123B /n /m "Select 1-3 or B to go back: "
+if errorlevel 4 goto :Advanced
+if errorlevel 3 (set "MIKO_GC=shenandoah") else if errorlevel 2 (set "MIKO_GC=zgc") else set "MIKO_GC=g1"
 goto :Advanced
 
 :ReviewConfiguration

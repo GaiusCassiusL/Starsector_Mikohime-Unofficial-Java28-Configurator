@@ -9,6 +9,7 @@ try {
     $targets=@('Miko_Simple.txt','Miko_Info.txt','mikohime\mikohime.properties','Miko_Rouge.bat','Miko_Silent.bat')
     # Effective JVM flags alone cannot distinguish explicit values from defaults.
     $preferences=@()
+    if($env:GUI_JVM_FLAGS){$preferences+="JVM flags            : $env:GUI_JVM_FLAGS"}
     if($env:JavaProfile -eq '28'){
         $initial=if($env:MIKO_INITIAL_MIB){'Yes'}else{'No'}
         $touch=if($env:MIKO_PRETOUCH){'Yes'}else{'No'}

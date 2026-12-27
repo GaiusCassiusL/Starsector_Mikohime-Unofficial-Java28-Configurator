@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Controls;
-using System.Diagnostics;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Microsoft.Win32;
@@ -63,6 +62,8 @@ internal partial class Mikohime {
             missing?"Use a local Java folder or install a supported JDK from Downloads.":
             fromDisk?"Started from Miko_Simple.txt. Your edits stay in this window until you apply them.":"Review your settings before creating the launchers.",homePanel);
         if(loadNotes!="")Text(box,loadNotes,14,amber,false,10);
+        string paths=AgentPathNotice();
+        if(paths!="")Text(box,paths,14,mint,false,10);
         bool saved=!demo&&File.Exists(Path.Combine(game,"Miko_Simple.txt"));
         if(demo&&classic){
             SectionTitle(box,"Connect your game");
@@ -178,16 +179,21 @@ internal partial class Mikohime {
         }finally{Waiting(false);}
     }
     internal string SelectJavaFile(string path){
+        string root=game??pendingRoot;
+        if(root==null)throw new IOException("Choose a game before selecting a launcher runtime.");
+        string folder=JavaFolder(path,root);
+        if(Path.IsPathRooted(folder))JavaApproval(folder).Save(true);
+        return folder;
+    }
+    static string JavaFolder(string path,string root){
         if(!Package.LocalPath(path))throw new IOException("Select a JDK on a local drive.");
         var file=new FileInfo(path);
         var home=file.Directory.Parent;
         if(!file.Name.Equals("java.exe",StringComparison.OrdinalIgnoreCase)||home==null||home.Parent==null||
            !file.Directory.Name.Equals("bin",StringComparison.OrdinalIgnoreCase))
             throw new IOException("Select the JDK’s bin\\java.exe file.");
-        string root=game??pendingRoot;
         string folder=home.Parent.FullName.Equals(root,StringComparison.OrdinalIgnoreCase)?home.Name:home.FullName;
-        if(root==null||!Engine.JavaFiles(root,folder))throw new IOException("Select a local JDK without folder links or shell special characters in its path.");
-        if(Path.IsPathRooted(folder))JavaApproval(folder).Save(true);
+        if(!Engine.JavaFiles(root,folder))throw new IOException("Select a local JDK without folder links or shell special characters in its path.");
         return folder;
     }
     string MemoryWarning(){
@@ -201,17 +207,18 @@ internal partial class Mikohime {
     void Performance(){
         Header("Performance","Tune CPU use and Java’s memory management.");
         if(modern){
-            var box=Card("Garbage collector","Shenandoah is the Java 28 default. If your runtime does not support it, choose G1. Tuned G1 requests a 20 ms pause target.");
-            Choice(box,"GC",new[]{"g1","tuned","zgc","shenandoah"},new[]{"G1","Tuned G1   •   Experimental","ZGC   •   Experimental","Shenandoah   •   Recommended"});
+            var box=Card("Garbage collector","Shenandoah is the Java 28 default. If your runtime does not support it, choose G1.");
+            CollectorChoice(box,new[]{"g1","zgc","shenandoah"},new[]{"G1","ZGC   •   Experimental","Shenandoah   •   Recommended"});
         }else if(compatibility){
             var box=Card("Garbage collector","Choose the JDK default for maximum compatibility. Review checks whether this runtime accepts your selection.");
-            Choice(box,gcKey,new[]{"default","g1","tuned","zgc","shenandoah"},new[]{"JDK default","G1","Tuned G1","ZGC","Shenandoah"});
+            CollectorChoice(box,new[]{"default","g1","zgc","shenandoah"},new[]{"JDK default","G1","ZGC","Shenandoah"});
         }else Card("Java preset","Enable the compatibility profile in Java & memory to choose a collector.");
         var cpu=Card("CPU & system memory",scan.Get("LogicalProcessorCount","Unknown")+" logical processors detected.");
         Toggle(cpu,"Low-core mode","LOW_CORE",true,true);
         Toggle(cpu,"Older CPU compatibility   •   disable AVX","OLD_CPU",Tx("LOW_CORE")=="1");
         Toggle(cpu,"Windows large pages","LARGE_PAGES",scan.Get("LargePagesPrivilegeStatus").StartsWith("Assigned"));
         Text(cpu,"Lock pages in memory privilege    /    "+scan.Get("LargePagesPrivilegeStatus","Unknown"),13,soft,false,6);
+        JvmFlagControls();
     }
     string Installed(string id){return scan.Yes(id+"Available")?scan.Get(id+"Version","Installed"):"Not installed";}
     void Mods(){
@@ -220,16 +227,19 @@ internal partial class Mikohime {
         Toggle(box,"Fast Rendering    /    "+Installed("FastRendering"),"FAST_RENDERING",hasFR,true);
         Toggle(box,"FR Resource Cache    /    "+Installed("ResourceCache"),"RESOURCE_CACHE",Tx("FAST_RENDERING")=="1"&&scan.Yes("ResourceCacheAvailable"));
         Text(box,"Resource Cache requires Fast Rendering.",13,soft,false,6);
-        var af=Card("AFAP startup cache",canAfap?"Automatic mode loads one verified installation when enabled in its properties.":"Requires Java 28 and modern Fast Rendering (fr.jar).");
+        var af=Card("AFAP startup cache",canAfap?"Automatic uses the installed AFAP agent if it is enabled in afap.properties.":"Requires Java 28 and modern Fast Rendering (fr.jar).");
+        if(scan.Afap.Count==1)Text(af,"Installed    /    "+scan.Afap[0][1],13,mint,false,6);
+        else if(scan.Afap.Count>1)Text(af,"Multiple installations found. Choose one folder or select Off.",13,amber,false,6);
         var entries=scan.Afap.Where(x=>x[3]=="true").ToList();
         Select(af,new[]{"Off","Automatic"}.Concat(entries.Select(x=>x[1]+"   /   "+x[2])).ToArray(),
             !canAfap||Tx("AFAP")=="0"?0:Tx("AFAP")=="auto"?1:2+entries.FindIndex(x=>x[1]==Tx("AFAP_FOLDER")),
             i=>{afapNotice="";Set("AFAP",i==0?"0":i==1?"auto":"1");Set("AFAP_FOLDER",i>=2?entries[i-2][1]:"");Show(3,true);},canAfap);
         if(afapNotice!="")Text(af,afapNotice,13,amber,false,8);
         else if(entries.Count<scan.Afap.Count)Text(af,"Only enabled installations appear here. Use Manage AFAP to enable another.",13,soft,false,8);
-        if(scan.Number("InvalidAfap")>0)Text(af,"One or more AFAP installations could not be verified. Check Downloads or select Off.",13,amber,false,8);
+        if(scan.Number("InvalidAfap")>0)Text(af,"An AFAP installation has missing or unreadable files. Check its mod_info.json and agent folder.",13,amber,false,8);
         Btn(Row(af),"Manage AFAP",()=>Show(4));
-        var patch=Card("StarsectorPrepatcher",scan.Patch.Count+" compatible installations   /   "+scan.Get("IncompatiblePrepatcherCount","0")+" incompatible");
+        var patch=Card("StarsectorPrepatcher",scan.Patch.Count+" detected   /   "+scan.Get("IncompatiblePrepatcherCount","0")+" unreadable");
+        if(scan.Patch.Count>1)Text(patch,"Multiple installations found. Choose one folder or select Off.",13,amber,false,6);
         Select(patch,new[]{"Off"}.Concat(scan.Patch.Select(x=>x[1]+"    /    "+x[2])).ToArray(),
             Tx("PREPATCHER")=="1"?scan.Patch.FindIndex(x=>x[1]==draft.Get("GUI_PATCH"))+1:0,
             i=>{Set("PREPATCHER",i>0?"1":"0");draft["GUI_PATCH"]=i>0?scan.Patch[i-1][1]:"";},scan.Patch.Count>0);
@@ -268,7 +278,7 @@ internal partial class Mikohime {
             row=Row(box);
             Btn(row,"Recent log",()=>Tool("Log_AFAP","",new Fields{{"GUI_FOLDER",item[1]}}),false,!demo);
             Btn(row,"Open cache",()=>Tool("CacheFolder_AFAP","",new Fields{{"GUI_FOLDER",item[1]}}),false,!demo);
-        }else Card("No verified AFAP installation","Download the official release or import a ZIP. Select your launch preference in Mods & agents.");
+        }else Card("No usable AFAP installation","Check the agent in the mods folder or install AFAP from Downloads.");
         var dl=Card("Install or update","AFAP is distributed separately. Close Starsector before making changes.");
         var r=Row(dl);afapDownload=Btn(r,"Download latest",DownloadAfap,false,Online&&!demo,writes:true);Btn(r,"Import ZIP",ImportAfap,false,!demo,writes:true);
         Footer("Launch preferences are set under Mods & agents.","Mods & agents",()=>Show(3));
@@ -278,12 +288,12 @@ internal partial class Mikohime {
         var log=Card("Log detail","Full retains the most troubleshooting information. Reduced and minimal limit output.");
         Choice(log,"LOGGING",new[]{"Full","Reduced","Minimal"});
         Switch(log,"Run game in silent mode",silentMode,SetSilentMode).Margin=new Thickness(0,15,0,0);
-        Text(log,"Uncheck to show the console with either launch option. Log files are unaffected.",13,soft,false,6);
+        Text(log,"Uncheck to show the console for Direct launch or the arrow menu. Miko_Silent.bat always runs without a console.",13,soft,false,6);
         if(notice=="")Find<TextBlock>("Footer").Text=demo?"Preview only. Silent mode is saved locally.":"Silent mode is saved automatically.";
         var box=Card("Java 28 logging",modern?"Asynchronous logging uses the packaged logging agent.":"Choose Java 28 to use these options.");
         Toggle(box,"Asynchronous logging","ASYNC",modern);
         Toggle(box,"Record frame and OpenAL events with Java Flight Recorder","DIAGNOSTICS",modern);
-        Text(box,"Exit the game normally to finish the recording. Open Diagnostics to read a .jfr file.",13,soft,false,8);
+        Text(box,"Exit the game normally to finish recording. Open existing .jfr files in Diagnostics with any Java 17+ runtime that includes Flight Recorder.",13,soft,false,8);
         Btn(Row(box),"Diagnostics",()=>Show(8));
     }
     void Background(){
@@ -348,12 +358,12 @@ internal partial class Mikohime {
             ()=>ModInstall("FastRendering","Fast Rendering",false),()=>ModInstall("FastRendering","Fast Rendering",true));
         ComponentRow(box,"Prepatcher","Starsector Prepatcher",scan.Patch.Select(x=>"v"+x[2]).ToArray(),
             ()=>ModInstall("Prepatcher","Starsector Prepatcher",false),()=>ModInstall("Prepatcher","Starsector Prepatcher",true),
-            scan.Number("IncompatiblePrepatcherCount")>0?"Incompatible version":"Not installed");
+            scan.Number("IncompatiblePrepatcherCount")>0?"Unreadable agent":"Not installed");
         ComponentRow(box,"VramOptimizer","VRAM Optimizer",scan.Yes("VramOptimizerAvailable")?new[]{Installed("VramOptimizer")}:none,
             ()=>ModInstall("VramOptimizer","VRAM Optimizer",false),()=>ModInstall("VramOptimizer","VRAM Optimizer",true),extra:"   /   Windows x64");
         ComponentRow(box,"AFAP","AFAP startup cache",scan.Afap.Select(x=>"v"+x[2]).ToArray(),DownloadAfap,ImportAfap,
-            scan.Number("InvalidAfap")>0?(Online?"Verification failed":"Not verified offline"):"Not installed");
-        if(scan.Afap.Count>0&&scan.Number("InvalidAfap")>0)Text(box,"Another AFAP installation could not be verified.",13,amber,false,6);
+            scan.Number("InvalidAfap")>0?"Unreadable agent":"Not installed");
+        if(scan.Afap.Count>0&&scan.Number("InvalidAfap")>0)Text(box,"Another AFAP installation has unreadable files.",13,amber,false,6);
         var row=Row(box);
         var refresh=Btn(row,"Refresh versions",RefreshVersions,false,false);
         Btn(row,"AFAP settings",()=>Show(4));
@@ -395,7 +405,7 @@ internal partial class Mikohime {
         foreach(var kv in new Dictionary<string,string>{{"FastRendering","Fast Rendering"},{"ResourceCache","Resource Cache"},{"Prepatcher","Prepatcher"},{"VramOptimizer","VRAM Optimizer"}})
             Btn(row,kv.Value,()=>Open(meta[kv.Key+"ReleasesUrl"]),enabled:Online);
         string status=scan.Get("OpenAlAddonStatus");
-        var audio=Card("OpenAL Soft   /   "+meta["OpenAlAddonDownloadVersion"],"Status    /    "+status+"\nThis replaces the game’s audio DLLs and keeps their originals in DLLBK.");
+        var audio=Card("OpenAL Soft   /   "+meta["OpenAlAddonDownloadVersion"],"Status    /    "+status+"\nMikohime setup keeps existing audio DLLs. Installing or repairing OpenAL Soft replaces them and keeps the originals in DLLBK.");
         row=Row(audio);
         Btn(row,"Install or repair",()=>Tool("InstallOpenAlAddon","Install or repair OpenAL Soft? Modified add-on files may be replaced. Original backups will be retained."),false,Online&&!demo && status!="Incomplete installation" && status!="Different version",writes:true);
         Btn(row,"Recover",()=>Tool("RecoverOpenAlAddon","Restore original files from the incomplete installation?"),false,!demo&&status=="Incomplete installation",writes:true);
@@ -503,21 +513,33 @@ internal partial class Mikohime {
         var row=Row(box);
         foreach(string f in new[]{"Miko_Info.txt","Miko_Simple.txt"})Btn(row,f,()=>Results(f,File.ReadAllText(Path.Combine(game,f))),false,!demo&&File.Exists(Path.Combine(game,f)));
         Btn(row,"Open game folder",()=>Open(game),false,!demo);
-        box=Card("Frame & audio report","Choose a JFR recording from starsector-core. The Java 28 report summarizes frame intervals, garbage collection and OpenAL activity.");
-        row=Row(box);Btn(row,"Read recording",Report,false,!demo&&modern);Btn(row,"Logging settings",()=>Show(5));
+        box=Card("Flight Recorder report","Open a local .jfr file from any folder. The report shows CPU, memory and garbage collection data, plus frame and audio events when recorded.");
+        row=Row(box);Btn(row,"Read recording",Report);Btn(row,"Logging settings",()=>Show(5));
+        Btn(row,"Loading analysis",()=>ProfileView(3));
+    }
+    internal OpenFileDialog RecordingPicker(bool multiple){
+        var pick=new OpenFileDialog{Multiselect=multiple,Filter="Java Flight Recorder (*.jfr)|*.jfr"};
+        if(!demo)pick.InitialDirectory=Path.Combine(game,"starsector-core");
+        return pick;
+    }
+    string RecordingRuntime(){
+        var java=PerfRuntime();
+        if(java!=null)return java;
+        // A one-off reader in preview must not approve a launcher JVM or alter the draft.
+        var pick=new OpenFileDialog{Title="Choose a trusted Java 17+ runtime with Flight Recorder for this report",Filter="Java executable|java.exe"};
+        if(pick.ShowDialog(w)!=true)return null;
+        try{return Path.Combine(JavaFolder(pick.FileName,""),"bin","java.exe");}
+        catch(IOException ex){Error(ex.Message);return null;}
     }
     async void Report(){
-        var pick=new OpenFileDialog{Filter="Flight Recorder|*.jfr",InitialDirectory=Path.Combine(game,"starsector-core")};
+        var pick=RecordingPicker(false);
         if(pick.ShowDialog(w)!=true)return;
-        if(!Online&&!Package.LocalPath(pick.FileName)){Error("Choose a local recording while offline.");return;}
-        await Work("Reading recording","Processing the selected events with Java 28.",async()=>{
-            var start=new ProcessStartInfo(Path.Combine(game,Tx("JAVA"),"bin","java.exe"),"\"mikohime\\configurator\\shared\\java28\\Report.java\" \""+pick.FileName+"\""){
-                WorkingDirectory=game,CreateNoWindow=true,UseShellExecute=false,RedirectStandardOutput=true,RedirectStandardError=true};
-            using(var proc=Process.Start(start)){
-                var a=proc.StandardOutput.ReadToEndAsync();var b=proc.StandardError.ReadToEndAsync();
-                await Task.Run(()=>proc.WaitForExit());
-                Results("Frame & audio report",(await a)+"\n"+(await b));
-            }
+        var java=RecordingRuntime();
+        if(java==null)return;
+        string path=pick.FileName;
+        await Work("Reading recording","Processing the recorded events locally.",async()=>{
+            var report=await Task.Run(()=>PerfProbe.RecordingReport(java,path,System.Threading.CancellationToken.None));
+            Results("Flight Recorder report",report);
         });
     }
     void About(){
@@ -538,7 +560,11 @@ internal partial class Mikohime {
         if(!Regex.IsMatch(Tx("HEAP_MIB"),"^[1-9][0-9]{0,6}$")||max<512||max>1048576)throw new IOException("Enter a whole maximum heap from 512 to 1,048,576 MiB in Java & memory.");
         if(modern&&Tx("INITIAL_MIB")!="" && (!Regex.IsMatch(Tx("INITIAL_MIB"),"^[1-9][0-9]{0,6}$")|| draft.Number("MIKO_INITIAL_MIB")<512 || draft.Number("MIKO_INITIAL_MIB")>max))throw new IOException("The starting heap must be at least 512 MiB and no larger than the maximum.");
         var values=new Fields();
-        foreach(var kv in draft)values[kv.Key]=kv.Value;
+        foreach(var kv in draft)if(!kv.Key.StartsWith("MIKO_FLAG_",StringComparison.Ordinal))values[kv.Key]=kv.Value;
+        string error;
+        string flags=JvmOverrides(out error);
+        if(error!="")throw new IOException(error);
+        if(flags!="")values["GUI_JVM_FLAGS"]=flags;
         if(Tx("LOW_CORE")!="1")values["MIKO_OLD_CPU"]="0";
         if(Tx("FAST_RENDERING")!="1")values["MIKO_RESOURCE_CACHE"]="0";
         if(!canAfap){values["MIKO_AFAP"]="0";values.Remove("MIKO_AFAP_FOLDER");}
@@ -573,6 +599,7 @@ internal partial class Mikohime {
                     var v=settings.Get("MIKO_"+kv.Key);
                     return kv.Value.PadRight(25)+(v=="1"?"Enabled":v=="0"?"Disabled":v);
                 }));
+                if(settings.Get("GUI_JVM_FLAGS")!="")summary+="\nJVM flags\n"+settings["GUI_JVM_FLAGS"].Replace(' ','\n');
                 args="";warnings=MemoryWarning();Show(ReviewStep);
             }catch(Exception ex){Error(ex.Message);}
             return;
@@ -613,7 +640,7 @@ internal partial class Mikohime {
     }
     void Done(){
         Header("Starsector is configured","Your launchers and settings have been saved in "+game);
-        var box=Card("Ready to play","Launch Starsector goes straight to the game. Use the arrow to open Starsector’s launcher through Miko_Rouge.bat with your saved Mikohime settings.");
+        var box=Card("Ready to play","Launch Starsector opens the vanilla launcher through Miko_Silent.bat by default. Check Direct launch in the sidebar to skip it.");
         var row=Row(box);
         Btn(row,"Open game folder",()=>Open(game));
         if(Directory.Exists(settingsBackup))Btn(row,"Open settings backup",()=>Open(settingsBackup));

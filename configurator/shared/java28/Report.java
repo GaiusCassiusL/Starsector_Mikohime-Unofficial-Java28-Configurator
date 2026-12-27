@@ -19,10 +19,10 @@ class Report {
     void frame(RecordedEvent e) {
         var t=e.getThread();
         boolean modern=e.hasField("phase");
-        var g=new Group(t.getJavaThreadId(),t.getJavaName(),modern?e.getString("phase"):"unclassified (legacy)");
+        var g=new Group(t==null?-1:t.getJavaThreadId(),t==null?"Unknown thread":t.getJavaName(),modern?e.getString("phase"):"unclassified (legacy)");
         long ns=e.getLong("interval");
         if(ns<=0) return;
-        var f=new Frame(e.getStartTime(),ns,modern?e.getLong("cpu"):-1,g);
+        var f=new Frame(e.getStartTime(),ns,e.hasField("cpu")?e.getLong("cpu"):-1,g);
         if(modern) frames.computeIfAbsent(g,k->new ArrayList<>()).add(f);
         else legacy.add(f);
     }
@@ -75,12 +75,13 @@ class Report {
             }
             System.out.printf("Legacy capture, excluded %d thread handoffs. No phase labels available.%n",discarded);
         }
-        if(first!=null&&last.isAfter(first)) {
+        if(!pauses.isEmpty()&&last.isAfter(first)) {
             long gc=pauses.stream().mapToLong(p->Duration.between(p.start,p.end).toNanos()).sum();
             System.out.printf("Recorded GC pause overhead %.4f%% of event span%n",100.0*gc/Duration.between(first,last).toNanos());
         }
-        System.out.printf("Recorded JIT events %s, %.2f ms compiler time, %d failure events, %d deoptimizations%n",
-            jit,compileNanos/1e6,failures,deopts);
+        if(!jit.isEmpty()||failures>0||deopts>0)
+            System.out.printf("Recorded JIT events %s, %.2f ms compiler time, %d failure events, %d deoptimizations%n",
+                jit,compileNanos/1e6,failures,deopts);
         if(nativeTotal>=0) System.out.printf("NMT peak committed %.2f MiB (JVM tracked, includes heap)%n",nativeTotal/1048576.0);
         else System.out.println("NMT data unavailable");
         long nonHeap=-1;
@@ -96,9 +97,9 @@ class Report {
             values.sort(Long::compare);
             System.out.printf("%s calls %d, mean %.3f ms, p95 %.3f ms, max %.3f ms%n",name,values.size(),
                 values.stream().mapToLong(Long::longValue).average().orElseThrow()/1e6,
-                values.get((int)Math.ceil(.95*values.size())-1)/1e6,values.getLast()/1e6);
+                values.get((int)Math.ceil(.95*values.size())-1)/1e6,values.get(values.size()-1)/1e6);
         });
-        if(frames.isEmpty()) System.out.println("No recorded swaps.");
+        if(frames.isEmpty()) System.out.println("Frame timing unavailable (no Mikohime frame intervals recorded).");
         frames.forEach(this::summarize);
     }
     final List<Pause> pauses=new ArrayList<>();
@@ -154,10 +155,12 @@ class Report {
     }
     void run(Path file) throws Exception {
         System.out.println(file);
+        long events=0;
         List<RecordedEvent> audio=new ArrayList<>();
         try(var input=new RecordingFile(file)) {
             while(input.hasMoreEvents()) {
                 var e=input.readEvent();
+                events++;
                 if(first==null||first.isAfter(e.getStartTime())) first=e.getStartTime();
                 if(last==null||last.isBefore(e.getEndTime())) last=e.getEndTime();
                 switch(e.getEventType().getName()) {
@@ -168,7 +171,7 @@ class Report {
                     }
                     case "jdk.ObjectAllocationSample" -> allocations+=e.getLong("weight");
                     case "jdk.DataLoss" -> lost+=e.getLong("amount");
-                    case "mikohime.Frame" -> frame(e);
+                    case "mikohime.Frame" -> { if(e.hasField("interval")) frame(e); }
                     case "mikohime.Window" -> windows.computeIfAbsent(e.getString("operation"),k->new ArrayList<>()).add(e.getDuration().toNanos());
                     case "jdk.NativeMemoryUsageTotal" -> {
                         nativeTotal=Math.max(nativeTotal,e.getLong("committed"));
@@ -197,6 +200,9 @@ class Report {
                 }
             }
         }
+        System.out.printf("%d events recorded",events);
+        if(first!=null) System.out.printf(" over %.2f s",Duration.between(first,last).toMillis()/1000.0);
+        System.out.println();
         audio.sort(Comparator.comparing(RecordedEvent::getStartTime));
         audio.forEach(this::audio);
         if(lost>0) System.out.printf("Warning: JFR lost %d bytes%n",lost);
@@ -209,7 +215,12 @@ class Report {
         var stats=pauses.stream().mapToLong(p->Duration.between(p.start,p.end).toNanos()).sorted().toArray();
         if(stats.length>0) System.out.printf("GC pauses: %d, total %.3f ms, p95 %.3f ms, max %.3f ms%n",
             stats.length,Arrays.stream(stats).sum()/1e6,stats[(int)Math.ceil(stats.length*.95)-1]/1e6,stats[stats.length-1]/1e6);
+        else System.out.println("No GC pauses recorded.");
         performance();
+        if(audio.isEmpty()) {
+            System.out.println("OpenAL data unavailable (no Mikohime audio events recorded).");
+            return;
+        }
         System.out.printf("OpenAL calls: %d uploads, %d buffer deletions, %d source retirements%n",uploads,deletes,retiredSources);
         System.out.printf("Observed outstanding: %d sources, %d buffers, %d bytes (peak %d), unmatched IDs: %d%n",
             sources.size(),buffers.size(),current,peak,unknown);

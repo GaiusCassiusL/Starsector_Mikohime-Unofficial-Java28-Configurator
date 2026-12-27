@@ -101,7 +101,6 @@ class CheckPackage {
             }
             String gc=switch(mode) {
                 case "sync" -> "zgc";
-                case "diagnostics" -> "tuned";
                 case "default" -> "shenandoah";
                 default -> "g1";
             };
@@ -114,9 +113,9 @@ class CheckPackage {
             var lines=Files.readAllLines(game.resolve("Miko_Simple.txt"));
             if(lines.contains("-XX:+UseZGC")!=gc.equals("zgc")
                     ||lines.contains("-XX:+UseShenandoahGC")!=gc.equals("shenandoah")
-                    ||lines.contains("-XX:+UseG1GC")!=(gc.equals("g1")||gc.equals("tuned"))
-                    ||lines.contains("-XX:+ExplicitGCInvokesConcurrent")!=gc.equals("tuned")
-                    ||lines.contains("-XX:MaxGCPauseMillis=20")!=gc.equals("tuned"))
+                    ||lines.contains("-XX:+UseG1GC")!=gc.equals("g1")
+                    ||lines.contains("-XX:+ExplicitGCInvokesConcurrent")
+                    ||lines.contains("-XX:MaxGCPauseMillis=20"))
                 throw new AssertionError("Wrong Java 28 collector "+gc);
             for(String flag:List.of("BytecodeVerificationLocal","BytecodeVerificationRemote"))
                 if(Collections.frequency(lines,"-XX:-"+flag)!=1||lines.contains("-XX:+"+flag))
