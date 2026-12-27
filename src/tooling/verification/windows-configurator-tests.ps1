@@ -395,6 +395,17 @@ try {
         }
     }
 
+    $previousGC=$env:MIKO_GC
+    $beforeGC=[IO.File]::ReadAllText((Join-Path $fixture 'Miko_Simple.txt'))
+    Push-Location $fixture
+    try {
+        $env:MIKO_GC='tuned'
+        & cmd.exe /d /c 'call .\Configure_Me.cmd --non-interactive' | Out-Null
+        Assert-True ($LASTEXITCODE -ne 0 -and [IO.File]::ReadAllText((Join-Path $fixture 'Miko_Simple.txt')) -ceq $beforeGC) 'Retired collector rejected without overwriting launcher settings'
+    } finally {
+        $env:MIKO_GC=$previousGC
+        Pop-Location
+    }
     try {
         $env:MIKO_COMPILER='combat'
         Push-Location $fixture

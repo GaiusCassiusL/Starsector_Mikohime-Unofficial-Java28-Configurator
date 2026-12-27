@@ -32,9 +32,9 @@ exit /b %errorlevel%
 set "CollectorMode=shenandoah"
 if defined MIKO_GC (
     set "CollectorMode="
-    for %%M in (shenandoah g1 tuned zgc) do if /I "!MIKO_GC!"=="%%M" set "CollectorMode=%%M"
+    for %%M in (shenandoah g1 zgc) do if /I "!MIKO_GC!"=="%%M" set "CollectorMode=%%M"
     if not defined CollectorMode (
-        echo Invalid MIKO_GC. Choose shenandoah, g1, tuned or zgc.
+        echo Invalid MIKO_GC. Choose shenandoah, g1 or zgc.
         exit /b 1
     )
 )

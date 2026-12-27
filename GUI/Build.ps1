@@ -16,16 +16,21 @@ if(!(Test-Path -LiteralPath "$root\Configure_Me.cmd" -PathType Leaf)){throw "Mis
 Set-Location $PSScriptRoot
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $obj=Join-Path $PSScriptRoot 'obj'
-$dir=Join-Path $obj ('payload-'+[Guid]::NewGuid().ToString('N'))
+$stage=Join-Path $obj ('payload-'+[Guid]::NewGuid().ToString('N'))
+$dir=Join-Path $stage 'payload'
 $out=Join-Path $PSScriptRoot 'bin'
 $windows="$dir\mikohime\configurator\windows"
 $null=New-Item -ItemType Directory -Path $out,$obj -Force
 if(!$Javac -and $env:JAVA_HOME){$Javac=Join-Path $env:JAVA_HOME 'bin\javac.exe'}
 if(!$Javac){$Javac=(Get-Command javac.exe -ErrorAction Stop).Source}
-& $Javac --release 17 -proc:none -d $obj MikoPerf.java MikoRecording.java
-if($LASTEXITCODE){throw 'Benchmark compilation failed.'}
-$null=New-Item -ItemType Directory -Path $dir
+$null=New-Item -ItemType Directory -Path $dir,"$stage\probes"
 try {
+# Compile the readers here so players can use a runtime without a Java compiler.
+& $Javac --release 17 -encoding UTF-8 -proc:none -d "$stage\probes" MikoPerf.java MikoRecording.java LoadProfile.java "$root\mikohime\configurator\shared\java28\Report.java"
+if($LASTEXITCODE){throw 'Performance and recording tools failed to compile.'}
+$jar=Join-Path $obj 'MikoProbes.jar'
+if(Test-Path -LiteralPath $jar){[IO.File]::Delete($jar)}
+[IO.Compression.ZipFile]::CreateFromDirectory("$stage\probes",$jar)
 Copy-Item "$root\mikohime" $dir -Recurse -Force
 Get-ChildItem -LiteralPath "$PSScriptRoot\mikohime\bg" -File -Filter '*.jpg' |
     Copy-Item -Destination "$dir\mikohime\bg"
@@ -147,6 +152,18 @@ function Get-OfficialRelease([string]$version){
 }
 '@
 $af=$af.Substring(0,$start)+$sharedAfap+[Environment]::NewLine+$af.Substring($end)
+# Local installs are selected by identity and agent layout. Keep the original
+# release checks for staged archives, independently of any existing mods.
+$af=Update-Text $af 'function Read-Candidate($path){' 'function Read-Candidate($path,[switch]$Package){'
+$af=Update-Text $af '    if($meta.id -cne ''afap'' -or $meta.version -isnot [string] -or $meta.version -notmatch $versionPattern){throw ''Invalid AFAP mod identity or release version''}' @'
+    if($meta.id -isnot [string] -or $meta.id -cne 'afap'){throw 'Invalid AFAP mod identity'}
+    $meta.version=Get-MikoAgentVersion $meta.version
+    if($Package -and $meta.version -notmatch $versionPattern){throw 'Invalid AFAP archive version'}
+'@
+$af=Update-Text $af '    Confirm-AgentRelease $meta.version' '    if($Package){Confirm-AgentRelease $meta.version}'
+$af=Update-Text $af 'if((Get-AfapHash $jar) -ne $knownAgents[[string]$meta.version])' 'if($Package -and (Get-AfapHash $jar) -ne $knownAgents[[string]$meta.version])'
+$af=Update-Text $af 'if([version]$old.Version -gt [version]$incoming.Version)' 'if($old.Version -match ''^(\d+(?:\.\d+){1,3})'' -and [version]$Matches[1] -gt [version]$incoming.Version)'
+$af=Update-Text $af 'Cannot verify AFAP. Use Manage AFAP or disable it in Advanced setup.' 'Cannot load the AFAP agent. Check the installed files or turn AFAP off in Mods & agents.'
 $af=Update-Text $af "'Import','Download')" "'Import','Download','Inspect','Options','CacheFolder','Log')"
 $af=Update-Text $af 'function Get-AfapHash' @'
 if($Action -eq 'Import' -and !$Archive){$Archive=$env:GUI_ARCHIVE}
@@ -163,7 +180,7 @@ function Install-Afap([string]$file){
 '@
 $af=Update-Text $af '        $incoming=Read-Candidate $stage' @'
         if(Test-MikoAlreadyPresent 'AFAP'){'@PRESENT';return}
-        $incoming=Read-Candidate $stage
+        $incoming=Read-Candidate $stage -Package
 '@
 $af=Update-Text $af '            $old=Read-Candidate $dest' @'
             if($env:GUI_MISSING_ONLY -eq '1'){'@PRESENT';return}
@@ -181,6 +198,17 @@ $af=Update-Text $af 'function Save-OfficialZip' ($transfer+[Environment]::NewLin
 $af=Update-Text $af 'Invoke-WebRequest -UseBasicParsing -Uri $releaseInfo.Url' 'Receive-MikoArchive -Uri $releaseInfo.Url -MaxBytes $releaseInfo.Size'
 Save-Source "$windows\AFAP.ps1" $af
 $helper=Read-Source "$windows\Configurator.Helpers.ps1"
+$patchScan=@'
+    $env:HELPER_MINIMUM_VERSION=$env:MinimumPrepatcherVersion
+    foreach($folder in (Read-Probe ListPrepatcherFolders)){
+        $env:HELPER_METADATA_PATH=Join-Path $PWD "mods\$folder\mod_info.json"
+        "Patch|$folder|$(Read-Probe GetPrepatcherVersion)"
+    }
+'@
+$helper=Update-Text $helper ($patchScan -replace '\r','') @'
+    . "$PSScriptRoot\ComponentPresence.ps1"
+    Get-MikoPrepatchers
+'@
 $helper=Update-Text $helper "Get-SafeComponentDirectories -Patterns @('jdk-27*', 'jdk-28*') |" @'
 Get-SafeComponentDirectories -Patterns @('jdk-*') |
                 Where-Object { $_.Name -match '^jdk-[1-9][0-9]+' -and !($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } |
@@ -190,11 +218,14 @@ $helper=Update-Text $helper '    # All profiles already unlock diagnostic option
     if ([IO.Path]::GetFileName($profile) -eq 'java-compat.args') {
         $text = (@(Get-CompatibilityCollector) + @($text)) -join [Environment]::NewLine
     }
+    $extra = @(Get-JvmOverrides)
+    if ($extra.Count) { $text = Add-JvmOverrides $text $extra ([IO.Path]::GetFileName($profile) -eq 'java-compat.args') }
     # All profiles already unlock diagnostic options.
 '@
-$helper=Update-Text $helper '    if ($major -eq ''28'') {' @'
-    if ($major -eq 'compat') { Test-CompatibilityFlags $lines }
+$helper=Update-Text $helper ('    if ($major -eq ''28'') {' + [char]10 + '        foreach ($line in @(') @'
+    if ($major -eq 'compat' -or $env:GUI_JVM_FLAGS) { Test-SelectedFlags $lines $major }
     if ($major -eq '28') {
+        foreach ($line in @(
 '@
 # Use only the existing Starsector system properties and module access rules.
 # Leave JVM tuning and bytecode verification at the selected JDK's defaults.
@@ -220,7 +251,9 @@ $helper=Update-Text $helper "'OpenUrl' {" ("'OpenUrl' {"+[Environment]::NewLine+
 $helper=$helper -replace '\(Get-FileHash -LiteralPath (\$\w+) -Algorithm SHA256\)\.Hash','(Get-ContentDigest $1)'
 $helper=$helper.Replace('$startInfo.UseShellExecute = $false','$startInfo.CreateNoWindow = $true'+[Environment]::NewLine+'    $startInfo.UseShellExecute = $false')
 Save-Source "$windows\Configurator.Helpers.ps1" $helper
-Save-Source "$dir\mikohime\DefaultPath" @'
+# Silent uses the standalone DefaultPath unchanged. Only Rouge needs the
+# direct-launch switches and the optional Mikohime.exe preference lookup.
+Save-Source "$dir\mikohime\RougePath" @'
 @ECHO OFF
 setlocal DisableDelayedExpansion
 TITLE Mikohime - Starsector
@@ -283,7 +316,9 @@ $generation=Update-Text $generation 'type nul >"!SilentLauncherOutputFile!"' @'
 call :SetJavaLaunchPaths
 type nul >"!SilentLauncherOutputFile!"
 '@
-$generation=Update-Text $generation '" @..\Miko_Simple.txt' '" %%MIKO_START%% !JavaArgFile!'
+$generation=Update-Text $generation 'type "mikohime\DefaultPath">>"!LauncherOutputFile!"' 'type "mikohime\RougePath">>"!LauncherOutputFile!"'
+$generation=Update-Text $generation '\bin\java.exe" @..\Miko_Simple.txt' '\bin\java.exe" %%MIKO_START%% !JavaArgFile!'
+$generation=Update-Text $generation '\bin\javaw.exe" @..\Miko_Simple.txt' '\bin\javaw.exe" !JavaArgFile!'
 # FINDSTR can interpret a backslash followed by a digit in an external JDK path.
 # FIND uses a literal string. Keep quote removal out of the redirected commands.
 $generation=Update-Text $generation 'findstr /L /C:"@..\Miko_Simple.txt"' 'findstr /L /C:"!JavaArgSearch!"'
@@ -296,15 +331,15 @@ $zip="$PSScriptRoot\obj\payload.zip"
 if(Test-Path $zip){[IO.File]::Delete($zip)}
 [IO.Compression.ZipFile]::CreateFromDirectory($dir,$zip)
 }finally{
-    $resolved=(Resolve-Path -LiteralPath $dir).Path
-    if($resolved -cne $dir -or [IO.Path]::GetDirectoryName($resolved) -cne $obj -or
+    $resolved=(Resolve-Path -LiteralPath $stage).Path
+    if($resolved -cne $stage -or [IO.Path]::GetDirectoryName($resolved) -cne $obj -or
        (Get-Item -LiteralPath $resolved).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Unexpected staging directory.'}
     Remove-Item -LiteralPath $resolved -Recurse -Force
 }
 $fx="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 $refs=@('PresentationCore','PresentationFramework','WindowsBase')|ForEach-Object {"/r:$fx\WPF\$_.dll"}
 $files=@('Backend.cs','App.cs','Theme.cs','Pages.cs','Versions.cs','Launch.cs','SavedConfig.cs','Scan.cs','FrResourceCache.cs','InstallAll.cs','/r:System.Net.Http.dll','/r:System.Runtime.Serialization.dll')
-$files+=@('Backups.cs','PerfTest.cs','/resource:obj\MikoPerf.class,MikoPerf','/resource:obj\MikoRecording.class,MikoRecording')
+$files+=@('Backups.cs','JvmFlags.cs','PerfTest.cs','Profiles.cs','ProfileHistory.cs','/r:System.Windows.Forms.dll','/resource:obj\MikoProbes.jar,MikoProbes')
 $name='Mikohime'
 if($TestBuild){$files+='Tests.cs';$name='GuiTests'}
 & "$PSScriptRoot\Icon.ps1"

@@ -1,10 +1,19 @@
 # Changelog
 
+## Performance tools
+
+- Analyze Starsector startup phases, mod plugins, script compilation, CPU samples,
+  memory, blocked threads and file reads from local flight recordings in Perf Test.
+- Compare saved startup measurements by mod list and build. Loading a recording
+  leaves the file unchanged. Save summaries to history or export CSV explicitly.
+- Retire Tuned G1. The GUI maps existing selections to standard G1 when reapplied.
+  For standalone automation, replace MIKO_GC=tuned with MIKO_GC=g1.
+
 ## Standalone configurators v1.0.0
 
 - Package the Windows and Linux configurators as separate ZIPs. The Linux
   tarball remains available. Each package includes its own mikohime folder.
-- Default to Shenandoah for Java 28 on both platforms. G1, Tuned G1 and ZGC
+- Default to Shenandoah for Java 28 on both platforms. G1 and ZGC
   remain available. Use the selected JVM's compiler defaults and ignore
   the retired MIKO_COMPILER setting when regenerating launchers.
 

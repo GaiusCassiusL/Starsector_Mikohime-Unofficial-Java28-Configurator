@@ -27,7 +27,11 @@ For unattended setup MIKO_AFAP=auto enables a detected compatible installation, 
 
 ## Collector settings
 
-The Java 28 preset defaults to Shenandoah. In Windows Advanced Setup or the Linux Java 28 review menu, press G to change the collector. For unattended setup, `MIKO_GC` accepts `shenandoah`, `g1`, `tuned` or `zgc`. Choose G1 if your runtime does not support Shenandoah. Tuned G1 requests concurrent explicit collection and a 20 ms pause target. It and ZGC are experimental. Compare the same save and workload before keeping a change. The Java 28 report counts slow intervals with and without a GC pause by thread and phase. Overlap alone does not establish causation.
+Existing Tuned G1 launchers continue to work. The GUI selects standard G1 when
+loading them. Review and apply to drop the previous pause target. Standalone
+automation should use `MIKO_GC=g1` for standard G1.
+
+The Java 28 preset defaults to Shenandoah. In Windows Advanced Setup or the Linux Java 28 review menu, press G to change the collector. For unattended setup, `MIKO_GC` accepts `shenandoah`, `g1` or `zgc`. Choose G1 if your runtime does not support Shenandoah. ZGC is experimental. Compare the same save and workload before keeping a change. The Java 28 report counts slow intervals with and without a GC pause by thread and phase. Overlap alone does not establish causation.
 
 ## Custom Miko JDKs
 

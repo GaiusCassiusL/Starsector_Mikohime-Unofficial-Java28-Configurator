@@ -12,21 +12,35 @@ After a test build, run bin\GuiTests.exe --custom-java "C:\path to JDK\bin\java.
 
 ## Java 28 garbage collection
 
-New Java 28 setups default to Shenandoah. Existing setups keep the saved collector. Choose **Performance → Garbage collector** to change it. The legacy collector menu offers Shenandoah as option 4. Java 17, Java 27 and the compatibility profile retain their own defaults.
+New Java 28 setups default to Shenandoah. Existing setups keep the saved collector. Choose **Performance → Garbage collector** to change it. The legacy collector menu offers Shenandoah as option 3. Java 17, Java 27 and the compatibility profile retain their own defaults.
 
-The GUI checks the selected runtime with a small heap, compact object headers, string deduplication and Shenandoah before saving. The Java 28 profile uses `-XX:+UseShenandoahGC` and the generator validates that exactly one collector is enabled. The Java 27 tuning flags stay in the Java 27 profile. `Test.ps1` covers switching from Tuned G1, reviewing, saving and reopening a Shenandoah configuration.
+The GUI checks the selected runtime with a small heap, compact object headers, string deduplication and Shenandoah before saving. The Java 28 profile uses `-XX:+UseShenandoahGC` and the generator validates that exactly one collector is enabled. The Java 27 tuning flags stay in the Java 27 profile. Older Tuned G1 profiles load as standard G1, and existing recordings keep a legacy label so comparisons stay separate. `Test.ps1` covers migration, reviewing, saving and reopening a Shenandoah configuration.
+
+## Optional JVM flags
+
+Under **Performance → JVM flags**, check a row and enter a number or choose On or Off. The test build adds compiler limits, GC worker counts, Shenandoah thresholds, explicit GC and three experimental switches. All manual overrides start unchecked. **Reset JVM flags to defaults** clears only the overrides in the draft. It keeps the preset, collector, CPU mode, heap and other settings.
+
+`JvmFlags.cs` queries the selected local JVM with `-XX:+PrintFlagsFinal` on a background task. Values reflect the selected collector and a small test heap. The Java 27 preset supplies three flags of its own. Low-core mode takes precedence over a custom concurrent worker count. Only Shenandoah shows its dedicated controls. The compatibility profile unlocks experimental options only for explicit Shenandoah overrides. The PowerShell helper verifies the allowlist and probes the selected JVM during review and apply. Both launch paths share `Miko_Simple.txt`. The JVM flags entry in `Miko_Info.txt` distinguishes manual choices from preset values.
 
 ## Perf Test
 
-The full build uses JDK 21 with `javac --release 17`. For GUI development, Build.ps1 uses JAVA_HOME or PATH. Pass `-Javac` to specify another compiler. The EXE embeds two small class files. Players only need their selected runtime.
+The full build uses JDK 21 with `javac --release 17`. For GUI development, Build.ps1 uses JAVA_HOME or PATH. Pass `-Javac` to specify another compiler. The EXE embeds the benchmark and both JFR readers in a single JAR. Players only need a Java 17+ runtime with Flight Recorder support to read recordings.
 
-PerfTest.cs starts one local VM per sample, with no game agents, inherited Java options or game classpath. MikoPerf.java uses a 256–512 MiB heap, a 1.25 second warm-up and 3.5 seconds of fixed-work steps mixing short-lived objects, retained buffers and computation. Java 28 collector flags match the launcher choices. CPU tests vary low-core tuning with the selected collector, using G1 for Java 17 and Shenandoah for Java 27. The synthetic test isolates these settings and cannot predict game FPS. The benchmark excludes the launcher’s full heap and pre-touch settings. Both launchers and benchmarks use the JVM’s default JIT compilation settings.
+**Diagnostics → Read recording** opens a detailed report. **Perf Test → Game recordings** compares up to eight local files. Both accept recordings from any local folder, independently of the launcher profile. With no selected runtime, the user can choose a trusted reader for that operation. Reading a file never changes the game configuration. Recording new Mikohime frame and audio events still requires the Java 28 preset.
 
-The probes measure steps per second, 99th percentile step duration and peak logged GC pause between timing markers. Repeat rotates the first profile across three passes and reports medians. Unsupported profiles are excluded. Cancellation and timeouts stop only the test process. Draft selection requires an explicit click and the saved launcher remains untouched until Apply.
+**Compare JVM flags** runs the same collector and CPU mode with no overrides, each checked override in isolation, and the combined draft. An empty draft offers two sample trials. **Use in draft** replaces the active overrides with the selected row. Perf Test starts one local VM per sample, with no game agents, inherited Java options or game classpath. MikoPerf.java uses a 256–512 MiB heap, a 1.25 second warm-up and 3.5 seconds of fixed-work steps. This test build adds local arrays that the compiler can eliminate alongside retained buffers. Compare results within this build. The workload excludes game assets, the launcher's full heap and pre-touch settings. Use game recordings to assess frame timing.
+
+Results include throughput, P99 and P99.9 step times, sampled heap peak, distinct logged GC IDs per second, and peak and total logged pauses. JVM management counters provide benchmark-thread allocation rate and compilation time when available. Repeat rotates the first profile across three passes and reports medians. Unsupported profiles are excluded. Cancellation and timeouts stop only the test process. The saved launcher stays unchanged until Apply.
 
 MikoRecording.java reads user-selected JFR files locally. The contributed LoadProfile.java informed the thread-start milestones and background CPU estimate. The reader uses recorded GC configuration, keeps missing milestones unavailable and never creates history.csv. For recordings without a complete thread marker pair it uses the first loading and menu frames when available. Compare like markers, mods and scenarios. Campaign and combat P99 exclude paused and unclassified frames. Other CPU is the average machine load less the recorded JVM load, flagged above 25%. CPU and peak GC pause cover the recording, including loading.
 
-Run `./Test-Perf.ps1` to test collector and CPU comparisons, cancellation, draft use, recording analysis and incomplete data. Optionally pass `-Jre17` with the bundled jre folder to test an isolated copy of Java 17 as well.
+## Startup profiler
+
+`LoadProfile.java` adapts the contributed Starsector profiler for Java 17. It reads a recording in three passes to locate game and worker threads, identify the first plugin and plugin packages, and collect samples. Direct launches can use paired loading and menu frames. Missing title markers and data loss exclude a run from medians. Recorded event coverage varies across JVMs and mods.
+
+`Profiles.cs` presents loading phases, plugin activity and advanced diagnostics. The GUI handles multi-file and folder analysis. `ProfileHistory.cs` stores only explicitly saved summaries in `%LOCALAPPDATA%\Mikohime\load-history.csv`. The first 19 columns follow the original LoadProfile CSV. The additional columns identify timing markers, lost events and collector. Saved rows are keyed by recording name and initial event time within a mod list. Comparisons use the same mod list and marker type. Custom labels let players compare any two setups. A default class loader does not identify an unmodded installation.
+
+Run `./Test-Perf.ps1` to test collector and CPU comparisons, cancellation, draft use, recording analysis, startup phases, plugin ranking and history. Optionally pass `-Jre17` with the bundled jre folder to test an isolated copy of Java 17 as well.
 
 ## Launcher themes
 
@@ -40,7 +54,7 @@ Classic, the original blue and teal interface, is the default for new profiles a
 
 Mikohime starts offline. Before connecting to a game, the GUI reads the current Windows user's choice from `%LOCALAPPDATA%\Mikohime\internet-access.txt`. Only an exact `Yes` grants access. `No` keeps the app offline. Missing, unreadable or invalid values prompt for a decision with No focused. Either answer persists across copies, restarts and upgrades. The header button reopens the choice. Switching off disposes the HTTP client and clears version results.
 
-The backend passes the active choice explicitly to each job. Transfers, release queries and web links check for permission independently. Offline ZIP imports and AFAP scans use local verification only. The interactive legacy console shares the same choice via `InternetChoice.ps1`. Unattended `--non-interactive` runs stay offline. These controls apply to Mikohime. Windows and separately launched software control their own networking.
+The backend passes the active choice explicitly to each job. Transfers, release queries and web links check for permission independently. Installed AFAP and Prepatcher scans always run locally. The interactive legacy console shares the same choice via `InternetChoice.ps1`. Unattended `--non-interactive` runs stay offline. These controls apply to Mikohime. Windows and separately launched software control their own networking.
 
 After a test build, run `bin/GuiTests.exe --consent` to check the first prompt, saved Yes and No, invalid data, revocation, offline controls and backend requests. Tests use temporary profiles and local HTTP stand-ins.
 
@@ -73,15 +87,19 @@ Test.ps1 covers saved settings with and without companion files, commented optio
 
 ### Launch and startup scans
 
-`Launch.cs` uses the saved runtime and `Miko_Simple.txt` for direct launch. Both generated batch files default to `-DlaunchDirect=true`. They call `Mikohime.exe --launch-options` for validated resolution, fullscreen and sound flags without opening WPF or requesting internet access.
+**Launch Starsector** runs the validated `Miko_Silent.bat` by default. The **Direct launch** checkbox above it starts unchecked and saves immediately in `%LOCALAPPDATA%\Mikohime\direct-launch.txt`. Both the sidebar and the post-apply Launch button follow that choice. For earlier dual-mode Silent scripts the GUI supplies `--launcher`. For direct-only scripts it starts the validated saved Java runtime with `Miko_Simple.txt` and omits the bypass flags.
 
-**Open vanilla launcher** runs the validated `Miko_Rouge.bat --launcher` with the saved Java runtime and `Miko_Simple.txt`. This skips the direct launch and display flags so Starsector shows its launcher. For older scripts the GUI reads the Java path from `Miko_Rouge.bat` and invokes Java with the same argument file. Review and apply once to regenerate the batch files with support for both modes.
+With **Direct launch** enabled, `Launch.cs` uses the saved runtime and `Miko_Simple.txt` to go straight into the game. `Miko_Rouge.bat` defaults to `-DlaunchDirect=true` and calls `Mikohime.exe --launch-options` for validated resolution, fullscreen and sound flags without opening WPF or requesting internet access. Its direct-launch header lives in `mikohime/RougePath`.
+
+`Miko_Silent.bat` uses the original standalone `mikohime/DefaultPath` and starts Java with `Miko_Simple.txt` to open the vanilla launcher. It runs independently of `Mikohime.exe`. The default launch stays silent independently of the Logging preference.
+
+**Open vanilla launcher** runs the validated `Miko_Rouge.bat --launcher` with the saved Java runtime and `Miko_Simple.txt`. This skips the direct launch and display flags so Starsector shows its launcher. For older scripts the GUI reads the Java path from `Miko_Rouge.bat` and invokes Java with the same argument file. Review and apply once to regenerate older scripts and restore the original `Miko_Silent.bat` behavior.
 
 `Scan.cs` automatically opens a usable saved profile after the first scan and keeps the selected editor page. New recommendations, rescans, switching games and replacing edits made during the scan still need confirmation. The scan path in the staged configurator uses unique scratch files and skips the writer lock and recovery. A pending recovery or active writer blocks the read. An explicit edit operation that needs a new scan invalidates earlier results.
 
 Each launched process is counted separately per game folder. Detection checks native launcher paths and Java executables under that installation. A Java command must specify the game main class or a recognized game argument file containing that class. For an external JDK, the executable must match the saved launcher and the command must reference this game's absolute argument file. Other Java applications may share the JDK. Command lines are never logged or saved. Inaccessible processes and custom launch commands may go undetected. Multiple instances, settings edits and saves are allowed. Component installation, cache reset and DDSCreator retain their gameplay guards.
 
-The Logging page saves **Run game in silent mode** immediately in `%LOCALAPPDATA%\Mikohime\silent-mode.txt`. The default uses `javaw.exe` for direct launch and hides the console for the vanilla launcher. Clearing the checkbox uses console Java for direct launch and lets the vanilla launcher show its console. Running either batch file manually retains its own console behavior.
+The Logging page saves **Run game in silent mode** immediately in `%LOCALAPPDATA%\Mikohime\silent-mode.txt`. The default uses `javaw.exe` for direct launch and hides the console for the arrow menu. Clearing the checkbox uses console Java for direct launch and lets the arrow menu show its console. Running either batch file manually retains its own console behavior.
 
 Run `Test.ps1` then `Test-Launch.ps1`. The tests use a Java stand-in, a separate mod build worker and isolated game folders to exercise silent and console settings, concurrent launches, the generated batch files, drafts during startup and rescan, settings saves during play and external process detection.
 
@@ -91,7 +109,11 @@ The release script runs the standalone RC1 regression tests and the GUI checks i
 
 ## Component installers
 
-With internet permission, Versions.cs compares the installed versions shown on Home and in Downloads with GitHub's latest stable tags in the background. Results are cached per endpoint for 30 minutes in the open window. Errors expire after 45 seconds. Refresh on Home and Refresh versions in Downloads bypass the cache. Release.ps1 validates release metadata and SHA-256 values independently for AFAP, Fast Rendering, Prepatcher and VRAM Optimizer. AFAP also verifies the installed agent before allowing activation.
+The GUI installer supplies missing OpenAL32.dll and OpenAL64.dll files in `mikohime/windows`. It preserves any existing copy, including manual replacements, without requiring an add-on manifest. The separate OpenAL Soft controls in Downloads still require confirmation to install, repair, recover or uninstall the add-on.
+
+With internet permission, Versions.cs compares the installed versions shown on Home and in Downloads with GitHub's latest stable tags in the background. Results are cached per endpoint for 30 minutes in the open window. Errors expire after 45 seconds. Refresh on Home and Refresh versions in Downloads bypass the cache. Release.ps1 validates release metadata and SHA-256 values independently for AFAP, Fast Rendering, Prepatcher and VRAM Optimizer.
+
+The GUI recognizes manually installed AFAP and Prepatcher builds by the mod ID, agent JAR, manifest and entry point, including prereleases. These local checks do not establish who published an agent. Install only trusted mods. When a saved folder moves, the draft follows a single replacement and leaves ambiguous choices to the user. Review and apply settings to regenerate launcher paths. Disabled agents remain off.
 
 After building with ./Build.ps1 -TestBuild, run bin/GuiTests.exe --versions for offline version status tests or --live-versions for the five live GitHub lookups. Both render the Downloads screen offscreen under obj and use test version values.
 

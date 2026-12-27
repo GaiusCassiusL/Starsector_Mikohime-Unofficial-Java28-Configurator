@@ -1101,7 +1101,6 @@ function Render-Profile {
         switch ($env:CollectorMode) {
             'g1'    { $text = $text.Replace('-XX:+UseShenandoahGC','-XX:+UseG1GC') }
             'zgc'   { $text = $text.Replace('-XX:+UseShenandoahGC','-XX:+UseZGC') }
-            'tuned' { $text = $text.Replace('-XX:+UseShenandoahGC',"-XX:+UseG1GC`n-XX:+ExplicitGCInvokesConcurrent`n-XX:MaxGCPauseMillis=20") }
         }
     }
     $unresolved = [regex]::Match($text, '@[A-Z][A-Z0-9_]*@')
@@ -1140,7 +1139,6 @@ function Validate-Args {
         }
         $collector = switch ($env:CollectorMode) {
             'g1'    { '-XX:+UseG1GC' }
-            'tuned' { '-XX:+UseG1GC' }
             'zgc'   { '-XX:+UseZGC' }
             default { '-XX:+UseShenandoahGC' }
         }

@@ -66,7 +66,7 @@ internal partial class Mikohime {
         Find<TextBlock>("Mode").Text="STARSECTOR    /    WINDOWS  x64";
         bool saved=HasLauncher(pendingRoot);
         var ready=Card(saved?"Ready to launch":"Set up your game",saved?
-            "Launch Starsector starts the game with your last applied settings. Use the arrow for the vanilla launcher.":
+            "Launch Starsector uses your last applied settings. Check Direct launch to skip Starsector’s launcher.":
             "Load the scan results, then review and apply your settings to create the Mikohime launchers.");
         if(openingScan!=null){
             var data=openingScan.Data;

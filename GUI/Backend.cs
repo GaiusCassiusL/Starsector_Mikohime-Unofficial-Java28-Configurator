@@ -19,6 +19,9 @@ internal class LocalChoice {
         this.profile=profile;this.name=name;this.on=on;this.off=off;
     }
     string Location(){
+        return LocalFile(profile,name);
+    }
+    internal static string LocalFile(string profile,string name){
         if(!Package.LocalPath(profile))throw new IOException("The local application data folder is unavailable.");
         var folder=Path.Combine(profile,"Mikohime");
         var path=Path.Combine(folder,name);
@@ -117,6 +120,12 @@ internal static class Package {
     static Stream Source(ZipArchive zip,string file){
         return file=="Mikohime.exe"? File.OpenRead(Exe):zip.GetEntry(file).Open();
     }
+    // Setup supplies defaults only. OpenAL Soft and manual audio installs
+    // both use the same DLL paths, with or without an add-on manifest.
+    static readonly HashSet<string> createOnly=new HashSet<string>(StringComparer.OrdinalIgnoreCase){
+        "mikohime/launcher_bg.jpg","mikohime/mikohime.properties",
+        "mikohime/windows/OpenAL32.dll","mikohime/windows/OpenAL64.dll"
+    };
     public static List<string> Changes(string root){
         if(!Game(root))throw new IOException(GameSelectionHelp);
         if(root.Contains("!") || root.StartsWith(@"\\"))throw new IOException("Choose a local game path without an exclamation mark.");
@@ -124,7 +133,7 @@ internal static class Package {
         using(var zip=Payload())foreach(var key in Files(zip)){
             var path=Path.GetFullPath(Path.Combine(root,key));
             Check(root,path);
-            if((key=="mikohime/launcher_bg.jpg" || key=="mikohime/mikohime.properties") && File.Exists(path))continue;
+            if(createOnly.Contains(key)&&File.Exists(path))continue;
             using(var src=Source(zip,key)) if(!Same(path,src))changes.Add(key);
         }
         return changes;
@@ -151,7 +160,8 @@ internal static class Package {
                     string tmp=path+"."+id+".new";
                     try{
                         using(var src=Source(zip,key))using(var file=new FileStream(tmp,FileMode.CreateNew))src.CopyTo(file);
-                        if(File.Exists(path)){
+                        // File.Move refuses to overwrite a default created after the scan.
+                        if(!createOnly.Contains(key)&&File.Exists(path)){
                             Directory.CreateDirectory(Path.GetDirectoryName(old));
                             File.Replace(tmp,path,old);
                         }else File.Move(tmp,path);

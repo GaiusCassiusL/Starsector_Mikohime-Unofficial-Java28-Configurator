@@ -1,5 +1,5 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="Mikohime   /   Starsector setup" Width="1040" Height="790" MinWidth="770" MinHeight="535" WindowStartupLocation="CenterScreen"
+ Title="Mikohime   /   JVM test build" Width="1040" Height="790" MinWidth="770" MinHeight="535" WindowStartupLocation="CenterScreen"
  Background="{DynamicResource Canvas}" Foreground="{DynamicResource Text}" FontFamily="Segoe UI" FontSize="14" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
  <Grid Background="{DynamicResource Canvas}">
   <Grid.ColumnDefinitions><ColumnDefinition Width="216"/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -26,8 +26,10 @@
       <TextBlock Name="Location" Foreground="{DynamicResource Soft}" TextTrimming="CharacterEllipsis" FontSize="13"/>
      </DockPanel>
      <Button Name="Choose" Content="Choose game" FontSize="13" Background="{DynamicResource Choose}"/>
+     <CheckBox Name="DirectLaunch" Content="Direct launch" FontSize="13" Margin="1,7,0,0"
+               ToolTip="Skip Starsector’s launcher and use its saved display and sound settings. This choice is saved automatically."/>
      <StackPanel Name="PlayPanel">
-      <Grid Margin="0,8,0,0">
+      <Grid Margin="0,3,0,0">
        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="32"/></Grid.ColumnDefinitions>
        <Button Name="Launch" Tag="SplitLeft" Style="{DynamicResource Hot}" Padding="3,10" FontSize="13" ToolTipService.ShowOnDisabled="True" AutomationProperties.Name="Launch Starsector">
         <StackPanel Orientation="Horizontal">
@@ -61,6 +63,7 @@
     </Border>
     <Grid Name="HeaderGrid" Margin="29,10,16,10">
      <Grid.ColumnDefinitions><ColumnDefinition Width="48*"/><ColumnDefinition Width="52*"/></Grid.ColumnDefinitions>
+     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
      <StackPanel Name="Titles" VerticalAlignment="Center">
       <StackPanel Name="ModeLine" Orientation="Horizontal">
        <Path Visibility="{DynamicResource OrbitalOnly}" Fill="{DynamicResource Accent}" Data="M0 10 L4 0 H8 L4 10 Z M7 10 L11 0 H15 L11 10 Z M14 10 L18 0 H22 L18 10 Z" VerticalAlignment="Center"/>
@@ -71,6 +74,18 @@
       </Viewbox>
       <TextBlock Name="Intro" Foreground="{DynamicResource Intro}" TextWrapping="Wrap" FontSize="13" LineHeight="18" TextTrimming="CharacterEllipsis" MaxHeight="36"/>
      </StackPanel>
+     <Grid Grid.Row="1" Grid.ColumnSpan="2" Visibility="{Binding Visibility, ElementName=PerfCredit}">
+      <Border Visibility="{DynamicResource OrbitalOnly}" Margin="-29,-10,-16,-10" IsHitTestVisible="False">
+       <Border.Background>
+        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+         <GradientStop Color="#0013141F" Offset="0"/>
+         <GradientStop Color="#D013141F" Offset="0.42"/>
+         <GradientStop Color="#D013141F" Offset="1"/>
+        </LinearGradientBrush>
+       </Border.Background>
+      </Border>
+      <TextBlock Name="PerfCredit" Visibility="Collapsed" TextWrapping="Wrap" Foreground="{DynamicResource Intro}" FontSize="13" Margin="0,3,0,0">Thank you to <Run FontWeight="SemiBold" Foreground="{DynamicResource Success}">TIDAL</Run> for the code and assistance to get this going.</TextBlock>
+     </Grid>
      <StackPanel Orientation="Horizontal" Grid.Column="1" VerticalAlignment="Top" HorizontalAlignment="Right">
       <Button Name="Theme" Style="{DynamicResource TopButton}" Margin="0,0,7,0" Content="Orbital theme"/>
       <Button Name="Internet" Style="{DynamicResource TopButton}" Content="Internet off" ToolTip="Change your saved internet preference"/>
@@ -135,7 +150,7 @@
      <StackPanel Margin="25,18,25,23">
       <TextBlock Visibility="{DynamicResource ClassicOnly}" Text="MIKOHIME    /    INTERNET ACCESS" Foreground="{DynamicResource Accent}" FontSize="12" FontWeight="Bold" Margin="0,5,0,8"/>
       <TextBlock Text="Allow Mikohime to connect to the internet?" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
-      <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Soft}" LineHeight="21" Margin="0,10,0,0">Mikohime uses GitHub to check for updates, verify unfamiliar AFAP versions and download components you select.</TextBlock>
+      <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Soft}" LineHeight="21" Margin="0,10,0,0">Mikohime uses GitHub to check for updates, verify release archives and download components you select.</TextBlock>
       <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Soft}" LineHeight="21" Margin="0,11,0,0">Offline, you can still change settings and import ZIPs that can be verified locally. Starsector and other programs you launch manage their own connections.</TextBlock>
       <TextBlock TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource PromptNote}" Margin="0,15,0,0">Mikohime remembers your choice for this Windows account. Change it anytime using the Internet button at the top right.</TextBlock>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,21,0,0">

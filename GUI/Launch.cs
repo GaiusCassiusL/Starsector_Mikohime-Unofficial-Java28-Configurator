@@ -161,7 +161,7 @@ internal partial class Mikohime {
         @"^\s*(?:start\s+""""\s+)?""(?:\.\.\\(?<home>[^""\\/]+)|(?<home>[a-z]:\\[^""]+))\\bin\\javaw?\.exe""\s+(?:(?:-DlaunchDirect=true\s+%MIKO_VIDEO%|%MIKO_START%)\s+)?(?:@\.\.\\Miko_Simple\.txt|""@%~dp0Miko_Simple\.txt"")\s*$",
         RegexOptions.CultureInvariant|RegexOptions.IgnoreCase);
 
-    // Share the same validated launcher preferences with both generated BATs.
+    // Direct launch and Miko_Rouge.bat share the saved launcher preferences.
     internal static string DisplayOptions(string res,string fullscreen,string sound){
         bool fs,audio;
         if(res==null||!Regex.IsMatch(res,@"\A[1-9][0-9]{2,4}x[1-9][0-9]{2,4}\z")){
@@ -185,7 +185,7 @@ internal partial class Mikohime {
         Console.WriteLine(DisplayOptions());
         return true;
     }
-    // Both launch paths use the saved Java choice, never the current draft.
+    // All launch paths use the saved Java choice, never the current draft.
     string SavedJava(string root,bool launcher,out string[] lines){
         if(!Package.Game(root))throw new IOException("Choose your Starsector folder first.");
         var args=Path.Combine(root,"Miko_Simple.txt");
@@ -202,16 +202,50 @@ internal partial class Mikohime {
         if(Path.IsPathRooted(home)&&!Engine.JavaFiles(root,home))throw new IOException("Choose the installed Java runtime again in Java & memory.");
         return home;
     }
+    static string BatchHeader(string name){
+        using(var reader=new StreamReader(Package.Read("mikohime/"+name)))
+            return reader.ReadToEnd().Replace("\r","").TrimEnd();
+    }
+    static string BatchArgs(string runtime){
+        return Path.IsPathRooted(runtime)?"\"@%~dp0Miko_Simple.txt\"":@"@..\Miko_Simple.txt";
+    }
+    static ProcessStartInfo BatchLaunch(string root,string command,bool hidden){
+        return new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"cmd.exe"),@"/d /v:off /c .\"+command){
+            WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=hidden
+        };
+    }
+    bool DirectEnabled {get{return Find<CheckBox>("DirectLaunch").IsChecked==true;}}
     internal ProcessStartInfo SavedLaunch(string root){
+        bool direct=DirectEnabled;
+        if(!direct&&!File.Exists(Path.Combine(root,"Miko_Silent.bat")))return VanillaLaunch(root);
         string[] lines;
         string home=SavedJava(root,false,out lines);
         var bin=Path.Combine(root,home,"bin");
-        var exe=Path.Combine(bin,silentMode?"javaw.exe":"java.exe");
-        if(silentMode&&!File.Exists(exe))exe=Path.Combine(bin,"java.exe");
+        bool hidden=!direct||silentMode;
+        var exe=Path.Combine(bin,hidden?"javaw.exe":"java.exe");
+        if(hidden&&!File.Exists(exe))exe=Path.Combine(bin,"java.exe");
         if(!File.Exists(exe))throw new IOException("The saved Java runtime is missing. Choose Java & memory and apply your settings again.");
+        if(!direct){
+            // Execute only a recognized generated batch, never arbitrary commands
+            // from a copied or edited script. The earlier GUI used the Rouge header.
+            string script=String.Join("\n",lines.Where(line=>line.Length>0));
+            string start="\nstart \"\" \""+(Path.IsPathRooted(home)?"":"..\\")+home+"\\bin\\"+Path.GetFileName(exe)+"\" ";
+            string end=BatchArgs(home)+"\nexit /b";
+            if(script==BatchHeader("DefaultPath")+start+end){
+                // RC1's CD /D %~dp0 is unquoted. Keep shell characters out of it.
+                if(root.IndexOfAny("&^|<>".ToCharArray())<0)return BatchLaunch(root,"Miko_Silent.bat",true);
+            }else if(script==BatchHeader("RougePath")+start+"%MIKO_START% "+end){
+                return BatchLaunch(root,"Miko_Silent.bat --launcher",true);
+            }else if(!lines.Any(line=>savedCommand.IsMatch(line)&&line.Contains("-DlaunchDirect=true %MIKO_VIDEO%"))){
+                throw new IOException("Miko_Silent.bat differs from the generated launcher. Review and apply settings to regenerate it.");
+            }
+            // A direct-only legacy batch cannot show the launcher. Use its
+            // validated Java runtime and saved arguments without running the script.
+        }
         string args=Path.IsPathRooted(home)?"\"@"+Path.Combine(root,"Miko_Simple.txt")+"\"":@"@..\Miko_Simple.txt";
-        return new ProcessStartInfo(exe,"-DlaunchDirect=true "+DisplayOptions()+" "+args){
-            WorkingDirectory=Path.Combine(root,"starsector-core"),UseShellExecute=false,CreateNoWindow=silentMode
+        if(direct)args="-DlaunchDirect=true "+DisplayOptions()+" "+args;
+        return new ProcessStartInfo(exe,args){
+            WorkingDirectory=Path.Combine(root,"starsector-core"),UseShellExecute=false,CreateNoWindow=hidden
         };
     }
     internal ProcessStartInfo VanillaLaunch(string root){
@@ -226,19 +260,22 @@ internal partial class Mikohime {
             return new ProcessStartInfo(exe,@"@..\Miko_Simple.txt"){
                 WorkingDirectory=Path.Combine(root,"starsector-core"),UseShellExecute=false,CreateNoWindow=silentMode
             };
-        string header;
-        using(var reader=new StreamReader(Package.Read("mikohime/DefaultPath")))
-            header=reader.ReadToEnd().Replace("\r","").TrimEnd();
         bool external=Path.IsPathRooted(runtime);
-        string expected=header+"\n\""+(external?"":"..\\")+runtime+"\\bin\\java.exe\" %MIKO_START% "+
-            (external?"\"@%~dp0Miko_Simple.txt\"":@"@..\Miko_Simple.txt")+"\nif errorlevel 1 if defined MIKO_START pause";
+        string expected=BatchHeader("RougePath")+"\n\""+(external?"":"..\\")+runtime+"\\bin\\java.exe\" %MIKO_START% "+
+            BatchArgs(runtime)+"\nif errorlevel 1 if defined MIKO_START pause";
         if(String.Join("\n",lines.Where(line=>line.Length>0))!=expected)
             throw new IOException("Miko_Rouge.bat differs from the generated launcher. Review and apply settings to regenerate it.");
-        return new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"cmd.exe"),@"/d /v:off /c .\Miko_Rouge.bat --launcher"){
-            WorkingDirectory=root,UseShellExecute=false,CreateNoWindow=silentMode
-        };
+        return BatchLaunch(root,"Miko_Rouge.bat --launcher",silentMode);
     }
     void WireLaunch(){
+        var choice=new LocalChoice(preferenceRoot,"direct-launch.txt","Yes","No");
+        var direct=Find<CheckBox>("DirectLaunch");
+        direct.IsChecked=choice.Read()??false;
+        direct.Click+=(s,e)=>{
+            UpdateLaunch();
+            try{choice.Save(DirectEnabled);}
+            catch(Exception ex){Error("Launch mode changed for this window, but Mikohime could not remember it.\n\n"+ex.Message);}
+        };
         var popup=Find<System.Windows.Controls.Primitives.Popup>("LaunchMenu");
         var vanilla=Find<Button>("Vanilla");
         Find<Button>("Launch").Click+=(s,e)=>LaunchGame();
@@ -268,8 +305,10 @@ internal partial class Mikohime {
         Find<Grid>("PrimarySplit").Visibility=page==DoneStep?Visibility.Visible:Visibility.Collapsed;
         Find<TextBlock>("LaunchHint").Text=root==null?"Choose a game first":saved?"Uses saved settings":"Apply settings first";
         var button=Find<Button>("Launch");
-        button.ToolTip=(silentMode?"Start directly with your saved settings.":"Start directly with your saved settings and show the console.")+
-            " Use the arrow for the vanilla launcher.";
+        button.ToolTip=DirectEnabled?
+            (silentMode?"Start directly with your saved settings.":"Start directly with your saved settings and show the console.")+
+            " Use the arrow for the vanilla launcher.":
+            "Open Starsector’s launcher with your saved settings. Check Direct launch to skip it.";
         button.IsEnabled=saved&&!busy;
         bool canOpen=saved&&!busy&&File.Exists(Path.Combine(root,"Miko_Rouge.bat"));
         Find<Button>("LaunchArrow").IsEnabled=Find<Button>("PrimaryArrow").IsEnabled=canOpen;
