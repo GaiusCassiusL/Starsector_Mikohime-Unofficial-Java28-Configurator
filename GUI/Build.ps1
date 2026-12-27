@@ -319,10 +319,7 @@ type nul >"!SilentLauncherOutputFile!"
 $generation=Update-Text $generation 'type "mikohime\DefaultPath">>"!LauncherOutputFile!"' 'type "mikohime\RougePath">>"!LauncherOutputFile!"'
 $generation=Update-Text $generation '\bin\java.exe" @..\Miko_Simple.txt' '\bin\java.exe" %%MIKO_START%% !JavaArgFile!'
 $generation=Update-Text $generation '\bin\javaw.exe" @..\Miko_Simple.txt' '\bin\javaw.exe" !JavaArgFile!'
-# FINDSTR can interpret a backslash followed by a digit in an external JDK path.
-# FIND uses a literal string. Keep quote removal out of the redirected commands.
 $generation=Update-Text $generation 'findstr /L /C:"@..\Miko_Simple.txt"' 'findstr /L /C:"!JavaArgSearch!"'
-$generation=Update-Text $generation 'findstr /L /C:"!JavaHomeLaunch!\bin\javaw.exe"' 'find /I "!JavaHomeLaunch!\bin\javaw.exe"'
 $generation=Update-Text $generation '!JavaHomeLaunch!\bin\javaw.exe' '!JavaHomeLaunch!\bin\!SilentJava!'
 $generation=Update-Text $generation '>>"!LauncherOutputFile!" echo if errorlevel 1 pause' '>>"!LauncherOutputFile!" echo if errorlevel 1 if defined MIKO_START pause'
 Save-Source "$windows\Configurator.Generation.cmd" $generation

@@ -376,7 +376,8 @@ findstr /L /C:"@..\Miko_Simple.txt" "!LauncherOutputFile!" >nul
 if errorlevel 1 exit /b 1
 findstr /L /C:"start" "!SilentLauncherOutputFile!" >nul
 if errorlevel 1 exit /b 1
-findstr /L /C:"!JavaHomeLaunch!\bin\javaw.exe" "!SilentLauncherOutputFile!" >nul
+rem FINDSTR can misread \_ in paths such as the GitHub runner's \_temp directory.
+find /I "!JavaHomeLaunch!\bin\javaw.exe" "!SilentLauncherOutputFile!" >nul
 if errorlevel 1 exit /b 1
 findstr /L /C:"@..\Miko_Simple.txt" "!SilentLauncherOutputFile!" >nul
 if errorlevel 1 exit /b 1

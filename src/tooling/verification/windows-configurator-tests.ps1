@@ -395,6 +395,23 @@ try {
         }
     }
 
+    # GitHub Actions extracts the JDK into a directory named _temp.
+    $runnerJava = Join-Path $work '_temp\runtime28\jdk-28+29'
+    New-Item -ItemType Directory -Path "$runnerJava\bin" -Force | Out-Null
+    New-Item -ItemType File -Path "$runnerJava\bin\java.exe", "$runnerJava\bin\javaw.exe" | Out-Null
+    $previousJava = $env:MIKO_JAVA
+    Push-Location $fixture
+    try {
+        $env:MIKO_JAVA = $runnerJava
+        $runOutput = (& cmd.exe /d /c 'call .\Configure_Me.cmd --non-interactive' 2>&1 | Out-String).Trim()
+        Assert-True ($LASTEXITCODE -eq 0) "Generation with an absolute JDK path under _temp succeeds ($runOutput)"
+        $silentLauncher = [IO.File]::ReadAllText($silentLauncherPath)
+        Assert-True ($silentLauncher.Contains("start """" ""$runnerJava\bin\javaw.exe"" @..\Miko_Simple.txt")) 'Silent launcher preserves the absolute JDK path under _temp'
+    } finally {
+        $env:MIKO_JAVA = $previousJava
+        Pop-Location
+    }
+
     $previousGC=$env:MIKO_GC
     $beforeGC=[IO.File]::ReadAllText((Join-Path $fixture 'Miko_Simple.txt'))
     Push-Location $fixture
