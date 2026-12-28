@@ -1,0 +1,174 @@
+[General]
+enabled Enable Prepatcher patches|Choose which agent loads under Mods & agents. This switch controls its patches.
+patch.followDefaultAudioDevice Follow the Windows audio device|Switch outputs while playing. Turn off to let the launcher choose the audio library.
+patch.zstdSaveCompression Compress campaign saves with Zstandard|Zstandard saves require Prepatcher. To remove it, turn this off, restart with the agent and resave each campaign first. Older saves and backups keep their format.
+patch.graphicsLibPerSpriteNormalCache Reuse GraphicsLib normal maps|Keep maps for unchanged sprites when the mod list changes.
+patch.startupJsonDocuments Reuse JSON data during startup|Parse each layer once and give each reader its own copy.
+patch.saveLoadProgressThrottle Limit progress screen redraws|Reduce redraws during saving and loading.
+saveLoad.progressHz Progress updates per second|Set to 0 to remove the limit.
+patch.fastForwardPresentation Reduce repeated updates during fast-forward|Combine visual and audio updates while keeping every simulation step.
+[Campaign and economy]
+patch.campaignListenerThrottle Limit campaign listener updates
+campaign.listenerAuditMs Time between listener checks (ms)
+patch.entityLookupIndexRepair Repair the entity index when loading saves
+patch.campaignSnapshotReuse Reuse lists of campaign objects between updates
+patch.fleetSensorSelection Streamline fleet sensor selection
+patch.tacticalJumpCandidates Narrow tactical jump searches
+patch.fractureJumpAvailability Optimize fracture jump checks
+patch.orbitProjectionCache Reuse orbit calculations
+patch.distantOrbitCadence Update distant orbits less often
+patch.distantPointUpdates Reduce updates for distant points
+patch.distantIdleContacts Reduce updates for idle sensor contacts
+patch.distantPointSleep Skip inactive distant points
+patch.contrailVectorReuse Reuse contrail direction calculations
+patch.staticSensorContacts Optimize stationary sensor contacts
+patch.tooltipDistanceCull Skip distant tooltip checks
+patch.hyperspacePointGroups Group distant hyperspace projections
+patch.hyperspaceCursorRadar Share nearby targets between the cursor and radar
+patch.remoteAsteroidSleep Skip settled asteroid visuals in other systems
+patch.systemAnchorMotion Optimize star system anchor movement
+patch.marketShareAdjustment Streamline market share adjustments
+patch.fleetEncounterGeometry Reuse fleet encounter geometry
+patch.entityScriptSnapshotReuse Reuse entity script lists
+patch.emptyMemoryAdvanceFastPath Skip empty campaign memory queues
+patch.coreWorldsExtentCache Cache the boundaries of the Core Worlds
+coreWorlds.skipFastForwardIterations Skip repeated boundary checks during fast-forward
+coreWorlds.checkMemoryExpiry Check for expired Core Worlds data
+coreWorlds.validationFrames Frames between Core Worlds checks
+coreWorlds.auditSystemsPerFrame Star systems checked per frame
+patch.routeJumpPointIndex Index jump points by system
+route.indexTtlMs Keep the route index for this many ms
+patch.strategicJumpDestinationFirst Check destinations before hostile markets
+patch.strategicJumpDestinationIndex Build a strategic jump destination index
+strategicJump.indexBudgetMicros Time budget for indexing jumps (microseconds)
+strategicJump.indexMaxWorkUnits Maximum work units per indexing pass
+strategicJump.indexAdmissionBurst Locations to admit at once
+strategicJump.indexMaxLocations Maximum indexed locations
+strategicJump.indexIdleTtlMs Expire idle locations after this many ms
+strategicJump.indexFailureRetryMs Wait this many ms before retrying a failed index
+patch.economyLocationCache Reuse market and location indexes
+patch.marketScheduler Spread market updates across batches
+patch.campaignCargoNoGlobalEconomyStep Skip global economy updates for player cargo
+patch.lootTransferNoGlobalEconomyStep Skip global economy updates when collecting loot
+patch.planetConditionMarketOpenNoGlobalEconomyStep Skip global economy updates when viewing planet conditions
+patch.vanillaMarketOpenLocalization Limit market opening updates to the local market
+patch.uiMarketMutationRefresh Refresh market data after interface changes
+patch.commandTabNoGlobalEconomyStep Skip global economy updates on the command tab
+patch.commodityDetailNoGlobalEconomyStep Skip global economy updates for commodity details
+patch.marketDefensesNoGlobalEconomyStep Skip global economy updates for market defenses
+market.scheduler.batches Market update batches
+market.scheduler.hiddenBatches Hidden market update batches
+market.scheduler.hot.currentLocation Prioritize markets in your location
+market.scheduler.hot.playerOwned Prioritize player markets
+market.scheduler.hot.interaction Prioritize the market you are using
+market.scheduler.policyAuditBatches Batches between scheduling checks
+market.remote.constructionAuditBatches Batches between remote construction checks
+market.scheduler.perSimulationTickMemoryKey Memory key for markets updated every tick
+market.remote.maxPendingRuns Maximum queued remote updates
+market.remote.exactReplayBeforeSave Replay queued market updates before saving
+patch.localResourcesNoColdMarketData Avoid requesting inactive market data for local resources
+patch.localResourcesTooltipSnapshot Reuse resource data for tooltips
+patch.economyGroupIndex Index economy groups
+patch.economyPersistentSnapshots Reuse economic data snapshots
+patch.marketIteration Streamline market iteration
+economy.structureAuditMs Time between economy checks (ms)
+market.structureAuditFrames Frames between market structure checks
+patch.commodityEventModDirtyCache Track which commodity modifiers changed
+patch.commodityTemporalFastPath Update active commodities first
+commodity.temporalAuditFrames Frames between commodity checks
+patch.tempModExpiryScheduler Schedule temporary modifier expiration
+patch.marketNoOpCallbacks Skip inactive industry callbacks
+market.noOpIndustryAuditFrames Frames between checks of dormant industries
+patch.marketShareLinearAggregation Calculate market shares in a single pass
+patch.marketShareDataPutElision Avoid redundant market share writes
+patch.punitivePlayerShareLocalCache Reuse market shares for punitive expeditions
+[Map and intelligence]
+patch.mapRenderStuff Reuse collections while drawing the map
+patch.mapHitTest Reuse temporary data during map hit tests
+patch.labelSpatialCandidates Check nearby objects when placing map labels
+label.indexTtlMs Label index lifetime (ms)
+label.ownerIdleTtlMs Discard idle label indexes after this many ms
+patch.intelCallbackCache Cache intel marker locations
+intel.mapLocationCacheMs Intel location lifetime (ms)
+patch.intelArrowRendering Reuse intel arrow data
+intel.arrowDataCacheMs Intel arrow lifetime (ms)
+patch.intelReconciliation Match intel events to existing icons
+patch.intelEntityIndex Index entities used by intel
+intel.entityIndexTtlMs Intel index lifetime (ms)
+intel.entityIndexOwnerIdleTtlMs Discard idle intel indexes after this many ms
+patch.systemNebulaCache Cache nebula information for the sector map
+systemNebula.maxAgeMs Maximum age of nebula data (ms)
+patch.sampleCacheClearThrottle Avoid clearing terrain samples on every map opening
+hyperspace.sampleCacheClearMinIntervalMs Minimum time between clearing samples (ms)
+patch.gridLineCap Limit grid lines on large maps
+grid.maxLinesPerAxis Maximum grid lines on each axis
+grid.baseSpacing Base distance between grid lines
+patch.commRelaySystemIndex Index systems for comm relay range checks
+commRelay.indexTtlMs Comm relay index lifetime (ms)
+patch.hyperspaceViewportBounds Correct visible terrain bounds in hyperspace
+patch.skipNoOpTerrainLayer Skip empty terrain drawing passes
+patch.terrainRandomReuse Reuse random number generators for terrain
+patch.abyssLayerDepth Optimize layer depth in the Abyss
+[Combat and particles]
+patch.shipAdvanceScratch Reuse temporary ship command and weapon group lists
+patch.particleCleanup Remove expired particles in one pass
+patch.automatonBufferReuse Reuse private simulation grids
+patch.starfieldCleanupBuffers Reuse starfield cleanup lists
+patch.starfieldLinearRemoval Remove groups of stars in one pass
+starfield.removeAllThreshold Minimum group size for bulk removal
+starfield.pool.maxRetainedCapacity Maximum starfield buffer capacity to keep
+starfield.pool.oversizedGraceMs Time before trimming large starfield buffers (ms)
+[Fast-forward]
+fastForward.visualTime Animation timing|Real time uses one normal step. Simulation time follows game speed and can make effects jump.
+patch.fastForwardFrameMarker Track fast-forward frames
+patch.fastForwardActionIndicators Combine action indicator updates
+patch.fastForwardLocationVisuals Combine location visual updates
+patch.fastForwardFloatingText Combine floating text updates
+patch.fastForwardFleetView Combine fleet view updates
+patch.fastForwardFleetPresentation Combine fleet visual updates
+patch.fastForwardSensorIndicators Combine sensor indicator updates
+patch.fastForwardCelestialVisuals Combine celestial object updates
+patch.fastForwardAuroraAnimation Combine aurora animation updates
+patch.fastForwardContinuousSound Combine continuous sound updates
+patch.fastForwardGateJitter Combine gate jitter updates
+patch.fastForwardGlobalAnimations Combine global animation updates
+patch.fastForwardSensorFaders Combine sensor fade updates
+patch.fastForwardSlipstreamParticles Combine slipstream particle updates
+patch.fastForwardParticleEmitters Combine particle emitter updates
+[Startup and saving]
+patch.blueprintPackageFiltering Filter eligible blueprints in a single pass
+patch.csvRowDiagnostic Format CSV row details only on errors
+patch.loadingTextReader Use the alternative loading text reader
+patch.startupLogAggregation Group startup log entries
+patch.rulesLiteralParser Simplify parsing of rule literals
+patch.ruleIdIndex Index rule identifiers within each file
+patch.factionTagIndex Reuse faction tag matches
+patch.saveOutputBufferDedup Remove redundant buffering while saving
+[Memory and caching]
+cache.maintenanceIntervalMs Time between cache maintenance passes (ms)
+scratch.trim.enabled Shrink oversized temporary collections
+scratch.trimGraceMs Time before shrinking large collections (ms)
+scratch.trim.maxListCapacity Maximum reusable list capacity
+scratch.trim.maxIdentityEntries Maximum reusable identity map entries
+scratch.trim.maxSetEntries Maximum reusable set entries
+scratch.trim.maxPooledCollections Maximum number of reusable collections
+[Mod compatibility]
+patch.ashLibShipVariants Reuse the first matching AshLib ship variant
+patch.aotdProductionVariants Narrow AoTD production searches by hull
+patch.aotdEconomyRestoreCoordination Coordinate economy restoration with AoTD
+patch.nexPunitivePlayerShareLocalCache Reuse player shares for Nexerelin punitive expeditions
+[Diagnostics]
+observer.marketSchedulerFlushSnapshots Log market scheduler snapshots
+observer.marketAdvanceSemanticRisks Check for changes in market behavior
+observer.marketConstructionDiagnostics Record market construction diagnostics
+observer.marketConstructionDiagnosticsMaxSamplesPerReason Limit construction samples per reason
+patch.directMarketObservation Track direct market calls
+directMarket.timingSampleEvery Calls between timing samples
+directMarket.stackSampleEvery Calls between stack samples
+directMarket.maxStacksPerSite Maximum stack traces per call site
+directMarket.reportIntervalSeconds Seconds between market reports
+directMarket.maxSites Maximum tracked call sites
+directMarket.unknownStackSamples Stack trace samples for unknown calls
+fastForward.verbose Log detailed fast-forward events
+fastForward.metrics Collect fast-forward measurements
+logging.statsIntervalSeconds Seconds between statistics reports

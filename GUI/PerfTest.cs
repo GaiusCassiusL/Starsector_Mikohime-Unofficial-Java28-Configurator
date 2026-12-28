@@ -32,6 +32,7 @@ internal static class PerfProbe {
         }
     }
     internal sealed class Sample {
+        internal string Diagnostic;
         internal double Rate,P99,Worst,Pause;
         internal double P999=Double.NaN,Allocation=Double.NaN,PeakHeap=Double.NaN,Compilation=Double.NaN,
             PauseTotal=Double.NaN,Cycles=Double.NaN;
@@ -40,6 +41,7 @@ internal static class PerfProbe {
         internal readonly string Key;
         internal readonly List<Sample> Runs=new List<Sample>();
         internal string Error;
+        internal string MeasuredFlags;
         internal Result(string key){Key=key;}
         // Only full sets of one or three runs have a score.
         internal double Median(Func<Sample,double> metric){
@@ -116,7 +118,23 @@ internal static class PerfProbe {
         return sample;
     }
     internal static Sample Measure(string java,string arguments,CancellationToken stop){
-        return Parse(Execute(java,arguments,30,stop,false));
+        string raw=null;
+        try{
+            var sample=Parse(Execute(java,arguments,30,stop,false,(output,errors)=>{
+                raw=arguments+"\r\n"+output+"\r\nStandard error\r\n"+errors;
+                if(raw.Length>131072)raw=raw.Substring(0,65536)+"\r\n...\r\n"+raw.Substring(raw.Length-65536);
+            }));
+            sample.Diagnostic=raw;
+            return sample;
+        }catch(IOException ex){
+            if(raw==null)throw;
+            string path=Path.Combine(Path.GetTempPath(),"Mikohime-trial-"+Guid.NewGuid().ToString("N")+".log");
+            try{
+                using(var writer=new StreamWriter(new FileStream(path,FileMode.CreateNew,FileAccess.Write)))writer.Write(raw);
+            }catch(IOException){throw new IOException(ex.Message,ex);}
+            catch(UnauthorizedAccessException){throw new IOException(ex.Message,ex);}
+            throw new IOException(ex.Message+" Trial log: "+path,ex);
+        }
     }
     internal static string RecordingReport(string java,string path,CancellationToken stop){
         return RunReader(java,path,stop,"Report");
@@ -145,7 +163,7 @@ internal static class PerfProbe {
         if(line==null||line.Split('|').Length!=9)throw new IOException("Recording could not be read.");
         return line.TrimEnd().Split('|');
     }
-    static string Execute(string java,string arguments,int timeout,CancellationToken stop,bool recording){
+    static string Execute(string java,string arguments,int timeout,CancellationToken stop,bool recording,Action<string,string> capture=null){
         stop.ThrowIfCancellationRequested();
         string root=Path.GetTempPath();
         if(!Package.LocalPath(root))throw new IOException("Choose a local Windows temporary folder for the test.");
@@ -170,11 +188,13 @@ internal static class PerfProbe {
                     try{proc.Kill();}catch(InvalidOperationException){}
                     proc.WaitForExit();
                     stop.ThrowIfCancellationRequested();
+                    if(capture!=null)capture(stdout.GetAwaiter().GetResult(),stderr.GetAwaiter().GetResult());
                     throw new IOException("Java timed out after "+timeout+" seconds.");
                 }
                 stop.ThrowIfCancellationRequested();
                 var output=stdout.GetAwaiter().GetResult();
                 var errors=stderr.GetAwaiter().GetResult();
+                if(capture!=null)capture(output,errors);
                 if(proc.ExitCode!=0){
                     if(recording){
                         if(errors.Contains("NoClassDefFoundError")||errors.Contains("UnsupportedClassVersionError"))
@@ -239,8 +259,10 @@ internal partial class Mikohime {
         string overrides=JvmOverrides(out error);
         if(ComparingFlags)return String.Join("|",game,Tx("JAVA"),Tx("JAVA_VERSION"),gcKey,"flags",
             ActiveCollector,Tx("LOW_CORE"),Tx("OLD_CPU"),perfRepeat?"3":"1",overrides,error);
+        // Include dormant choices too. They can become active for another row.
+        string choices=String.Join("|",jvmFlags.Select(o=>Tx(o.Key)=="1"?o.Name+"="+Tx(o.ValueKey):""));
         return String.Join("|",game,Tx("JAVA"),Tx("JAVA_VERSION"),gcKey,ComparingCpu?"cpu":"gc",
-            ComparingCpu?ActiveCollector:Tx("LOW_CORE"),Tx("OLD_CPU"),perfRepeat?"3":"1",String.Join(",",PerfKeys()),overrides,error);
+            ComparingCpu?ActiveCollector:Tx("LOW_CORE"),Tx("OLD_CPU"),perfRepeat?"3":"1",String.Join(",",PerfKeys()),choices);
     }
     string PerfRuntime(){
         string folder=Tx("JAVA"),version=Tx("JAVA_VERSION");
@@ -334,7 +356,7 @@ internal partial class Mikohime {
         if(busy||demo)return;
         var java=PerfRuntime();
         string error;
-        string overrides=JvmOverrides(out error);
+        JvmOverrides(out error);
         if(java==null||error!=""||PerfContext()!=perfContext){Show(PerfPage);return;}
         bool cpu=ComparingCpu;
         var rows=PerfKeys().Select(key=>new PerfProbe.Result(key)).ToList();
@@ -353,12 +375,12 @@ internal partial class Mikohime {
                         "\nTest "+(index+1)+" of "+(rows.Count*passes)+"    •    Warming up and measuring";
                     string collector=cpu||ComparingFlags?ActiveCollector:row.Key;
                     bool low=(cpu?row.Key:Tx("LOW_CORE"))=="1";
-                    string selected=ComparingFlags?row.Key:overrides;
-                    selected=String.Join(" ",selected.Split(' ').Where(arg=>
-                        (collector=="shenandoah"||!arg.StartsWith("-XX:Shenandoah",StringComparison.Ordinal))&&
-                        (!low||!arg.StartsWith("-XX:ConcGCThreads=",StringComparison.Ordinal))));
+                    if(row.MeasuredFlags==null){
+                        row.MeasuredFlags=ComparingFlags?row.Key:ProfileOverrides(collector,low,out error);
+                        if(error!=""){row.Error=error;continue;}
+                    }
                     try{
-                        string flags=PerfProbe.Arguments(Tx("JAVA_VERSION"),collector,low,Tx("OLD_CPU")=="1",compatibility,selected);
+                        string flags=PerfProbe.Arguments(Tx("JAVA_VERSION"),collector,low,Tx("OLD_CPU")=="1",compatibility,row.MeasuredFlags);
                         row.Runs.Add(await Task.Run(()=>PerfProbe.Measure(java,flags,stop)));
                     }
                     catch(IOException ex){row.Error=ex.Message;}
@@ -488,7 +510,8 @@ internal partial class Mikohime {
             place(row,2,new TextBlock{Text=Millis(result.Median(s=>s.P99)),ToolTip="Longest step   "+Millis(result.Median(s=>s.Worst))+" ms"});
             place(row,3,new TextBlock{Text=Millis(result.Median(s=>s.Pause))});
             string key=ComparingCpu?"LOW_CORE":gcKey;
-            bool selected=PerfSelection()==result.Key;
+            string flagError;
+            bool selected=PerfSelection()==result.Key&&JvmOverrides(out flagError)==result.MeasuredFlags;
             var use=new Button{Content=selected?"In draft":"Use in draft",IsEnabled=!selected,FontSize=13,Padding=new Thickness(10,6,10,6),Margin=new Thickness(0,2,0,2)};
             System.Windows.Automation.AutomationProperties.SetName(use,profile+" "+use.Content);
             use.Click+=(s,e)=>{

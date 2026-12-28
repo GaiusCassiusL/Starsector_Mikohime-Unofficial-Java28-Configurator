@@ -13,7 +13,7 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using System.Diagnostics;
 [assembly:AssemblyTitle("Mikohime • Starsector setup")]
-[assembly:AssemblyVersion("1.0.0.0")]
+[assembly:AssemblyVersion("1.1.0.0")]
 
 internal partial class Mikohime {
     internal static readonly string GuiLabel="GUI v"+typeof(Mikohime).Assembly.GetName().Version.ToString(3)+" - Gaius Cassius";
@@ -29,8 +29,8 @@ internal partial class Mikohime {
     }
     internal Window w;
     T Find<T>(string name) where T:FrameworkElement{return (T)w.FindName(name);}
-    internal const int PerfPage=10,ReviewStep=11,DoneStep=12;
-    readonly string[] names={"Home","Java & memory","Performance","Mods & agents","AFAP settings","Logging","Background","Downloads","Diagnostics","About","Perf Test"};
+    internal const int PerfPage=10,PrepatcherPage=11,ReviewStep=12,DoneStep=13;
+    readonly string[] names={"Home","Java & memory","Performance","Mods & agents","AFAP settings","Logging","Background","Downloads","Diagnostics","About","Perf Test","Prepatcher settings"};
     // Hand-drawn navigation glyphs in a 20 by 20 grid.
     static readonly string[] icons={
         "M1 10 L10 2 L19 10 M4 8 V18 H8 V12 H12 V18 H16 V8",
@@ -43,7 +43,8 @@ internal partial class Mikohime {
         "M10 1 V13 M5 8 L10 13 L15 8 M2 13 V18 H18 V13",
         "M0 10 H5 L8 3 L12 17 L15 10 H20",
         "M10 1 A9 9 0 1 1 9.9 1 M10 6 V8 M10 10 V15",
-        "M2 2 V18 H19 M4 13 L8 8 L11 11 L18 4 M13 4 H18 V9"
+        "M2 2 V18 H19 M4 13 L8 8 L11 11 L18 4 M13 4 H18 V9",
+        "M2 5 H5 M10 5 H18 M2 15 H10 M15 15 H18 M5 2 H10 V8 H5 Z M10 12 H15 V18 H10 Z"
     };
     static ImageSource Artwork(string name){
         using(var source=Assembly.GetExecutingAssembly().GetManifestResourceStream(name)){
@@ -96,7 +97,11 @@ internal partial class Mikohime {
         return new Viewbox{Child=new Canvas{Width=20,Height=20,Children={path}},Width=size,Height=size};
     }
     public Mikohime(string localData=null){
-        localData=localData??Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,Environment.SpecialFolderOption.DoNotVerify);
+        if(localData==null){
+            var profile=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,Environment.SpecialFolderOption.DoNotVerify);
+            localData=Path.Combine(profile,"Mikohime-1.1.0-Test");
+            if(Package.LocalPath(profile))Package.Check(profile,localData);
+        }
         internet=new InternetPreference(localData);
         preferenceRoot=localData;
         theme=new LocalChoice(localData,"theme.txt","Classic","Orbital");
@@ -222,6 +227,8 @@ internal partial class Mikohime {
     internal void Reset(){
         fromDisk=false;manualHeap=false;loadNotes="";changedArgs="";
         draft=new Fields();
+        Set("KEEP_CUSTOM_FLAGS",baseline!=null&&baseline.Info.Yes("Keep custom JVM flags")?"1":"0");
+        Set("CUSTOM_TEXT",baseline==null?"":baseline.CustomFlags);
         Set("JAVA",scan.Get("JavaPath"));Set("JAVA_VERSION",scan.Get("JavaVersion"));
         Set("HEAP_MIB",scan.Get("RecommendedHeapMiB","2048"));
         Set("GC","shenandoah");Set("MEMORY_MODE","balanced");
@@ -246,10 +253,15 @@ internal partial class Mikohime {
         string folder=custom??extra;
         UseSnapshot(await ProbeJava(game,selected,folder),folder);
     }
+    void UseInventory(Snapshot data){
+        string viewed=afapIndex>=0&&afapIndex<scan.Afap.Count?scan.Afap[afapIndex][1]:"";
+        afapIndex=Math.Max(0,data.Afap.FindIndex(a=>String.Equals(a[1],viewed,StringComparison.OrdinalIgnoreCase)));
+        scan=data;
+    }
     void UseSnapshot(Snapshot data,string folder){
         bool automatic=Tx("HEAP_MIB")==scan.Get("RecommendedHeapMiB");
         bool first=Tx("JAVA")=="" || Tx("JAVA")!=data.Get("JavaPath");
-        scan=data;extra=folder;proof="";
+        UseInventory(data);extra=folder;proof="";
         Set("JAVA",data.Get("JavaPath"));Set("JAVA_VERSION",data.Get("JavaVersion"));
         if(!manualHeap && (automatic || first))Set("HEAP_MIB",data.Get("RecommendedHeapMiB","2048"));
         if(!hasFR)Set("FAST_RENDERING","0");
@@ -263,13 +275,12 @@ internal partial class Mikohime {
         if(Tx("AFAP")=="1"){
             var item=MatchAgent(data.Afap,Tx("AFAP_FOLDER"));
             if(item!=null&&item[3]=="true"){
-                Set("AFAP_FOLDER",item[1]);afapIndex=data.Afap.IndexOf(item);afapNotice="";
+                Set("AFAP_FOLDER",item[1]);afapNotice="";
             }else{
                 afapNotice="The selected installation is disabled or unavailable. AFAP was turned off in this draft.";
                 Set("AFAP_FOLDER","");Set("AFAP","0");
             }
         }
-        afapIndex=Math.Min(afapIndex,Math.Max(0,data.Afap.Count-1));
         if(!data.Get("LargePagesPrivilegeStatus").StartsWith("Assigned"))Set("LARGE_PAGES","0");
     }
     void Open(string target){
@@ -301,6 +312,7 @@ internal partial class Mikohime {
             case 8:Diagnostics();break;
             case 9:About();break;
             case PerfPage:PerfTest();break;
+            case PrepatcherPage:PrepatcherSettings();break;
             case ReviewStep:ReviewPage();break;
             case DoneStep:Done();break;
         }

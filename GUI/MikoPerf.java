@@ -77,11 +77,11 @@ public final class MikoPerf {
         long finalBytes = Counters.allocated(), finalTime = Counters.compilation();
         if (count < 100) throw new IllegalStateException("Too few samples. Close other programs and retry.");
         Arrays.sort(samples, 0, count);
-        System.out.printf(Locale.ROOT, "MIKO_RESULT %d %d %d %d%n",
-                count, last - start, samples[(count * 99 - 1) / 100], samples[count - 1]);
-        System.out.printf(Locale.ROOT, "MIKO_METRICS %d %d %d %d%n",
+        System.out.println(String.format(Locale.ROOT, "MIKO_RESULT %d %d %d %d",
+                count, last - start, samples[(count * 99 - 1) / 100], samples[count - 1]));
+        System.out.println(String.format(Locale.ROOT, "MIKO_METRICS %d %d %d %d",
                 samples[(count * 999 - 1) / 1000],
                 allocated < 0 || finalBytes < allocated ? -1 : finalBytes - allocated,
-                high, compiled < 0 || finalTime < compiled ? -1 : finalTime - compiled);
+                high, compiled < 0 || finalTime < compiled ? -1 : finalTime - compiled));
     }
 }

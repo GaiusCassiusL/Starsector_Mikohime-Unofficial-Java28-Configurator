@@ -8,7 +8,6 @@ if not "!GUI_NETWORK_CONSENT!"=="Yes" (
         goto :GuiDone
     )
 )
-if /i "!GUI_ACTION!"=="scan" goto :GuiScan
 if /i "!GUI_ACTION!"=="review" goto :RunNonInteractive
 if /i "!GUI_ACTION!"=="apply" goto :RunNonInteractive
 for %%M in (FastRendering Prepatcher VramOptimizer) do for %%A in (Download Import) do if /i "!GUI_ACTION!"=="%%A_%%M" (
@@ -17,7 +16,7 @@ for %%M in (FastRendering Prepatcher VramOptimizer) do for %%A in (Download Impo
     goto :GuiDone
 )
 if /i "!GUI_ACTION!"=="cache" (
-    if not defined GUI_UPDATE_FROM if exist "!ResourceCacheDestination!" (
+    if not defined GUI_CACHE_REPAIR if not defined GUI_UPDATE_FROM if exist "!ResourceCacheDestination!" (
         if "!GUI_MISSING_ONLY!"=="1" (
             echo @PRESENT
             set "GuiResult=0"
@@ -55,32 +54,13 @@ for %%A in (InstallOpenAlAddon RecoverOpenAlAddon UninstallOpenAlAddon OpenAudio
     set "GuiResult=!errorlevel!"
     goto :GuiDone
 )
-for %%A in (Download Import Options CacheFolder Log) do if /i "!GUI_ACTION!"=="%%A_AFAP" (
+for %%A in (Download Import) do if /i "!GUI_ACTION!"=="%%A_AFAP" (
     powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "!WindowsConfigRoot!\AFAP.ps1" -Action %%A
     set "GuiResult=!errorlevel!"
     goto :GuiDone
 )
 goto :GuiDone
 
-:GuiScan
-call :SetRecommendedDefaults
-if defined GUI_EXTRA (
-    call "!EnvironmentModule!" ProbeJavaFolder "!GUI_EXTRA!" "Custom Java"
-)
-if defined GUI_SELECTED (
-    for /L %%N in (1,1,!JavaOptionCount!) do if /i "!JavaOptionPath[%%N]!"=="!GUI_SELECTED!" (
-        set "JavaPath=!JavaOptionPath[%%N]!"
-        set "JavaVersion=!JavaOptionVersion[%%N]!"
-        call :SetHeapRecommendation
-    )
-)
-for %%K in (JavaPath JavaVersion RecommendedHeapMiB HeapEvidence SafeHeapMiB PhysicalMemoryMiB LogicalProcessorCount PhysicalCoreCount LowCoreMode LargePagesPrivilegeStatus FastRenderingAvailable FastRenderingVersion FastRenderingAgent ResourceCacheAvailable ResourceCacheVersion VramOptimizerAvailable VramOptimizerVersion VramOptimizerFolder64 OpenAlAddonStatus OpenAlAddonVersion IncompatiblePrepatcherCount UnsafeComponentNamesFound) do echo @DATA^|%%K^|!%%K!
-for /L %%N in (1,1,!JavaOptionCount!) do echo @JAVA^|!JavaOptionPath[%%N]!^|!JavaOptionVersion[%%N]!^|!JavaOptionLabel[%%N]!
-for /L %%N in (1,1,!PrepatcherCount!) do echo @PATCH^|!PrepatcherCandidate[%%N]!^|!PrepatcherCandidateVersion[%%N]!
-powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "!WindowsConfigRoot!\AFAP.ps1" -Action Inspect
-if errorlevel 1 goto :GuiDone
-set "GuiResult=0"
-goto :GuiDone
 
 :GuiProof
 powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "!WindowsConfigRoot!\Proof.ps1"

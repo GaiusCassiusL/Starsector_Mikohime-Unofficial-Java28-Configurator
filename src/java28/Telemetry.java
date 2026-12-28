@@ -14,15 +14,28 @@ public final class Telemetry {
 
     @Name("mikohime.Window") @StackTrace(false)
     public static class Window extends Event { String operation; }
+    // EventType follows recording enable/disable changes without allocating an event per call.
+    private static final EventType frames=EventType.getEventType(Frame.class);
+    private static final EventType sounds=EventType.getEventType(Audio.class);
+    private static final EventType windows=EventType.getEventType(Window.class);
     public static Window beginWindow(String operation) {
+        if(!windows.isEnabled()) return null;
         var event=new Window();
         event.operation=operation;
         event.begin();
         return event;
     }
-    public static void endWindow(Window event) { event.commit(); }
+    public static void endWindow(Window event) { if(event!=null) event.commit(); }
 
-    static final class Clock {
+    static final class Clock implements java.util.function.Consumer<StackWalker.StackFrame> {
+        boolean display, game, launcher, loading;
+        public void accept(StackWalker.StackFrame f) {
+            String c=f.getClassName();
+            display|=c.equals("org.lwjgl.opengl.Display");
+            launcher|=c.startsWith("com.fs.starfarer.launcher.");
+            loading|=c.startsWith("com.fs.starfarer.loading.")||c.contains("ResourceLoaderState");
+            game|=c.startsWith("com.fs.starfarer.BaseGameState")||c.startsWith("com.fs.starfarer.combat.");
+        }
         long previous, cpu=-1, nextCheck;
         String phase="unknown";
     }
@@ -30,24 +43,31 @@ public final class Telemetry {
     private static final java.lang.management.ThreadMXBean threads=java.lang.management.ManagementFactory.getThreadMXBean();
 
     // Sample phase on the render thread. Avoid initializing the game API in the launcher.
-    private static String phase() {
-        boolean display=false, game=false, launcher=false, loading=false;
-        for(var f:Thread.currentThread().getStackTrace()) {
-            String c=f.getClassName();
-            display|=c.equals("org.lwjgl.opengl.Display");
-            launcher|=c.startsWith("com.fs.starfarer.launcher.");
-            loading|=c.startsWith("com.fs.starfarer.loading.")||c.contains("ResourceLoaderState");
-            game|=c.startsWith("com.fs.starfarer.BaseGameState")||c.startsWith("com.fs.starfarer.combat.");
+    private static final StackWalker walker=StackWalker.getInstance();
+    private static final class GameApi {
+        static java.lang.reflect.Method lookup(String owner,String name) {
+            try { return Class.forName("com.fs.starfarer.api."+owner,false,Telemetry.class.getClassLoader()).getMethod(name); }
+            catch(ReflectiveOperationException|LinkageError|RuntimeException ex) { return null; }
         }
+        static java.lang.reflect.Field loading() {
+            try { return Class.forName("com.fs.starfarer.api.Global",false,Telemetry.class.getClassLoader()).getField("LOADING_SAVE"); }
+            catch(ReflectiveOperationException|LinkageError|RuntimeException ex) { return null; }
+        }
+        static final java.lang.reflect.Field loading=loading();
+        static final java.lang.reflect.Method state=lookup("Global","getCurrentState"),
+            combat=lookup("Global","getCombatEngine"), sector=lookup("Global","getSector"),
+            combatPaused=lookup("combat.CombatEngineAPI","isPaused"), campaignPaused=lookup("campaign.SectorAPI","isPaused");
+    }
+    private static String phase(Clock clock) {
         try {
-            if(display&&!org.lwjgl.opengl.Display.isActive()) return "background";
-            if(loading) return "loading";
-            if(!game) return launcher?"launcher":"unknown";
-            var global=Class.forName("com.fs.starfarer.api.Global");
-            try {
-                if(global.getField("LOADING_SAVE").getBoolean(null)) return "loading";
-            } catch(NoSuchFieldException ignored) {}
-            Object state=global.getMethod("getCurrentState").invoke(null);
+            clock.display=clock.game=clock.launcher=clock.loading=false;
+            walker.forEach(clock);
+            if(clock.display&&!org.lwjgl.opengl.Display.isActive()) return "background";
+            if(clock.loading) return "loading";
+            if(!clock.game) return clock.launcher?"launcher":"unknown";
+            if(GameApi.loading!=null&&GameApi.loading.getBoolean(null)) return "loading";
+            if(GameApi.state==null) return "unknown";
+            Object state=GameApi.state.invoke(null);
             if(!(state instanceof Enum<?> current)) return "unknown";
             String name=current.name();
             if("TITLE".equals(name)) return "menu";
@@ -55,20 +75,24 @@ public final class Telemetry {
             if(!combat&&!"CAMPAIGN".equals(name)) return "unknown";
             String scene=combat?"combat":"campaign";
             try {
-                Object engine=global.getMethod(combat?"getCombatEngine":"getSector").invoke(null);
-                var api=Class.forName("com.fs.starfarer.api."+(combat?"combat.CombatEngineAPI":"campaign.SectorAPI"));
-                if(engine!=null) return Boolean.TRUE.equals(api.getMethod("isPaused").invoke(engine))?scene+" paused":scene;
+                var getter=combat?GameApi.combat:GameApi.sector;
+                var paused=combat?GameApi.combatPaused:GameApi.campaignPaused;
+                if(getter!=null&&paused!=null) {
+                    Object engine=getter.invoke(null);
+                    if(engine!=null) return Boolean.TRUE.equals(paused.invoke(engine))?scene+" paused":scene;
+                }
             } catch(ReflectiveOperationException ignored) {}
             return scene+" (pause unknown)";
         } catch(ReflectiveOperationException|LinkageError|RuntimeException ignored) { return "unknown"; }
     }
     public static void frame() {
         var clock=clocks.get();
+        if(!frames.isEnabled()) { clock.previous=0; return; }
         long now=System.nanoTime();
         long cpu=threads.isCurrentThreadCpuTimeSupported()?threads.getCurrentThreadCpuTime():-1;
         String before=clock.phase;
         if(clock.previous==0||now-clock.nextCheck>=0) {
-            clock.phase=phase();
+            clock.phase=phase(clock);
             clock.nextCheck=now+200_000_000L;
         }
         if(clock.previous!=0&&now>clock.previous) {
@@ -82,8 +106,8 @@ public final class Telemetry {
         clock.cpu=cpu;
     }
     private static void audio(String action, int source, int buffer, long bytes) {
+        if(!sounds.isEnabled()) return;
         var e = new Audio();
-        if (!e.isEnabled()) return;
         e.context = System.identityHashCode(org.lwjgl.openal.ALC10.alcGetCurrentContext());
         e.action = action;
         e.source = source;
@@ -102,12 +126,13 @@ public final class Telemetry {
         audio("upload",0,b,(long)data.remaining()*scale);
     }
     private static void each(IntBuffer ids, java.util.function.IntConsumer fn) {
+        if(!sounds.isEnabled()) return;
         for(int i=ids.position(); i<ids.limit(); i++) fn.accept(ids.get(i));
     }
     public static void alGenSources(IntBuffer ids) { each(ids,Telemetry::alGenSources); }
     public static void alDeleteSources(IntBuffer ids) { each(ids,Telemetry::alDeleteSources); }
     public static void alGenBuffers(IntBuffer ids) { each(ids,Telemetry::alGenBuffers); }
     public static void alDeleteBuffers(IntBuffer ids) { each(ids,Telemetry::alDeleteBuffers); }
-    public static void alSourceQueueBuffers(int s,IntBuffer ids) { each(ids,b->alSourceQueueBuffers(s,b)); }
-    public static void alSourceUnqueueBuffers(int s,IntBuffer ids) { each(ids,b->alSourceUnqueueBuffers(s,b)); }
+    public static void alSourceQueueBuffers(int s,IntBuffer ids) { if(sounds.isEnabled()) each(ids,b->alSourceQueueBuffers(s,b)); }
+    public static void alSourceUnqueueBuffers(int s,IntBuffer ids) { if(sounds.isEnabled()) each(ids,b->alSourceUnqueueBuffers(s,b)); }
 }

@@ -41,7 +41,7 @@ if($app.GetName().Name -ne 'Mikohime' -or
     throw 'The player guide and release executable must identify the same GUI build.'
 }
 $resources=@{Shell='Shell.xaml';Classic='Classic.xaml';Orbital='Orbital.xaml';Orbit='Orbit.png';Fox='Fox.png'
-    MikoProbes='obj\MikoProbes.jar'}
+    MikoProbes='obj\MikoProbes.jar';PrepatcherHelp='PrepatcherHelp.txt';JvmFlags='JvmFlags.psv'}
 foreach($key in $resources.Keys){
     $hash=Get-StreamDigest $app.GetManifestResourceStream($key)
     if($hash -ne (Get-FileHash -LiteralPath "$PSScriptRoot\$($resources[$key])").Hash){throw "Incorrect resource $key"}
@@ -52,7 +52,7 @@ $payload=Get-ZipContents $app.GetManifestResourceStream('Payload')
 $tested=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes("$Work\GUI\bin\GuiTests.exe"))
 Assert-Contents $payload (Get-ZipContents $tested.GetManifestResourceStream('Payload'))
 foreach($key in 'Configure_Me.cmd','mikohime/DefaultPath','mikohime/RougePath','mikohime/configurator/windows/Proof.ps1',
-    'mikohime/configurator/windows/BackupPath.ps1',
+    'mikohime/configurator/windows/BackupPath.ps1','mikohime/configurator/windows/CustomFlags.ps1',
     'mikohime/configurator/shared/jvm/java-compat.args','mikohime/configurator/shared/java28/logging.jar',
     'mikohime/configurator/shared/java28/diagnostics.jar','mikohime/configurator/shared/java28/heap.jar'){
     if(!$payload.ContainsKey($key)){throw "Missing embedded file $key"}

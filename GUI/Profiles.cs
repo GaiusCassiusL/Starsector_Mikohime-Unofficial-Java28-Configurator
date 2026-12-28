@@ -147,7 +147,7 @@ internal partial class Mikohime {
         var actions=Row(history);
         Btn(actions,"Save to history",()=>SaveProfiles(new[]{run}),true);
         if(profiles.Count>1)Btn(actions,"Save all "+profiles.Count+" runs",()=>SaveProfiles(profiles));
-        Text(history,"Only summaries and filenames are saved under LocalAppData\\Mikohime. Full reports stay in this window.",13,soft,false,8);
+        Text(history,"Only summaries and filenames are saved under LocalAppData\\Mikohime-1.1.0-Test\\Mikohime. Full reports stay in this window.",13,soft,false,8);
     }
     void LoadingPage(Fields run){
         bool success=run.Get("reachedTitle")=="true";

@@ -1,3 +1,21 @@
+function Assert-MikoGameClosed {
+    if(!$env:GUI_WRITE_GATE){
+        if($env:GUI_ACTION){throw 'The setup window is no longer available. Retry the installation.'}
+        return
+    }
+    $allow=$deny=$null
+    try{
+        $allow=[Threading.EventWaitHandle]::OpenExisting("$env:GUI_WRITE_GATE-allow")
+        $deny=[Threading.EventWaitHandle]::OpenExisting("$env:GUI_WRITE_GATE-deny")
+        [Console]::Error.WriteLine("@CHECK_GAME|$env:GUI_WRITE_GATE")
+        $answer=[Threading.WaitHandle]::WaitAny([Threading.WaitHandle[]]@($allow,$deny),15000)
+        if($answer -eq 1){throw 'Close Starsector before changing this installation.'}
+        if($answer -ne 0){throw 'Could not confirm that Starsector is closed. Retry the installation.'}
+    }finally{
+        if($allow){$allow.Dispose()}
+        if($deny){$deny.Dispose()}
+    }
+}
 function Assert-MikoInternet {
     if($env:GUI_NETWORK_CONSENT -cne 'Yes'){
         throw 'Internet access is off. Only locally verified releases are available. To allow online verification, use the internet control in Mikohime.'

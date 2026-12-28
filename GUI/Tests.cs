@@ -6,6 +6,7 @@ using System.Windows.Automation;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Threading.Tasks;
 using System.Collections.Generic;
 using System.Reflection;
@@ -292,7 +293,10 @@ internal class GuiTests {
         using(var zip=System.IO.Compression.ZipFile.Open(path,System.IO.Compression.ZipArchiveMode.Create)){
             using(var writer=new StreamWriter(zip.CreateEntry("META-INF/MANIFEST.MF").Open()))
                 writer.Write("Manifest-Version: 1.0\r\nImplementation-Version: "+version+"\r\nPremain-Class: "+agent+"\r\n\r\n");
-            using(var stream=zip.CreateEntry(agent.Replace('.','/')+".class").Open())stream.WriteByte(1);
+            using(var stream=zip.CreateEntry(agent.Replace('.','/')+".class").Open()){
+                var header=new byte[]{202,254,186,190,0,0,0,61,0,1};
+                stream.Write(header,0,header.Length);
+            }
         }
     }
     static async Task TestHomeUpdates(Mikohime gui,bool live){
@@ -326,6 +330,7 @@ internal class GuiTests {
             const string version="{\"major\":1,\"minor\":0,\"patch\":50}";
             File.WriteAllText(Path.Combine(vram,"mod_info.json"),"{\"id\":\"VramOptimizer\",\"version\":"+version+"}");
             File.WriteAllText(Path.Combine(vram,"VOpt.version"),"{\"modVersion\":"+version+"}");
+            VramPayload(vram);
         }else gui.releases.Read=u=>Task.FromResult(u.Contains("Resource-Cache")?"0.6.1":u.Contains("Prepatcher")?"0.24.2":"1.0.10");
         await gui.Refresh();gui.Show(0);await gui.homeReady;
         Shot(gui,"home-updates");
@@ -449,6 +454,19 @@ internal class GuiTests {
         int calls=0;
         Func<string,Fields,Action,Task<string>> never=(action,fields,stop)=>{throw new Exception("Unexpected download "+action);};
         var draftBeforePlan=gui.draft.ToArray();
+        gui.scan.Afap.Clear();
+        gui.scan.Afap.Add(new[]{"AFAP","AFAP one","1.0.0","true","true","false","false","1","revisionA"});
+        gui.scan.Afap.Add(new[]{"AFAP","AFAP two","1.0.0","true","true","false","false","1","revisionB"});
+        gui.afapIndex=1;
+        gui.Show(4);
+        Children<TextBox>(area).Single().Text="17";
+        Children<CheckBox>(area).First().IsChecked=false;
+        gui.Show(3);gui.Show(4);
+        Assert(Children<TextBox>(area).Single().Text=="17"&&Children<CheckBox>(area).First().IsChecked==false,"AFAP options survive navigation");
+        gui.afapIndex=0;gui.Show(4);
+        Assert(Children<TextBox>(area).Single().Text=="1","AFAP drafts belong to individual installations");
+        gui.afapIndex=1;gui.scan.Afap[1][8]="changed";gui.Show(4);
+        Assert(Children<TextBox>(area).Single().Text=="17"&&!Children<Button>(area).Single(b=>(b.Content as string)=="Save AFAP settings").IsEnabled,"stale AFAP draft retained without accepting a new revision");
         var text=await gui.InstallComponents((title,message)=>{
             calls++;
             Assert(message.Contains(fixture)&&new[]{"Fast Rendering","FR Resource Cache","AFAP","Prepatcher","VRAM Optimizer"}.All(message.Contains),"one confirmation covers five missing add-ons and ignores dependency ids");
@@ -456,6 +474,9 @@ internal class GuiTests {
         },never);
         Assert(text==""&&calls==1&&button().IsEnabled,"declining makes no installations");
         Assert(gui.draft.SequenceEqual(draftBeforePlan),"planning an installation leaves every draft setting intact");
+        gui.Show(4);
+        Assert(gui.afapIndex==0&&gui.scan.Afap.Count==0,"cancel after AFAP removal leaves a valid selection");
+        gui.Show(0);await gui.homeReady;
         Shot(gui,"all-missing");
         GameActivity.Track(fixture,true);
         try{
@@ -931,7 +952,8 @@ internal class GuiTests {
         Assert(GameActivity.IsRunning(fixture)&&!GameActivity.IsRunning(root),"running state applies only to this installation");
         Func<string> gameArgs=()=>"\""+start.FileName+"\" "+start.Arguments;
         Func<string> unrelated=()=>{throw new Exception("Unrelated command line queried");};
-        Assert(GameActivity.Matches(fixture,start.FileName,gameArgs)&&!GameActivity.Matches(root,start.FileName,unrelated),"external runtime path matching");
+        Assert(GameActivity.Matches(fixture,start.FileName,gameArgs)&&!GameActivity.Matches(root,start.FileName,gameArgs)&&
+            !GameActivity.Matches(Path.Combine(fixture,"unconfigured"),start.FileName,unrelated),"external runtime path matching");
         Assert(GameActivity.Matches(fixture,Path.Combine(fixture,"starsector.exe"),unrelated)&&
             GameActivity.Matches(fixture,Path.Combine(core,"fr.exe"),unrelated),"native launchers identified without Java command lines");
         Assert(!GameActivity.Matches(fixture,start.FileName,()=>null)&&
@@ -1067,6 +1089,26 @@ internal class GuiTests {
         check.IsChecked=check.IsChecked!=true;
         check.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
+    const string recordingFlag=@"-XX:StartFlightRecording=filename=profiles\starsector-fast_rendering_starsector.jfr,settings=profile,dumponexit=true";
+    static void TestFlagScrolling(Mikohime gui,Panel area,string shot){
+        var editor=Children<TextBox>(area).Single(c=>AutomationProperties.GetName(c)=="Custom JVM flags");
+        editor.Text=recordingFlag+"\r\n"+String.Join("\r\n",Enumerable.Range(1,16).Select(i=>"# "+i));
+        ((ScrollViewer)gui.w.FindName("Scroll")).ScrollToBottom();
+        Shot(gui,shot,754,493);
+        var bars=Children<ScrollBar>(editor).ToList();
+        var horizontal=bars.Single(b=>b.Orientation==Orientation.Horizontal);
+        var vertical=bars.Single(b=>b.Orientation==Orientation.Vertical);
+        var track=Children<Track>(horizontal).Single();
+        Assert(horizontal.ActualWidth>200&&horizontal.ActualHeight>=10&&horizontal.ActualHeight<24&&
+            track.Orientation==Orientation.Horizontal&&!track.IsDirectionReversed&&
+            track.DecreaseRepeatButton.Command==ScrollBar.PageLeftCommand&&track.IncreaseRepeatButton.Command==ScrollBar.PageRightCommand,
+            shot+" has a horizontal track and left/right paging for long flags");
+        Assert(vertical.ActualHeight>60&&vertical.ActualWidth<24&&Children<Track>(vertical).Single().IsDirectionReversed,
+            shot+" keeps vertical scrolling for multiline input");
+        editor.ScrollToHorizontalOffset(editor.ExtentWidth);
+        editor.UpdateLayout();
+        Assert(editor.HorizontalOffset>0&&horizontal.Value>0&&editor.VerticalOffset==0,shot+" can scroll right without moving down");
+    }
     static void TestJvmFlags(Mikohime gui,Panel area){
         Assert(Children<TextBlock>(area).Any(t=>t.Text=="Compiler   /   Advanced")&&
             Children<TextBlock>(area).Any(t=>t.Text.StartsWith("Leave these settings unchanged")),"compiler section identifies advanced flags");
@@ -1090,10 +1132,14 @@ internal class GuiTests {
         Assert(values["GUI_JVM_FLAGS"]=="-XX:FreqInlineSize=500 -XX:MaxInlineLevel=15 -XX:-UseSuperWord"&&
             !values.Keys.Any(k=>k.StartsWith("MIKO_FLAG_")),"only typed JVM arguments reach the backend");
         var scroll=(ScrollViewer)gui.w.FindName("Scroll");
-        scroll.ScrollToBottom();Shot(gui,"jvm-flags",1040,790);
+        Children<Button>(area).Single(b=>Equals(b.Content,"Edit custom flags")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Shot(gui,"jvm-flags",1040,790);
+        Assert(scroll.ScrollableHeight>0&&scroll.VerticalOffset==scroll.ScrollableHeight,"custom flags shortcut reaches the editor");
+        TestFlagScrolling(gui,area,"custom-scroll-classic");
         var theme=(Button)gui.w.FindName("Theme");
         theme.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         scroll.ScrollToBottom();Shot(gui,"jvm-flags-small",754,493);
+        TestFlagScrolling(gui,area,"custom-scroll-orbital");
         theme.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         gui.Show(1);gui.Show(2);
         Assert(gui.Prepare()["GUI_JVM_FLAGS"]==values["GUI_JVM_FLAGS"],"JVM overrides survive theme and page changes");
@@ -1116,6 +1162,130 @@ internal class GuiTests {
         Children<Button>(area).First(b=>b.Content as string=="Reset JVM flags to defaults").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert(!gui.Prepare().ContainsKey("GUI_JVM_FLAGS")&&gui.Prepare()["MIKO_LOW_CORE"]=="1"&&gui.Prepare()["MIKO_GC"]=="g1","flag reset preserves CPU mode and collector");
         gui.Reset();gui.Show(2);
+    }
+    static async Task TestCustomFlags(Mikohime gui,string path){
+        const string main="com.fs.starfarer.StarfarerLauncher";
+        const string start="# ----- Custom JVM flags -----",end="# ----- End custom JVM flags -----";
+        const string custom="-XX:MaxGCPauseMillis=10",prop="-Dexample.note=\"test #1 & more\"";
+        var area=(StackPanel)gui.w.FindName("Page");
+        Func<CheckBox> toggle=()=>Children<CheckBox>(area).Single(c=>
+            c.Content is TextBlock&&((TextBlock)c.Content).Text.StartsWith("Keep custom flags"));
+        Func<TextBox> editor=()=>Children<TextBox>(area).Single(c=>AutomationProperties.GetName(c)=="Custom JVM flags");
+        Action flip=()=>{var box=toggle();box.IsChecked=box.IsChecked!=true;box.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));};
+        string original=File.ReadAllText(path);
+        var edited=original.Replace(main,custom+" "+prop+" # -XX:+Ignored\r\n-XX:FreqInlineSize=500\r\n-javaagent:extra.jar\r\n"+main+"\r\n-Dafter=game");
+        File.WriteAllText(path,edited);
+        await gui.LoadGame(root,"");
+        gui.Show(2);
+        Assert(toggle().IsChecked==false,"custom JVM flag retention is opt-in");
+        await gui.BuildReview();
+        Assert(!SavedConfig.Arguments(gui.args).Contains(custom)&&!gui.args.Contains(start),"default preview omits unmanaged JVM arguments");
+        flip();
+        Assert(gui.proof==""&&gui.Prepare()["MIKO_KEEP_CUSTOM_FLAGS"]=="1","retention toggle invalidates the previous review");
+        ClickFlag(area,"FreqInlineSize");
+        gui.draft["MIKO_HEAP_MIB"]="5120";
+        gui.draft["MIKO_GC"]="shenandoah";
+        Shot(gui,"custom-flags");
+        await gui.BuildReview();
+        gui.Show(Mikohime.ReviewStep);
+        Shot(gui,"custom-flags-review");
+        Assert(File.ReadAllText(path)==edited&&gui.args.EndsWith(start+"\n"+custom+"\n"+prop+"\n"+end+"\n"+main),
+            "review migrates quoted and numeric JVM flags before the game class without changing the saved file");
+        Assert(gui.args.Contains("-Xmx5120m")&&!gui.args.Contains("-Xmx4096m")&&!gui.args.Contains("UseG1GC")&&
+            !gui.args.Contains("FreqInlineSize")&&!gui.args.Contains("extra.jar")&&!gui.args.Contains("Ignored")&&!gui.args.Contains("after=game"),
+            "preservation excludes managed flags, unchecked overrides, comments, agents and game arguments");
+        Assert(Children<TextBlock>(area).Any(t=>t.Text=="Custom flags being kept"),"review identifies retained custom flags");
+        await gui.Save();
+        var saved=File.ReadAllText(path);
+        Assert(saved.Replace("\r","").Trim()==gui.args,"the applied file matches the custom flag preview");
+        string note="  # My settings\r\n\r\n    -XX:+UseNUMA  # tuning\r\n";
+        File.WriteAllText(path,saved.Replace(end,note+end));
+        await gui.LoadGame(root,"");
+        gui.Show(2);
+        Assert(toggle().IsChecked==true,"keep custom flags is remembered for this game");
+        gui.draft["MIKO_HEAP_MIB"]="4096";
+        gui.draft["MIKO_GC"]="g1";
+        await gui.BuildReview();
+        var disk=File.ReadAllText(path);
+        File.WriteAllText(path,disk.Replace("UseNUMA","UseOther"));
+        try{await gui.Save();throw new Exception("stale custom flags were accepted");}
+        catch(SettingsChangedException){Assert(File.ReadAllText(path).Contains("UseOther"),"an outside edit blocks Apply with preservation enabled");}
+        File.WriteAllText(path,disk);
+        await gui.BuildReview();await gui.Save();
+        var second=File.ReadAllText(path);
+        Assert(second.Contains(note+end)&&second.Contains("-Xmx4096m")&&SavedConfig.Arguments(second).Count(s=>s==custom)==1,
+            "applying a heap change keeps custom comments, indentation and flags exactly once");
+        await gui.LoadGame(root,"");await gui.BuildReview();
+        Assert(second.Replace("\r","").Trim()==gui.args,"repeated reviews keep the custom section stable");
+        foreach(var bad in new[]{second.Replace(end,"-Xmx8g\r\n"+end),second.Replace(end,"")}){
+            File.WriteAllText(path,bad);await gui.LoadGame(root,"");
+            try{await gui.BuildReview();throw new Exception("invalid custom section accepted");}
+            catch(IOException ex){Assert(ex.Message.Contains("custom JVM flag")&&File.ReadAllText(path)==bad,"conflicts and damaged markers stop review without overwriting edits");}
+        }
+        File.WriteAllText(path,second);await gui.LoadGame(root,"");gui.Show(2);flip();
+        await gui.BuildReview();
+        Assert(!SavedConfig.Arguments(gui.args).Contains(custom)&&!gui.args.Contains(start)&&File.ReadAllText(path)==second,"opting out previews removal without writing");
+        await gui.Save();
+        var disabled=SavedConfig.Read(root);
+        Assert(!disabled.Info.Yes("Keep custom JVM flags")&&!disabled.Has(custom)&&
+            Directory.GetDirectories(BackupHistory.Folder(root,"Settings")).Any(dir=>File.ReadAllText(Path.Combine(dir,"Miko_Simple.txt"))==second),
+            "opting out saves a recoverable backup and clears the preference");
+        gui.Show(2);
+        Assert(editor().AcceptsReturn&&editor().Text==""&&!toggle().IsChecked.Value,"empty custom editor after opting out");
+        string typed="# Test & 100% !\r\n"+prop+"\r\n"+custom;
+        editor().Text=typed;
+        Assert(toggle().IsChecked==true&&!gui.Prepare().ContainsKey("MIKO_CUSTOM_TEXT")&&gui.Prepare().Get("GUI_JVM_FLAGS")=="",
+            "typing opts in and keeps custom text out of CMD variables and JVM probes");
+        gui.Show(1);gui.Show(2);
+        Assert(editor().Text==typed,"custom text survives navigation");
+        ((ScrollViewer)gui.w.FindName("Scroll")).ScrollToBottom();Shot(gui,"custom-editor");
+        await gui.BuildReview();
+        Assert(gui.args.Contains(typed.Replace("\r",""))&&!SavedConfig.Read(root).Has(custom),"typed flags are previewed before saving");
+        editor().Text="-Xmx8192m";
+        Assert(gui.proof=="","text edits invalidate review");
+        try{await gui.BuildReview();throw new Exception("heap through editor accepted");}
+        catch(IOException ex){Assert(ex.Message.Contains("-Xmx8192m")&&!Directory.GetFiles(root,"Miko_Custom.*.pending").Any(),
+            "managed flag rejected and temporary editor file cleaned up");}
+        editor().Text=typed;
+        await gui.BuildReview();await gui.Save();await gui.LoadGame(root,"");gui.Show(2);
+        Assert(editor().Text==typed&&toggle().IsChecked==true&&File.ReadAllText(path).Contains(start+"\r\n"+typed+"\r\n"+end),
+            "editor round trips quoted flags and comments inside markers");
+        editor().Clear();
+        await gui.BuildReview();await gui.Save();await gui.LoadGame(root,"");gui.Show(2);
+        Assert(toggle().IsChecked==true&&editor().Text==""&&File.ReadAllText(path).Contains(start+"\r\n"+end)&&
+            !SavedConfig.Read(root).Has(custom)&&!Directory.GetFiles(root,"*.pending").Any(),"clearing removes previous flags and leaves reusable markers");
+
+        string profiles=Path.Combine(root,@"starsector-core\profiles");
+        bool existed=Directory.Exists(profiles);
+        string beforeRecording=File.ReadAllText(path);
+        Func<string[]> recordings=()=>SavedConfig.Arguments(gui.args).Where(x=>x.StartsWith("-XX:StartFlightRecording")).ToArray();
+        gui.draft["MIKO_DIAGNOSTICS"]="0";
+        await gui.BuildReview();
+        Assert(recordings().Length==0,"disabling diagnostics does not migrate the built-in recording to custom flags");
+        editor().Text=recordingFlag;
+        await gui.BuildReview();
+        gui.Show(Mikohime.ReviewStep);
+        Assert(recordings().SequenceEqual(new[]{recordingFlag})&&!gui.args.Contains("diagnostics.jar")&&
+            Directory.Exists(profiles)==existed&&File.ReadAllText(path)==beforeRecording&&
+            Children<TextBlock>(area).Any(t=>t.Text.Contains(@"starsector-core\profiles")),
+            "custom JFR path is explained in Review without writing files or enabling frame diagnostics");
+        await gui.Save();await gui.LoadGame(root,"");gui.Show(2);
+        Assert(Directory.Exists(profiles)&&editor().Text==recordingFlag&&gui.Prepare()["MIKO_DIAGNOSTICS"]=="0",
+            "Apply creates the profiles folder and a custom JFR flag reopens independently of diagnostics");
+        gui.draft["MIKO_DIAGNOSTICS"]="1";
+        await gui.BuildReview();
+        Assert(gui.args.Contains("diagnostics.jar")&&recordings().SequenceEqual(new[]{recordingFlag}),
+            "frame and OpenAL diagnostics use one custom recording");
+        await gui.Save();await gui.LoadGame(root,"");gui.Show(2);
+        Assert(gui.Prepare()["MIKO_DIAGNOSTICS"]=="1"&&editor().Text==recordingFlag,"reopening retains both diagnostics and custom output");
+        editor().Text=recordingFlag+"\r\n"+recordingFlag;
+        try{await gui.BuildReview();throw new Exception("duplicate JFR accepted");}
+        catch(IOException ex){Assert(ex.Message.Contains("only one custom"),"duplicate custom recording settings have a clear error");}
+        editor().Clear();
+        await gui.BuildReview();
+        Assert(recordings().Length==1&&recordings()[0].Contains("jdk.Compilation#threshold")&&!gui.args.Contains(recordingFlag),
+            "clearing custom JFR restores the built-in recording when diagnostics are on");
+        await gui.Save();
     }
     static async Task TestShenandoah(Mikohime gui,string path){
         var area=(StackPanel)gui.w.FindName("Page");
@@ -1331,6 +1501,13 @@ internal class GuiTests {
         var reloaded=SavedConfig.Read(root);
         Assert(reloaded.Logging=="Minimal"&&reloaded.Heap("-Xmx")==4096&&reloaded.Background=="gamma","one-setting edit persisted without resetting others");
     }
+    static bool ValidTrial(PerfProbe.Sample s){
+        bool valid=s.Rate>0&&s.P99>0&&s.P999>=s.P99&&s.PeakHeap>0&&
+            (Double.IsNaN(s.Cycles)||s.Cycles>0)&&
+            (Double.IsNaN(s.Pause)?Double.IsNaN(s.PauseTotal):s.Pause>=0&&s.PauseTotal>=s.Pause&&s.Cycles>0);
+        if(!valid||Double.IsNaN(s.Pause))Log("Trial diagnostic\r\n"+s.Diagnostic);
+        return valid;
+    }
     static async Task TestPerf(Mikohime gui,string session){
         var folder=Path.Combine(output,"Perf Test");
         var core=Path.Combine(folder,"starsector-core",session);
@@ -1350,6 +1527,13 @@ internal class GuiTests {
         Assert(button("Read recording").IsEnabled&&String.IsNullOrEmpty(gui.RecordingPicker(false).InitialDirectory),"standalone recording viewer does not require a game folder");
         gui.game=folder;
         gui.scan=new Snapshot("@DATA|JavaPath|Test Java 28\n@DATA|JavaVersion|28\n@JAVA|Test Java 28|28|28-test");
+        gui.Reset();gui.Show(Mikohime.PerfPage);
+        gui.draft["MIKO_GC"]="g1";gui.draft["MIKO_LOW_CORE"]="1";
+        gui.draft["MIKO_FLAG_ShenandoahMinFreeThreshold"]="1";gui.draft["MIKO_FLAG_ShenandoahMinFreeThreshold_VALUE"]="25";
+        gui.draft["MIKO_FLAG_ConcGCThreads"]="1";gui.draft["MIKO_FLAG_ConcGCThreads_VALUE"]="2";
+        string validation;
+        Assert(gui.ProfileOverrides("g1",true,out validation)==""&&gui.ProfileOverrides("shenandoah",true,out validation)=="-XX:ShenandoahMinFreeThreshold=25"&&
+            gui.ProfileOverrides("g1",false,out validation)=="-XX:ConcGCThreads=2","candidate GC and CPU profiles include dormant overrides exactly when enabled");
         gui.Reset();gui.Show(Mikohime.PerfPage);
         var original=gui.draft.ToArray();
         var files=Directory.GetFiles(folder,"*",SearchOption.AllDirectories).ToArray();
@@ -1378,8 +1562,7 @@ internal class GuiTests {
         Assert(!gui.busy&&gui.perfResults.Count==0&&gui.proof=="reviewed","cancel discards unfinished results");
         click(action);await gui.perfReady;
         foreach(var row in gui.perfResults){
-            Assert(row.Error==null&&row.Runs.Count==1&&row.Runs[0].Rate>0&&row.Runs[0].P99>0&&row.Runs[0].Pause>0,
-                "measured "+row.Key+" with an observed pause "+row.Error);
+            Assert(row.Error==null&&row.Runs.Count==1&&ValidTrial(row.Runs[0]),"measured "+row.Key+" with valid timing and GC counters "+row.Error);
         }
         Assert(gui.perfResults.Count==3&&gui.draft.SequenceEqual(original)&&gui.proof=="reviewed","measurements never alter the draft");
         Shot(gui,"perf-results");
@@ -1405,8 +1588,12 @@ internal class GuiTests {
         click(button("Compare JVM flags"));
         choice(1).SelectedIndex=0;
         click(action);await gui.perfReady;
-        Assert(gui.perfResults.Count==4&&gui.perfResults.All(r=>r.Error==null&&r.Runs.Count==1&&r.Runs[0].P999>=r.Runs[0].P99&&
-            r.Runs[0].Cycles>0&&r.Runs[0].PauseTotal>=r.Runs[0].Pause&&r.Runs[0].PeakHeap>0),"measured baseline, combined and separate flags with extended metrics");
+        foreach(var row in gui.perfResults){
+            if(row.Error!=null)Log("Flag trial error "+row.Error);
+            foreach(var s in row.Runs)Log(String.Format("Flag metrics p99={0} p999={1} cycles={2} peakPause={3} totalPause={4} heap={5}",s.P99,s.P999,s.Cycles,s.Pause,s.PauseTotal,s.PeakHeap));
+        }
+        Assert(gui.perfResults.Count==4&&gui.perfResults.All(r=>r.Error==null&&r.Runs.Count==1&&ValidTrial(r.Runs[0])),
+            "measured baseline, combined and separate flags with extended metrics");
         Assert(gui.Prepare()["GUI_JVM_FLAGS"]==draftFlags,"flag trials leave draft alone");
         Shot(gui,"perf-flags",1060,980);
         click(Children<Button>(area).Single(b=>AutomationProperties.GetName(b)=="LoopUnrollLimit=120 Use in draft"));
@@ -1496,6 +1683,9 @@ internal class GuiTests {
         var times=files.Select(File.GetLastWriteTimeUtc).ToArray();
         string valid=Path.Combine(dir,"tuned test.jfr");
         var run=PerfProbe.AnalyzeLoading(Path.Combine(game,@"Test Java 28\bin\java.exe"),valid,System.Threading.CancellationToken.None);
+        var early=PerfProbe.AnalyzeLoading(Path.Combine(game,@"Test Java 28\bin\java.exe"),Path.Combine(output,session+" before.jfr"),System.Threading.CancellationToken.None);
+        Assert(early.Get("reachedTitle")=="true"&&early.Get("gcPauseMs")==""&&early.Get("heapPeak")=="","GC before the loading marker excluded from startup measurements");
+        Assert(early.Number("throwables")>=17&&early.Number("throwables")<2000,"startup exceptions measured from in-window samples only");
         Assert(run.Get("reachedTitle")=="true"&&ProfileHistory.Value(run,"total")>0&&ProfileHistory.Value(run,"mods")>0,"startup and plugin elapsed time preserved independently");
         Assert(run.Get("plugin0")=="testmod.ExamplePlugin"&&run.Number("pluginSamples")>0&&run.Get("plugins").Contains("ExamplePlugin"),"plugin outside com.tidal identified from actual JFR CPU samples");
         Assert(run.Get("advanced").Contains("LOCK CONTENTION")&&run.Get("advanced").Contains("GC, JIT")&&run.Get("loading").Contains("SOUND DECODE"),"all report sections available");
@@ -1538,6 +1728,14 @@ internal class GuiTests {
         File.WriteAllLines(legacy,new[]{"key,file,recorded,list,build,reachedTitle,otherCpuPct,total,window,specs,rules,textures,mods,waitStreamer,soundEnd,throwables,allocGiB,gcPauseMs,myCodePct",
             "old,old.jfr,2026-01-01,default,patched,true,10,12,1,2,3,4,5,0,7,8,9,10,11"});
         Assert(ProfileHistory.Read(legacy).Single().Get("markers")=="legacy","import original LoadProfile columns as a separate marker group");
+        foreach(var prefix in new[]{"-","+","=","@","'=","  -"}){
+            var item=new Fields{{"key",prefix+"run@1"},{"file",prefix+"run.jfr"},{"list",prefix+"list"},{"build","+old"}};
+            ProfileHistory.Merge(prefs,new[]{item});
+            item["build"]="=new";
+            ProfileHistory.Merge(prefs,new[]{item});
+            var row=ProfileHistory.Read(history).Single(x=>x.Get("list")==item.Get("list"));
+            Assert(item.All(k=>row.Get(k.Key)==k.Value),"spreadsheet escaping preserves recording identity for "+prefix);
+        }
         Assert(gui.draft.SequenceEqual(original)&&times.SequenceEqual(files.Select(File.GetLastWriteTimeUtc))&&!File.Exists(Path.Combine(dir,"history.csv")),"profiling and history leave game settings and recordings untouched");
     }
     static async Task TestCustomJava(Mikohime gui,string exe,string major){
@@ -1685,11 +1883,238 @@ internal class GuiTests {
         Assert(!Children<TextBlock>(area).Any(t=>t.Text.Contains("save the new paths"))&&!gui.warnings.Contains("missing or")&&
             gui.args==File.ReadAllText(Path.Combine(folder,"Miko_Simple.txt")).Replace("\r","").Trim(),"reopen reproduces saved launcher without stale warnings");
     }
+    static void TestPrepatcher(Mikohime gui,string fixture){
+        string game=Directory.CreateDirectory(Path.Combine(output,"PP-"+Guid.NewGuid().ToString("N").Substring(0,8))).FullName;
+        string folder=fixture==null?"Prepatcher test":"StarsectorPrepatcher-0.25.0-rc1";
+        string mod=Path.Combine(game,"mods",folder),path=Path.Combine(mod,"prepatcher.properties");
+        Directory.CreateDirectory(Path.Combine(mod,"profiles"));
+        string baseText="# user settings\r\nenabled=true\r\n  patch.followDefaultAudioDevice = true   # audio\npatch.zstdSaveCompression=true\r\nsaveLoad.progressHz=15\r\npatch.marketScheduler=true\r\n";
+        if(fixture==null){
+            File.WriteAllText(path,baseText,new System.Text.UTF8Encoding(true));
+            File.WriteAllText(Path.Combine(mod,"profiles","aggressive.properties"),baseText);
+            File.WriteAllText(Path.Combine(mod,"profiles","safe.properties"),baseText.Replace("patch.marketScheduler=true","patch.marketScheduler=false"));
+            File.WriteAllText(Path.Combine(mod,"profiles","debug.properties"),baseText+"fastForward.metrics=true\n");
+        }else{
+            // Only read the four input files. All saves target a fresh, isolated copy.
+            File.Copy(Path.Combine(fixture,"prepatcher.properties"),path);
+            foreach(string preset in PrepatcherConfig.Presets){
+                string relative=@"profiles\"+preset.ToLowerInvariant()+".properties";
+                File.Copy(Path.Combine(fixture,relative),Path.Combine(mod,relative));
+            }
+        }
+        byte[] original=File.ReadAllBytes(path);
+        var config=new PrepatcherConfig(game,folder);
+        Assert(config.Profile=="Aggressive"&&!config.Dirty&&config.Profiles.Count==3,"installed profile matches the file contents");
+        Assert(config.Save()==""&&!Directory.Exists(Path.Combine(game,"mikohime")),"unchanged settings do not create backups");
+        foreach(string preset in new[]{"Debug","Safe","Aggressive"}){
+            config.Choose(preset);
+            Assert(config.Profile==preset&&config.Values.Count==config.Profiles[preset].Values.Count,"profile matches its own keys "+preset);
+            if(fixture!=null)Assert(config.Values.Keys.All(PrepatcherHelp.Known),"labels for every installed "+preset+" option");
+            Assert(original.SequenceEqual(File.ReadAllBytes(path)),"profile changes are drafts "+preset);
+        }
+        Assert(!config.Dirty,"returning to original preset clears pending changes");
+        var area=(StackPanel)gui.w.FindName("Page");
+        var save=(Button)gui.w.FindName("Primary");
+        gui.game=game;gui.scan.Patch.Clear();
+        gui.Show(Mikohime.PrepatcherPage);Shot(gui,"prepatcher-missing");
+        Assert(Children<TextBlock>(area).Any(t=>t.Text=="No usable Prepatcher installation"),"missing installation opens Downloads guidance");
+        gui.scan.Patch.Add(new[]{"@PATCH",folder,"0.25.0"});
+        gui.draft["MIKO_PREPATCHER"]="1";gui.draft["GUI_PATCH"]=folder;
+        Action<string> click=label=>Children<Button>(area).Single(b=>Equals(b.Content,label)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        gui.Show(3);Shot(gui,"prepatcher-shortcut");
+        click("Prepatcher settings");Shot(gui,"prepatcher",995,834);
+        Assert(gui.page==Mikohime.PrepatcherPage&&!save.IsEnabled,"Mods shortcut opens clean file");
+        Func<string,TextBox> input=key=>Children<TextBox>(area).Single(b=>AutomationProperties.GetName(b)==key);
+        Func<string,CheckBox> toggle=key=>Children<CheckBox>(area).Single(b=>AutomationProperties.GetName(b)==key);
+        click("Debug");Shot(gui,"prepatcher-debug",954,718);
+        Assert(save.IsEnabled&&original.SequenceEqual(File.ReadAllBytes(path)),"profile in GUI enables explicit save only");
+        string search="Search Prepatcher settings";
+        input(search).Text="fastForward.metrics";Shot(gui,"prepatcher-match",954,740);
+        Assert(toggle("fastForward.metrics").IsChecked==true,"search finds Debug toggles");
+        input(search).Text="SaveLoad.progressHz";Shot(gui,"prepatcher-number",754,493);
+        input("saveLoad.progressHz").Text="bad";
+        Assert(!save.IsEnabled,"invalid numeric entry blocks saving");
+        input("saveLoad.progressHz").Text="24";Assert(save.IsEnabled,"valid numeric entry accepted");
+        click("Clear");Shot(gui,"prepatcher-general",1024,840);
+        var audio=toggle("patch.followDefaultAudioDevice");
+        audio.IsChecked=false;audio.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        gui.Show(1);gui.Show(Mikohime.PrepatcherPage);Shot(gui,"prepatcher-custom",1024,850);
+        Assert(toggle("patch.followDefaultAudioDevice").IsChecked==false&&input("saveLoad.progressHz").Text=="24"&&
+            original.SequenceEqual(File.ReadAllBytes(path)),"manual edits survive navigation without saving");
+        ((Button)gui.w.FindName("Theme")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Shot(gui,"prepatcher-orbital",940,800);
+        var scroll=(ScrollViewer)gui.w.FindName("Scroll");
+        scroll.ScrollToBottom();Shot(gui,"prepatcher-tools",754,493);
+        Assert(scroll.ExtentWidth<=scroll.ViewportWidth+1,"compact controls fit the editor");
+        config.Values["patch.followDefaultAudioDevice"]="false";
+        string backup=config.Save();
+        Assert(File.ReadAllBytes(Path.Combine(backup,"prepatcher.properties")).SequenceEqual(original),"backup is byte identical to original");
+        if(fixture==null)Assert(File.ReadAllText(path)==baseText.Replace(" = true"," = false")&&File.ReadAllBytes(path)[0]==239,
+            "editing preserves comments, whitespace, mixed line endings and BOM");
+        var edited=File.ReadAllBytes(path);
+        config=new PrepatcherConfig(game,folder);config.Restore(config.Backups().First());
+        Assert(config.Dirty&&edited.SequenceEqual(File.ReadAllBytes(path)),"restore is a draft");
+        config.Save();
+        Assert(original.SequenceEqual(File.ReadAllBytes(path))&&config.Backups().Length==2,"restore is exact and recoverable");
+        File.AppendAllText(path,"\r\n# preserve this\r\nfuture.testKey=true\r\ncustom.path=two\\\r\n  lines\r\n");
+        config.Values["enabled"]="false";
+        try{config.Save();throw new Exception("overwrote outside change");}
+        catch(IOException ex){Assert(ex.Message.Contains("outside Mikohime")&&config.Backups().Length==2,"external edit blocks save without a new backup");}
+        foreach(string name in new[]{"Debug","Safe","Aggressive"}){
+            config=new PrepatcherConfig(game,folder);
+            config.Choose(name);config.Save();
+            var read=new PrepatcherConfig(game,folder);
+            Assert(read.Values.Count==read.Profiles[name].Values.Count+1&&read.Values["future.testKey"]=="true"&&
+                read.Profiles[name].Values.All(p=>read.Values[p.Key]==p.Value)&&File.ReadAllText(path).Contains("custom.path=two\\\r\n  lines"),
+                name+" saved with only its own preset fields plus unmanaged settings");
+        }
+        Assert(config.Backups().Length==3&&!Directory.GetFiles(mod,"*.pending").Any(),"three backups retained and no pending files");
+        Directory.CreateDirectory(Path.Combine(mod,"logs"));
+        File.WriteAllText(Path.Combine(mod,"logs","prepatcher.log"),"fixture log");
+        Assert(config.ReadLog()=="fixture log","reads the selected installation log");
+        string other=Path.Combine(game,"mods","Second");
+        Directory.CreateDirectory(other);File.WriteAllText(Path.Combine(other,"prepatcher.properties"),"enabled=false\nother.flag=5\n");
+        gui.scan.Patch.Add(new[]{"@PATCH","Second","0.24.1"});
+        gui.Show(Mikohime.PrepatcherPage);Shot(gui,"prepatcher-multiple");
+        Children<ComboBox>(area).First().SelectedIndex=2;Shot(gui,"prepatcher-second");
+        Assert(toggle("enabled").IsChecked==false&&gui.draft["GUI_PATCH"]==folder,"switching installations leaves the launch selection untouched");
+        var second=new PrepatcherConfig(game,"Second");
+        Assert(second.Profiles.Count==0&&second.Backups().Length==0&&second.Kind("other.flag")=="integer","older or unofficial install without profiles stays editable and isolated");
+        second.Values["enabled"]="true";second.Save();
+        gui.Show(Mikohime.PrepatcherPage);Shot(gui,"prepatcher-restore-menu");
+        click("Restore backup");Shot(gui,"prepatcher-restore-preview");
+        Assert(toggle("enabled").IsChecked==false&&save.IsEnabled&&new PrepatcherConfig(game,"Second").Values["enabled"]=="true",
+            "restoring through the GUI previews the selected backup without writing it");
+        gui.Show(7);Shot(gui,"prepatcher-downloads");click("Prepatcher settings");
+        Assert(gui.page==Mikohime.PrepatcherPage,"Downloads links to Prepatcher settings");
+        var plain=new PatchDocument(System.Text.Encoding.UTF8.GetBytes("# Preserve formatting\nalpha : 1\nbeta value\n"));
+        Assert(plain.Values["alpha"]=="1"&&plain.Values["beta"]=="value"&&plain.Render(plain.Values).SequenceEqual(plain.Bytes),
+            "colon and whitespace properties round trip intact");
+        try{new PatchDocument(System.Text.Encoding.UTF8.GetBytes("duplicate=true\nduplicate=false\n"));throw new Exception("ambiguous options accepted");}
+        catch(IOException){Assert(true,"duplicate keys cannot silently overwrite one another");}
+        try{new PrepatcherConfig(game,"..");throw new Exception("bad folder accepted");}
+        catch(IOException){Assert(true,"rejects paths outside mods");}
+    }
+    static string FixtureHash(string path){
+        using(var sha=System.Security.Cryptography.SHA256.Create())
+            return BitConverter.ToString(sha.ComputeHash(File.ReadAllBytes(path))).Replace("-","");
+    }
+    static void TestRecovery(string root){
+        string dir=Directory.CreateDirectory(Path.Combine(root,".configure_me.lock")).FullName;
+        var owner=Path.Combine(dir,"owner.pid");
+        File.WriteAllText(Path.Combine(dir,"owner.txt"),"legacy lock");
+        try{Recovery.Run(root);throw new Exception("initializing lock removed");}
+        catch(IOException){Assert(Directory.Exists(dir),"recent lock without a PID retained");}
+        Directory.SetLastWriteTimeUtc(dir,DateTime.UtcNow.AddMinutes(-5));
+        Assert(Recovery.Needed(root),"old PID-less lock offers recovery");
+        Recovery.Run(root);
+        Assert(File.ReadAllText(Path.Combine(Directory.GetDirectories(root,".miko-abandoned-*").Single(),"owner.txt"))=="legacy lock","legacy lock preserved outside active setup path");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(owner,System.Diagnostics.Process.GetCurrentProcess().Id.ToString());
+        try{Recovery.Run(root);throw new Exception("active owner removed");}
+        catch(IOException){Assert(File.Exists(owner),"active setup lock retained");}
+        File.WriteAllText(owner,Int32.MaxValue.ToString());
+        string journal=Directory.CreateDirectory(Path.Combine(root,".miko-recovery")).FullName;
+        var simple=Path.Combine(root,"Miko_Simple.txt");
+        string prior=Path.Combine(journal,"0.old"),rouge=Path.Combine(root,"Miko_Rouge.bat");
+        File.WriteAllText(prior,"prior launcher");
+        string hash=FixtureHash(simple);
+        File.WriteAllLines(Path.Combine(journal,"ready"),new[]{FixtureHash(prior)+" "+hash,"- "+hash,"- "+hash,"- "+hash,"- "+hash});
+        File.WriteAllText(rouge,"unreviewed edit");
+        Assert(Recovery.Needed(root),"abandoned writer and interrupted save offer recovery");
+        try{Recovery.Run(root);throw new Exception("rollback overwrote an external edit");}
+        catch(IOException){Assert(File.ReadAllText(rouge)=="unreviewed edit"&&FixtureHash(simple)==hash&&Directory.Exists(journal)&&!Directory.Exists(dir),"recovery preflights every target before rollback");}
+        File.Delete(rouge);
+        Recovery.Run(root);
+        Assert(!Recovery.Needed(root)&&File.ReadAllText(simple)=="prior launcher","embedded recovery restores prior bytes and releases locks without installed scripts");
+    }
+    static void VramPayload(string folder){
+        foreach(string name in new[]{@"jars\VOpt.jar",@"jars\GameFunctions.jar",@"bin\DDSCreator.exe"}){
+            var path=Path.Combine(folder,name);
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllText(path,"fixture");
+        }
+    }
+    static async Task TestNative(){
+        string folder=Directory.CreateDirectory(Path.Combine(output,"Native-"+Guid.NewGuid().ToString("N"))).FullName;
+        File.WriteAllText(Path.Combine(folder,"starsector.exe"),"");
+        string core=Directory.CreateDirectory(Path.Combine(folder,"starsector-core")).FullName;
+        string mods=Directory.CreateDirectory(Path.Combine(folder,"mods")).FullName;
+        string dep=Directory.CreateDirectory(Path.Combine(mods,"Dependent")).FullName;
+        File.WriteAllText(Path.Combine(mods,"enabled_mods.json"),"{\"enabledMods\":[\"dep\",\"dep\",\"missing\"]}");
+        File.WriteAllText(Path.Combine(dep,"mod_info.json"),"{\"id\":\"dep\",\"dependencies\":[{\"id\":\"starsector_prepatcher\"},{\"id\":\"afap\"},{\"id\":\"VramOptimizer\"}]}");
+        var cache=Directory.CreateDirectory(Path.Combine(dep,"cache")).FullName;
+        File.WriteAllBytes(Path.Combine(cache,"generated"),new byte[1048576]);
+        File.WriteAllBytes(Path.Combine(dep,"asset"),new byte[1048576]);
+        File.WriteAllBytes(Path.Combine(dep,"mod.log.1"),new byte[1048576]);
+        File.WriteAllText(Path.Combine(core,"miko-heap.log"),"4096M->2048M 3G->2G");
+        string jdk=Environment.GetEnvironmentVariable("MIKO_JDK28");
+        var args=new Fields{{"GUI_EXTRA",jdk},{"GUI_SELECTED",jdk}};
+        var first=new Snapshot(await Engine.Run(folder,"scan",args));
+        var brokenJar=Path.Combine(core,"fr-resource-cache-agent.jar");
+        File.WriteAllText(brokenJar,"incomplete");
+        var broken=new Snapshot(await Engine.Run(folder,"scan",args));
+        Assert(!broken.Yes("ResourceCacheAvailable")&&broken.Yes("ResourceCacheFilesPresent")&&broken.Get("ResourceCacheRepair")==FixtureHash(brokenJar).ToUpperInvariant(),"broken cache excluded and fingerprinted for repair");
+        File.Delete(brokenJar);
+        FixtureJar(brokenJar,"0.6.1","unrelated.Agent");
+        Assert(!NativeScan.CacheAgent(brokenJar),"unrelated JAR cannot be enabled as FR Resource Cache");
+        File.Delete(brokenJar);
+        Assert(first.Java.Count==1&&first.Get("JavaVersion")=="28","native offline scan finds selected JDK without a CMD or helper script");
+        Assert(!first.Yes("AFAPFilesPresent")&&!first.Yes("PrepatcherFilesPresent")&&!first.Yes("VramOptimizerFilesPresent"),"only the root ID counts as an installed component");
+        Assert(first.Get("HeapEvidence").Contains("mods 2 matched 1, assets 1 MiB, prior GC peak 4096 MiB, demand 5120 MiB"),"native heap demand excludes caches and rotated logs and deduplicates IDs");
+        var hardware=Hardware.Session.Value;
+        File.WriteAllText(Path.Combine(core,"miko-heap.log"),"");
+        File.WriteAllBytes(Path.Combine(dep,"asset"),new byte[2097152]);
+        var second=new Snapshot(await Engine.Run(folder,"scan",args));
+        Assert(Object.ReferenceEquals(hardware,Hardware.Session.Value)&&second.Get("HeapEvidence").Contains("assets 2 MiB, prior GC peak 0 MiB"),"rescans refresh files while reusing stable hardware data");
+        Assert(!File.Exists(Path.Combine(folder,"Miko_Simple.txt"))&&!Directory.Exists(Path.Combine(folder,"mikohime")),"scans do not provision anything");
+        Directory.CreateDirectory(Path.Combine(folder,".configure_me.lock"));
+        try{await Engine.Run(folder,"scan",args);throw new Exception("ignored active writer");}
+        catch(IOException){Assert(Directory.Exists(Path.Combine(folder,".configure_me.lock")),"an active writer blocks discovery without losing its lock");}
+        Directory.Delete(Path.Combine(folder,".configure_me.lock"));
+        string partial=Directory.CreateDirectory(Path.Combine(mods,"A incomplete")).FullName;
+        string valid=Directory.CreateDirectory(Path.Combine(mods,"Z complete")).FullName;
+        File.WriteAllText(Path.Combine(partial,"mod_info.json"),"{\"id\":\"VramOptimizer\"}");
+        var snapshot=new Snapshot(await Engine.Run(folder,"scan",args));
+        Assert(!snapshot.Yes("VramOptimizerAvailable")&&snapshot.Yes("VramOptimizerFilesPresent"),"VRAM metadata alone needs review");
+        File.Copy(Path.Combine(partial,"mod_info.json"),Path.Combine(valid,"mod_info.json"));
+        VramPayload(valid);
+        snapshot=new Snapshot(await Engine.Run(folder,"scan",args));
+        Assert(snapshot.DdsCreatorPath(folder)==Path.Combine(valid,@"bin\DDSCreator.exe"),"an incomplete folder cannot mask DDSCreator");
+        VramPayload(partial);
+        snapshot=new Snapshot(await Engine.Run(folder,"scan",args));
+        Assert(snapshot.Number("VramOptimizerCandidates")==2&&!snapshot.Yes("VramOptimizerAvailable")&&snapshot.DdsCreatorPath(folder)=="","duplicate installations do not select an arbitrary DDSCreator");
+        string simple=Path.Combine(folder,"Miko_Simple.txt");
+        File.WriteAllText(simple,"com.fs.starfarer.StarfarerLauncher");
+        const string external=@"C:\Old JDK\bin\javaw.exe";
+        Assert(GameActivity.Matches(folder,external,()=>"javaw.exe \"@"+simple+"\"")&&
+            !GameActivity.Matches(folder,external,()=>"javaw.exe @Miko_Simple.txt")&&
+            !GameActivity.Matches(folder,external,()=>"javaw.exe -jar idea.jar \"@"+simple+"\"")&&
+            !GameActivity.Matches(folder,external,()=>"javaw.exe \"@"+simple+".other\""),"external JDK detection follows exact absolute game arguments after switching Java");
+        TestRecovery(folder);
+        string file=Path.Combine(dep,"afap.properties");
+        File.WriteAllText(file,"# preserve this\r\nenabled=false\r\nenabled=true\r\ncompressionLevel=22\r\n");
+        var row=AfapSettings.Row(dep,"Dependent","dev").Split('|');
+        Assert(row[3]=="true"&&row[7]=="22","AFAP reads the last duplicate key and maximum compression level");
+        var initial=File.ReadAllBytes(file);
+        File.AppendAllText(file,"# external change");
+        try{AgentSettings.Commit(folder,file,initial,new byte[0],file+".bak","conflict");throw new Exception("stale agent settings accepted");}
+        catch(IOException e){Assert(e.Message=="conflict"&&!File.Exists(file+".bak")&&File.ReadAllText(file).Contains("# external change"),"external agent edits survive a stale save");}
+        var current=File.ReadAllBytes(file);
+        AgentSettings.Commit(folder,file,current,current,file+".bak","conflict");
+        Assert(!File.Exists(file+".bak"),"unchanged agent settings create no backup");
+        AgentSettings.Commit(folder,file,current,initial,file+".bak","conflict");
+        Assert(File.ReadAllBytes(file+".bak").SequenceEqual(current)&&File.ReadAllBytes(file).SequenceEqual(initial),"agent replacement preserves exact previous bytes");
+        var options=JvmOptions.Catalog();
+        Assert(options.Length==20&&options.Select(x=>x.Name).Distinct().Count()==20&&options.All(x=>x.Argument(x.Example)!=null),"shared JVM catalog has valid examples and unique switches");
+    }
     static async Task Test(){
         var argv=Environment.GetCommandLineArgs();
+        if(argv.Contains("--native")){await TestNative();return;}
         if(argv.Contains("--consent")){await TestConsent();return;}
         if(argv.Contains("--theme")){await TestTheme(Path.Combine(output,"Theme "+Guid.NewGuid().ToString("N")));return;}
         var gui=new Mikohime(Path.Combine(output,"Test Preferences"));var screen=(Grid)gui.w.Content;
+        if(argv.Contains("--prepatcher")){TestPrepatcher(gui,argv.Length>2?argv.Last():null);return;}
         // Consent is local to this test window. Only the explicit live tests use HTTP.
         if(!argv.Any(a=>a=="--updates-live"||a=="--all-live"||a=="--live-versions"))
             gui.releases.Read=url=>Task.FromResult<string>(null);
@@ -1741,6 +2166,9 @@ internal class GuiTests {
         Children<ComboBox>(area).First().SelectedIndex=2;
         Assert(!gui.Prepare().ContainsKey("MIKO_GC"),"Java 17 ignores Java 28 options");
         gui.Show(0);Shot(gui,"home");Log("PASS all WPF pages");
+        var quoted=SavedConfig.Arguments("-Xmx4g -Dnote='my -Xmx8g # example' -Dother=\"a \\\" -Xmx1g b\"");
+        Assert(quoted.Length==3&&new SavedConfig{Options=quoted}.Heap("-Xmx")==4096,
+            "quoted custom property values cannot change the detected heap");
         if(Environment.GetCommandLineArgs().Contains("--views"))return;
         TestImport();
         Assert(Path.GetFileName(root)=="Game Test" && new FileInfo(Path.Combine(root,"starsector.exe")).Length==0,"isolated fixture");
@@ -1786,6 +2214,7 @@ internal class GuiTests {
         Assert(!Directory.Exists(Path.Combine(root,".configure_me.lock"))&&!Directory.GetFiles(root,"*.pending").Any(),"transaction cleanup");
         Shot(gui,"complete");
         await TestReopen(path);
+        await TestCustomFlags(gui,path);
         await gui.LoadGame(root,"");
         await TestShenandoah(gui,path);
         string releases=Environment.GetEnvironmentVariable("MIKO_TEST_RELEASES");
@@ -1814,6 +2243,10 @@ internal class GuiTests {
                 Assert(gui.scan.DdsCreatorPath(root)==Path.Combine(renamed,"bin","DDSCreator.exe")&&Children<Button>(area).Any(b=>(b.Content as string)=="Open DDSCreator"&&b.IsEnabled),"DDSCreator follows the actual VRAM Optimizer folder");
             }finally{Directory.Move(renamed,vram);}
             await Engine.Run(root,"Import_AFAP",new Fields{{"GUI_ARCHIVE",Directory.GetFiles(releases,"AFAP-*.zip").Single()}});
+            await Engine.Run(root,"Import_AFAP",new Fields{{"GUI_ARCHIVE",Directory.GetFiles(releases,"AFAP-*.zip").Single()}});
+            string history=BackupHistory.Folder(root,"Components");
+            Assert(Directory.GetDirectories(history,"AFAP-*").Any(dir=>!dir.EndsWith(".pending")&&File.Exists(Path.Combine(dir,@"mods\AFAP\agent\AFAPAgent.jar")))&&
+                !Directory.GetDirectories(root,"afap-backup-*").Any(),"AFAP upgrades use managed component history");
             await gui.RefreshInstalled("Import_AFAP");
             var afap=gui.scan.Afap.Single();
             if(afap[3]!="true"){

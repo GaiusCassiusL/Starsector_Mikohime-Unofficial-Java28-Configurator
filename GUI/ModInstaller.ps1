@@ -9,39 +9,19 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 . "$PSScriptRoot\Release.ps1"
 . "$PSScriptRoot\ComponentPresence.ps1"
 
-# The pinned hashes also allow importing these exact stable releases offline.
-$catalog=@{
-    FastRendering=@{Repo='Halke1986/starsector-render';Label='Fast Rendering';File='fast_rendering_v{0}.zip';Folder='fast_rendering_v{0}';Limit=16MB
-        Version='1.0.10';Hash='AE26BCB62645686741CD39F1A466409C550A49E3F804C2F55DB302A8E825C55D';Keep='fr.vmparams'}
-    Prepatcher=@{Repo='cyrrp/StarsectorPrepatcher';Label='Starsector Prepatcher';File='StarsectorPrepatcher-{0}.zip';Folder='StarsectorPrepatcher';Limit=64MB
-        Version='0.24.2';Hash='18EFED0DD1CDE42E4EB4C3781E2E07D38A4602166DECDE0DC35C7CEE6F8A48F8';Id='starsector_prepatcher';Keep='prepatcher.properties'}
-    VramOptimizer=@{Repo='DeCEll-1/VramOptimizer';Label='VRAM Optimizer';File='VramOptimizer-win-x64-sc.zip';Folder='VramOptimizer';Limit=160MB
-        Version='1.0.51';Hash='332AE52BFBECF041E1FE339BD57BFFCA01894423051F2E0F47A6801990B48029';Id='VramOptimizer';Keep='data/config/settings.json'}
-}
-$spec=$catalog[$Component]
+$spec=$script:MikoCatalog[$Component]
 $game=$PWD.Path
-function Get-Digest([string]$path){
-    $sha=[Security.Cryptography.SHA256]::Create()
-    try{
-        $s=[IO.File]::OpenRead($path)
-        try{[BitConverter]::ToString($sha.ComputeHash($s)).Replace('-','')}finally{$s.Dispose()}
-    }finally{$sha.Dispose()}
-}
 function Receive-VerifiedZip([string]$path){
     if($Mode -eq 'Import'){
         $source=Get-Item -LiteralPath $env:GUI_ARCHIVE
         if($source.PSIsContainer -or $source.Length -lt 1 -or $source.Length -gt $spec.Limit){throw 'Invalid archive size.'}
         [IO.File]::Copy($source.FullName,$path)
-        $hash=Get-Digest $path
-        if($hash -eq $spec.Hash){return $spec.Version}
+        if((Get-Digest $path) -eq $spec.Hash){return $spec.Version}
         $release=Get-StableRelease $spec
+        Confirm-MikoArchive $path $release
     }else{
         $release=Get-StableRelease $spec
-        Receive-MikoArchive -Uri $release.Url -OutFile $path -TimeoutSec 120 -MaxBytes $release.Size
-        $hash=Get-Digest $path
-    }
-    if($hash -ne $release.Hash -or (Get-Item -LiteralPath $path).Length -ne $release.Size){
-        throw "The ZIP does not match the official $($spec.Label) release. Use the latest unmodified Windows x64 ZIP."
+        Save-OfficialZip $release $path
     }
     return $release.Version
 }
@@ -195,6 +175,7 @@ function Install-Payload([string]$dir,[string]$target,[string[]]$names,[string]$
     }
     $done=[Collections.Stack]::new()
     $created=[Collections.Stack]::new()
+    Assert-MikoGameClosed
     try{
         foreach($row in $plan){
             $parent=[IO.Path]::GetDirectoryName($row.Path)

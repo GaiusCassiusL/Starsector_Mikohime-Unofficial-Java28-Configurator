@@ -11,20 +11,34 @@ function Get-CompatibilityCollector {
 
 function Get-JvmOverrides {
     if (!$env:GUI_JVM_FLAGS -or $env:GUI_ACTION -notin 'review','apply') { return }
+    # The embedded rules are generated at build time from the same catalog as the C# controls.
+    $rules=@{
+        # GENERATED_JVM_RULES
+    }
     $seen=@{}
     foreach($arg in $env:GUI_JVM_FLAGS.Split(' ')){
-        $item=[regex]::Match($arg,'\A-XX:(?:(?<name>FreqInlineSize|MaxInlineSize|MaxInlineLevel|EliminateAllocationArraySizeLimit|MaxRecursiveInlineLevel|LoopUnrollLimit|TypeProfileWidth|InlineSmallCode|ConcGCThreads|ParallelGCThreads|ShenandoahGuaranteedGCInterval|ShenandoahInitFreeThreshold|ShenandoahMinFreeThreshold)=(?<n>[0-9]{1,10})|[+-](?<name>DoEscapeAnalysis|UseSuperWord|UseLoopPredicate|DisableExplicitGC|ZeroTLAB|DontCompileHugeMethods|ForceTimeHighResolution))\z')
+        $item=[regex]::Match($arg,'\A-XX:(?:[+-](?<name>[A-Za-z0-9]+)|(?<name>[A-Za-z0-9]+)=(?<n>[0-9]{1,10}))\z')
         $name=$item.Groups['name'].Value
         $value=[long]$item.Groups['n'].Value
-        if(!$item.Success -or $seen.ContainsKey($name) -or $value -gt [int]::MaxValue){
+        if(!$item.Success -or $seen.ContainsKey($name) -or $rules.Keys -cnotcontains $name){
             throw 'Unexpected or duplicate JVM flag. Check Performance.'
         }
-        if($name -like '*GCThreads' -and ($value -lt 1 -or $value -gt 256)){throw 'GC thread counts must be between 1 and 256.'}
-        if($name -like '*FreeThreshold' -and $value -gt 100){throw 'Free heap percentages must be between 0 and 100.'}
+        $limits=$rules[$name]
+        if($item.Groups['n'].Success -ne ($limits.Count -eq 2) -or
+           ($limits.Count -and ($value -lt $limits[0] -or $value -gt $limits[1]))){
+            throw "Invalid value for $name. Check Performance."
+        }
         $seen[$name]=$value
         $arg
     }
     if($seen.ParallelGCThreads -and $seen.ConcGCThreads -gt $seen.ParallelGCThreads){throw 'Concurrent GC threads cannot exceed parallel GC threads.'}
+}
+
+function Set-GuiProfile([string]$text,[bool]$portable){
+    if($portable){$text=(@(Get-CompatibilityCollector)+@($text)) -join [Environment]::NewLine}
+    $extra=@(Get-JvmOverrides)
+    if($extra.Count){return Add-JvmOverrides $text $extra $portable}
+    return $text
 }
 
 function Add-JvmOverrides([string]$text,[string[]]$extra,[bool]$portable) {

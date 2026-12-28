@@ -1,7 +1,19 @@
 # Changelog
 
+## Prepatcher settings
+
+- Search and edit the installed mod's settings in the Windows GUI. Preview
+  Safe, Aggressive or Debug profiles, view the log and restore backups.
+- Keep three configuration backups per installation. Saving checks for
+  outside edits and leaves the launcher selection unchanged.
+
 ## Performance tools
 
+- Edit custom JVM flags under Performance in the Windows GUI. Enable
+  Keep custom flags to preserve them in Miko_Simple.txt across saves.
+  Long lines scroll horizontally in both themes.
+- Set a custom Flight Recorder filename with `-XX:StartFlightRecording`.
+  Apply creates `starsector-core\profiles` for recordings saved there.
 - Analyze Starsector startup phases, mod plugins, script compilation, CPU samples,
   memory, blocked threads and file reads from local flight recordings in Perf Test.
 - Compare saved startup measurements by mod list and build. Loading a recording

@@ -95,10 +95,11 @@ internal partial class Mikohime {
         openingScan=null;
         ScanStatus(demo?"Checking Mikohime files…":"Checking Mikohime files in "+root);
         try{
+            if(!await RecoverIfNeeded(root)){ClearScan();return;}
             var changes=await Task.Run(()=>Package.Changes(root));
             string backup="";
             if(changes.Count>0){
-                if(GameActivity.IsRunning(root)){
+                if(await Task.Run(()=>GameActivity.IsRunning(root))){
                     ScanStatus("Close Starsector to install this build, then choose the game again.","");
                     return;
                 }
@@ -130,6 +131,15 @@ internal partial class Mikohime {
             ScanStatus("Scan stopped. "+ex.GetBaseException().Message,"Retry",async()=>await Connect(root));
         }
     }
+    async Task<bool> RecoverIfNeeded(string root){
+        if(!await Task.Run(()=>Recovery.Needed(root)))return true;
+        if(!Confirm("Recover interrupted setup","A previous setup did not finish in\n"+root+
+            "\n\nClose other setup windows first. Clear the abandoned lock and restore any interrupted save? Locks without a process ID are moved aside. Recovery stops if it finds conflicting edits."))return false;
+        Waiting(true,"Recovering settings","Checking the previous save and restoring launcher files.");
+        try{await Task.Run(()=>Recovery.Run(root));}
+        finally{Waiting(false);}
+        return true;
+    }
     async void Rescan(){
         if(scanning||busy||pendingRoot!=null)return;
         if(demo){Choose();return;}
@@ -141,6 +151,7 @@ internal partial class Mikohime {
         var selected=Tx("JAVA");
         ScanStatus("Checking Java, memory and installed components. You can keep editing or launch now.");
         try{
+            if(!await RecoverIfNeeded(game)){ClearScan();return;}
             var data=await CheckSnapshot(selected,folder);
             if(generation!=scanGeneration)return;
             ScanStatus("Scan complete. Update the draft with the detected Java, memory and available agents?",

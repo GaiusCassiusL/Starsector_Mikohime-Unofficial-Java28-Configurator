@@ -33,9 +33,9 @@ internal static class GameActivity {
     [DllImport("ntdll.dll")]
     static extern int NtQueryInformationProcess(SafeProcessHandle process,int infoClass,IntPtr buffer,int size,out int length);
 
-    // Query only a candidate in the selected installation. Avoid WMI and extra
-    // processes on the UI's periodic check. Never log or persist command lines.
-    static string JavaCommand(int pid){
+    // Match local and shared Java runtimes without WMI or helper processes.
+    // Never log or persist command lines.
+    internal static string CommandLine(int pid){
         using(var process=OpenProcess(QueryLimitedInformation,false,pid)){
             if(process.IsInvalid)return null;
             int size;
@@ -55,7 +55,7 @@ internal static class GameActivity {
             }finally{Marshal.FreeHGlobal(buffer);}
         }
     }
-    internal static bool GameCommand(string root,string command){
+    internal static bool GameCommand(string root,string command,bool external=false){
         if(String.IsNullOrWhiteSpace(command))return false;
         bool first=true,skipValue=false;
         foreach(Match match in Regex.Matches(command,@"(?:[^\s""]+|""[^""]*"")+")){
@@ -63,6 +63,9 @@ internal static class GameActivity {
             string arg=match.Value.Replace("\"","");
             if(arg.StartsWith("@",StringComparison.Ordinal)){
                 string path=arg.Substring(1).Replace('/','\\');
+                // A shared JDK may have been launched before the user changed
+                // the saved Java path. Only the full argument path binds it to this game.
+                if(external&&!path.Equals(Path.Combine(root,"Miko_Simple.txt"),StringComparison.OrdinalIgnoreCase))continue;
                 // Accept the game's own argument files, never an arbitrary
                 // IDE response file or a file under a different installation.
                 foreach(string name in new[]{"Miko_Simple.txt","vmparams","fr.vmparams"}){
@@ -70,7 +73,7 @@ internal static class GameActivity {
                         if(!new[]{name,@".\"+name,@"..\"+name,file}.Contains(path,StringComparer.OrdinalIgnoreCase))continue;
                         try{
                             var info=new FileInfo(file);
-                            if(!info.Exists||info.Length>1024*1024||(info.Attributes&FileAttributes.ReparsePoint)!=0)continue;
+                            if(!info.Exists||info.Length>2*1024*1024||(info.Attributes&FileAttributes.ReparsePoint)!=0)continue;
                             if(File.ReadLines(file).Any(line=>Regex.IsMatch(line.Split('#')[0],@"(?:^|\s)com\.fs\.starfarer\.StarfarerLauncher(?:\s|$)")))return true;
                         }catch(IOException){}catch(UnauthorizedAccessException){}
                     }
@@ -78,7 +81,7 @@ internal static class GameActivity {
                 continue;
             }
             if(arg=="--version"||arg=="-version"||arg=="-jar"||arg=="-m"||arg=="--module")return false;
-            if(!arg.StartsWith("-",StringComparison.Ordinal))return arg=="com.fs.starfarer.StarfarerLauncher";
+            if(!arg.StartsWith("-",StringComparison.Ordinal))return !external&&arg=="com.fs.starfarer.StarfarerLauncher";
             skipValue=arg=="-classpath"||arg=="-cp"||arg=="--class-path"||arg=="-p"||arg=="--module-path"||
                 arg=="--add-opens"||arg=="--add-exports"||arg=="--add-modules"||arg=="--add-reads"||arg=="--patch-module";
         }
@@ -87,12 +90,7 @@ internal static class GameActivity {
     static bool ExternalRuntime(string root,string executable,Func<string> javaCommand){
         if(!Regex.IsMatch(executable,@"\\bin\\javaw?\.exe$",RegexOptions.IgnoreCase))return false;
         try{
-            var file=new FileInfo(Path.Combine(root,"Miko_Rouge.bat"));
-            if(!file.Exists||file.Length>65536||(file.Attributes&FileAttributes.ReparsePoint)!=0)return false;
-            string bin=Path.GetDirectoryName(executable);
-            if(!File.ReadLines(file.FullName).Any(l=>l.StartsWith("\""+bin+"\\java.exe\"",StringComparison.OrdinalIgnoreCase)))return false;
-            string cmd=javaCommand();
-            return cmd!=null&&cmd.IndexOf("@"+Path.Combine(root,"Miko_Simple.txt"),StringComparison.OrdinalIgnoreCase)>=0&&GameCommand(root,cmd);
+            return File.Exists(Path.Combine(root,"Miko_Simple.txt"))&&GameCommand(root,javaCommand(),true);
         }catch(IOException){return false;}catch(UnauthorizedAccessException){return false;}
     }
     internal static bool Matches(string root,string executable,Func<string> javaCommand){
@@ -103,16 +101,26 @@ internal static class GameActivity {
         return Regex.IsMatch(relative,@"^[^\\]+\\bin\\javaw?\.exe$",RegexOptions.IgnoreCase)?
             GameCommand(root,javaCommand()):ExternalRuntime(root,executable,javaCommand);
     }
+    internal static bool Tracked(string root){
+        lock(launched)return !String.IsNullOrEmpty(root)&&launched.ContainsKey(Key(root));
+    }
+    internal static Task Exit(Process process){
+        var done=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        process.Exited+=(s,e)=>done.TrySetResult(true);
+        process.EnableRaisingEvents=true;
+        if(process.HasExited)done.TrySetResult(true);
+        return done.Task;
+    }
     public static bool IsRunning(string root){
         if(String.IsNullOrEmpty(root))return false;
-        lock(launched)if(launched.ContainsKey(Key(root)))return true;
+        if(Tracked(root))return true;
         foreach(var name in new[]{"javaw","java","starsector","fr"}){
             var processes=Process.GetProcessesByName(name);
             try{
                 foreach(var process in processes){
                     try{
                         var module=process.MainModule;
-                        if(module!=null&&Matches(root,module.FileName,()=>JavaCommand(process.Id)))return true;
+                        if(module!=null&&Matches(root,module.FileName,()=>CommandLine(process.Id)))return true;
                     }
                     catch(System.ComponentModel.Win32Exception){} // Other users' processes may be inaccessible.
                     catch(InvalidOperationException){} // Process exited during inspection.
@@ -135,10 +143,12 @@ internal partial class Mikohime {
         try{silentChoice.Save(enabled);}
         catch(Exception ex){Error("Silent mode changed for this window, but Mikohime could not remember it.\n\n"+ex.Message);}
     }
-    void OpenDdsCreator(){
+    async void OpenDdsCreator(){
         if(busy||demo)return;
         try{
-            GameActivity.RequireClosed(game);
+            var selected=game;
+            await Task.Run(()=>GameActivity.RequireClosed(selected));
+            if(game!=selected||busy)return;
             var exe=scan.DdsCreatorPath(game);
             if(exe=="")throw new IOException("DDSCreator.exe is missing. Rescan the game or reinstall VRAM Optimizer from Downloads.");
             // DDSCreator needs its own interactive console and resolves files relative to bin.
@@ -150,6 +160,28 @@ internal partial class Mikohime {
         }catch(Exception ex){Error(ex.GetBaseException().Message);}
     }
     bool playing;
+    string observedRoot;
+    bool checkingProcesses,externalGame;
+    // UI hints only. Every installation still verifies the current process list before writing.
+    async void ObserveExternalGame(string root){
+        if(checkingProcesses||demo||String.IsNullOrEmpty(root))return;
+        checkingProcesses=true;
+        try{
+            bool active=await Task.Run(()=>GameActivity.IsRunning(root));
+            if(root!=game||writeControls.Count==0||GameActivity.Tracked(root))return;
+            observedRoot=root;externalGame=active;
+            UpdateWriteControls();
+        }catch(System.ComponentModel.Win32Exception){/* Retry on the next timer tick. */}
+        catch(InvalidOperationException){/* Process list changed during inspection. */}
+        finally{checkingProcesses=false;}
+    }
+    void UpdateWriteControls(){
+        playing=writeControls.Count>0&&(GameActivity.Tracked(game)||(game==observedRoot&&externalGame));
+        foreach(var control in writeControls)control.IsEnabled=!playing;
+        if(page==7&&!demo)
+            Find<TextBlock>("Footer").Text=playing?"Starsector is running. Close it to install components.":
+                "Rescan to detect manual installs.";
+    }
     readonly List<Border> writeControls=new List<Border>();
     void WatchGame(){
         var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(3)};
@@ -296,11 +328,9 @@ internal partial class Mikohime {
     void UpdateLaunch(){
         var root=pendingRoot??game;
         bool saved=HasLauncher(root);
-        playing=writeControls.Count>0&&GameActivity.IsRunning(game);
-        foreach(var control in writeControls)control.IsEnabled=!playing;
-        if(page==7&&!demo)
-            Find<TextBlock>("Footer").Text=playing?"Starsector is running. Close it to install components.":
-                "Rescan to detect manual installs.";
+        if(writeControls.Count==0||GameActivity.Tracked(game))observedRoot=null;
+        UpdateWriteControls();
+        if(writeControls.Count>0&&!GameActivity.Tracked(game))ObserveExternalGame(game);
         Find<StackPanel>("PlayPanel").Visibility=page==DoneStep?Visibility.Collapsed:Visibility.Visible;
         Find<Grid>("PrimarySplit").Visibility=page==DoneStep?Visibility.Visible:Visibility.Collapsed;
         Find<TextBlock>("LaunchHint").Text=root==null?"Choose a game first":saved?"Uses saved settings":"Apply settings first";
@@ -334,7 +364,7 @@ internal partial class Mikohime {
                 GameActivity.Track(root,true);
                 tracked=true;
                 UpdateLaunch();
-                await Task.Run(()=>child.WaitForExit());
+                await GameActivity.Exit(child);
                 if(child.ExitCode!=0)
                     Error("Starsector exited with code "+child.ExitCode+". Check starsector-core\\starsector.log for startup errors.");
             }

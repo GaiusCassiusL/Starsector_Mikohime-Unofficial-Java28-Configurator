@@ -38,7 +38,7 @@ internal sealed class ReleaseChecks {
     static HttpClient MakeClient(){
         ServicePointManager.SecurityProtocol|=SecurityProtocolType.Tls12;
         var client=new HttpClient{Timeout=TimeSpan.FromSeconds(12),MaxResponseContentBufferSize=2097152};
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("Mikohime-Windows/0.9");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Mikohime-Windows/1.1");
         client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         return client;
     }

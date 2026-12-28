@@ -220,7 +220,14 @@ internal partial class Mikohime {
         Text(cpu,"Lock pages in memory privilege    /    "+scan.Get("LargePagesPrivilegeStatus","Unknown"),13,soft,false,6);
         JvmFlagControls();
     }
-    string Installed(string id){return scan.Yes(id+"Available")?scan.Get(id+"Version","Installed"):"Not installed";}
+    string Installed(string id){
+        if(id=="ResourceCache"&&!scan.Yes(id+"Available")&&scan.Yes(id+"FilesPresent"))return "Invalid agent. Check Downloads.";
+        if(id=="VramOptimizer"){
+            if(scan.Number("VramOptimizerCandidates")>1)return "Multiple folders found. Keep one complete installation.";
+            if(!scan.Yes(id+"Available")&&scan.Yes(id+"FilesPresent"))return "Incomplete installation";
+        }
+        return scan.Yes(id+"Available")?scan.Get(id+"Version","Installed"):"Not installed";
+    }
     void Mods(){
         Header("Mods & agents","Choose which components to load at launch.");
         var box=Card("Rendering");
@@ -243,6 +250,8 @@ internal partial class Mikohime {
         Select(patch,new[]{"Off"}.Concat(scan.Patch.Select(x=>x[1]+"    /    "+x[2])).ToArray(),
             Tx("PREPATCHER")=="1"?scan.Patch.FindIndex(x=>x[1]==draft.Get("GUI_PATCH"))+1:0,
             i=>{Set("PREPATCHER",i>0?"1":"0");draft["GUI_PATCH"]=i>0?scan.Patch[i-1][1]:"";},scan.Patch.Count>0);
+        if(scan.Patch.Count>0)Text(patch,"Zstandard saves require the agent. Resave those campaigns without Zstandard before disabling it.",13,amber,false,6);
+        Btn(Row(patch),"Prepatcher settings",()=>Show(PrepatcherPage));
         var tools=Card("Additional components","VRAM Optimizer    /    "+Installed("VramOptimizer")+"\nOpenAL Soft    /    "+scan.Get("OpenAlAddonStatus"));
         var row=Row(tools);
         Btn(row,"Get mods and Java",()=>Show(7));
@@ -256,25 +265,52 @@ internal partial class Mikohime {
             "DDSCreator.exe is missing. Rescan the game or use Import ZIP in Downloads to reinstall VRAM Optimizer.",13,available?soft:amber,false,10);
     }
     Button afapDownload;
+    readonly Dictionary<string,string[]> afapEdits=new Dictionary<string,string[]>(StringComparer.OrdinalIgnoreCase);
+    string AfapKey(string folder){return Path.Combine(game??"","mods",folder);}
     void Afap(){
         Header("AFAP settings","Saving changes updates afap.properties immediately.");
         var entries=scan.Afap;
         if(entries.Count>0){
+            if(afapIndex<0||afapIndex>=entries.Count)afapIndex=0;
             var af=Card("Installation");
             Select(af,entries.Select(x=>x[1]+"    /    "+x[2]).ToArray(),afapIndex,i=>{afapIndex=i;Show(4);});
-            var item=entries[afapIndex];
+            var original=entries[afapIndex];
+            string key=AfapKey(original[1]);
+            string[] item;
+            if(!afapEdits.TryGetValue(key,out item))item=(string[])original.Clone();
+            // Keep the original revision with each draft so a rescan never
+            // authorizes overwriting someone else's changes to the file.
+            Action remember=()=>{
+                if(item.SequenceEqual(original))afapEdits.Remove(key);
+                else afapEdits[key]=item;
+            };
             var box=Card("Cache options","Rebuild stays enabled until switched off. Existing cache paths and custom keys are preserved.");
+            bool conflict=item[8]!=original[8];
+            if(conflict)Text(box,"AFAP settings changed on disk. Reload the file before saving.",13,soft,false,9);
             var labels=new[]{"Enable AFAP","Show overlay","Force rebuild on every launch","Verbose logging"};
-            var toggles=labels.Select((name,i)=>Switch(box,name,item[i+3]=="true",b=>{})).ToList();
+            var toggles=labels.Select((name,i)=>{
+                var toggle=Switch(box,name,item[i+3]=="true",b=>{});
+                RoutedEventHandler changed=(s,e)=>{item[i+3]=toggle.IsChecked==true?"true":"false";remember();};
+                toggle.Checked+=changed;toggle.Unchecked+=changed;
+                return toggle;
+            }).ToList();
             Text(box,"Compression level   /   1 to 22",13,soft,false,9);
-            var level=Entry(box,item[7],s=>{});
+            var level=Entry(box,item[7],s=>{item[7]=s;remember();});
             var row=Row(box);
             Btn(row,"Save AFAP settings",()=>{
                 if(!Regex.IsMatch(level.Text,"^([1-9]|1[0-9]|2[0-2])$")){Error("Compression must be between 1 and 22.");return;}
                 var fields=new Fields{{"GUI_FOLDER",item[1]},{"GUI_REVISION",item[8]},{"GUI_OPTIONS",String.Join(",",toggles.Select(t=>t.IsChecked==true?"true":"false"))+","+level.Text}};
                 Tool("Options_AFAP","Update settings for "+item[1]+" now?",fields);
-            },true,!demo);
+            },true,!demo&&!conflict);
             Btn(row,"Restore defaults",()=>{for(int i=0;i<4;i++)toggles[i].IsChecked=i<2;level.Text="1";});
+            Btn(row,"Reload from disk",async()=>{
+                if(afapEdits.ContainsKey(key)&&!Confirm("Reload AFAP settings","Discard unsaved changes for "+item[1]+"?"))return;
+                await Work("Reading AFAP settings","Checking installed agents.",async()=>{
+                    await Refresh();
+                    afapEdits.Remove(key);
+                    Show(4,true);
+                });
+            },false,!demo);
             row=Row(box);
             Btn(row,"Recent log",()=>Tool("Log_AFAP","",new Fields{{"GUI_FOLDER",item[1]}}),false,!demo);
             Btn(row,"Open cache",()=>Tool("CacheFolder_AFAP","",new Fields{{"GUI_FOLDER",item[1]}}),false,!demo);
@@ -359,23 +395,30 @@ internal partial class Mikohime {
         ComponentRow(box,"Prepatcher","Starsector Prepatcher",scan.Patch.Select(x=>"v"+x[2]).ToArray(),
             ()=>ModInstall("Prepatcher","Starsector Prepatcher",false),()=>ModInstall("Prepatcher","Starsector Prepatcher",true),
             scan.Number("IncompatiblePrepatcherCount")>0?"Unreadable agent":"Not installed");
-        ComponentRow(box,"VramOptimizer","VRAM Optimizer",scan.Yes("VramOptimizerAvailable")?new[]{Installed("VramOptimizer")}:none,
-            ()=>ModInstall("VramOptimizer","VRAM Optimizer",false),()=>ModInstall("VramOptimizer","VRAM Optimizer",true),extra:"   /   Windows x64");
+        if(scan.Number("VramOptimizerCandidates")>1)
+            Text(box,"VRAM Optimizer    /    "+Installed("VramOptimizer"),14,amber,true,10);
+        else ComponentRow(box,"VramOptimizer","VRAM Optimizer",scan.Yes("VramOptimizerAvailable")?new[]{Installed("VramOptimizer")}:none,
+            ()=>ModInstall("VramOptimizer","VRAM Optimizer",false),()=>ModInstall("VramOptimizer","VRAM Optimizer",true),missing:Installed("VramOptimizer"),extra:"   /   Windows x64");
         ComponentRow(box,"AFAP","AFAP startup cache",scan.Afap.Select(x=>"v"+x[2]).ToArray(),DownloadAfap,ImportAfap,
             scan.Number("InvalidAfap")>0?"Unreadable agent":"Not installed");
         if(scan.Afap.Count>0&&scan.Number("InvalidAfap")>0)Text(box,"Another AFAP installation has unreadable files.",13,amber,false,6);
         var row=Row(box);
         var refresh=Btn(row,"Refresh versions",RefreshVersions,false,false);
         Btn(row,"AFAP settings",()=>Show(4));
+        Btn(row,"Prepatcher settings",()=>Show(PrepatcherPage));
         DdsCreatorControls(box,row);
         box=Card("FR Resource Cache");
         bool cacheInstalled=scan.Yes("ResourceCacheAvailable");
+        bool broken=!cacheInstalled&&scan.Yes("ResourceCacheFilesPresent");
+        string repair=scan.Get("ResourceCacheRepair");
         var cacheLine=new StackPanel();
         box.Children.Add(cacheLine);
         var cacheActions=Row(box);
         Button cacheButton=null;
-        cacheButton=Btn(cacheActions,"Install FR Resource Cache",()=>{
-            if((string)cacheButton.Tag=="retry")RetryVersion("ResourceCache");
+        cacheButton=Btn(cacheActions,broken?"Repair agent":"Install FR Resource Cache",()=>{
+            if(broken)Tool("cache","Download the latest FR Resource Cache agent and replace the unreadable JAR? Mikohime will back up the old file and keep generated cache data.",
+                new Fields{{"GUI_CACHE_REPAIR",repair}});
+            else if((string)cacheButton.Tag=="retry")RetryVersion("ResourceCache");
             else if(cacheInstalled){
                 string latest=cacheButton.Tag as string;
                 if(String.IsNullOrEmpty(latest))return;
@@ -383,14 +426,15 @@ internal partial class Mikohime {
                     new Fields{{"GUI_UPDATE_FROM",scan.Get("ResourceCacheVersion").TrimStart('v','V')},{"GUI_UPDATE_TO",latest}});
             }
             else Tool("cache","Download and verify the latest FR Resource Cache agent and install it into starsector-core?");
-        },false,!demo&&!cacheInstalled,writes:true);
+        },false,!demo&&!cacheInstalled&&Online&&(!broken||repair!=""),writes:true);
         if(cacheInstalled||(!demo&&Directory.Exists(FrResourceCache.Folder(game)))){
             var statusLine=Text(box,"",13,mint,false,10);
             statusLine.Visibility=Visibility.Collapsed;
             Btn(cacheActions,"Reset cache",async()=>await ResetResourceCache(statusLine,Confirm),enabled:!demo,writes:true)
                 .ToolTip="Clear generated files in fr-resource-cache. The next launch with the agent enabled rebuilds them.";
         }
-        VersionLine(cacheLine,"ResourceCache",cacheInstalled?new[]{Installed("ResourceCache")}:none,"Not installed   /   Requires Fast Rendering",cacheButton,"FR Resource Cache","   /   Requires Fast Rendering");
+        if(broken)Text(cacheLine,"Invalid agent. "+(repair==""?"Check access to starsector-core and rescan.":Online?"Repair the agent before enabling it.":"Enable internet access to repair it."),13,soft,false,6);
+        else VersionLine(cacheLine,"ResourceCache",cacheInstalled?new[]{Installed("ResourceCache")}:none,"Not installed   /   Requires Fast Rendering",cacheButton,"FR Resource Cache","   /   Requires Fast Rendering");
         versionsReady=FinishVersions(refresh);
         var java=Card("Java for Windows x64","Mikohime verifies the archive before installing beside the game. Your system Java stays unchanged.");
         foreach(string ver in new[]{"28","27"}){
@@ -468,6 +512,7 @@ internal partial class Mikohime {
         bool write=question!="";
         await Work(write?"Updating components":"Checking components",write?"Downloading if required, verifying files and refreshing your installation. This may take a few minutes.":"Reading component information. Please keep this window open.",async()=>{
             string result=await RunComponent(action,fields??new Fields());
+            if(action=="Options_AFAP")afapEdits.Remove(AfapKey(fields.Get("GUI_FOLDER")));
             result=Regex.Replace(result,@"(?m)^Skipped GetSystemInfo.*\n?","").Trim();
             if(write){
                 string hint;
@@ -544,7 +589,7 @@ internal partial class Mikohime {
     }
     void About(){
         Header("About Mikohime","Unofficial Java configurator for Starsector.");
-        Card(GuiLabel,"Based on Mikohime 0.9.0 RC1. Original Mikohime work by Yue (Himemiko). This community project is independent of Fractal Softworks.");
+        Card(GuiLabel+"   /   Test build","Based on Mikohime 0.9.0 RC1. Original Mikohime work by Yue (Himemiko). This community project is independent of Fractal Softworks.");
         var box=Card("Runtime and licensing","The Windows setup reuses the RC1 generator, verification checks and rollback procedure. Java 28 uses experimental options and disables Java bytecode verification. Use trusted runtimes, mods and agents.");
         var row=Row(box);
         foreach(string file in new[]{"LICENSE","THIRD_PARTY_NOTICES.md","CHANGELOG.md"})
@@ -560,11 +605,17 @@ internal partial class Mikohime {
         if(!Regex.IsMatch(Tx("HEAP_MIB"),"^[1-9][0-9]{0,6}$")||max<512||max>1048576)throw new IOException("Enter a whole maximum heap from 512 to 1,048,576 MiB in Java & memory.");
         if(modern&&Tx("INITIAL_MIB")!="" && (!Regex.IsMatch(Tx("INITIAL_MIB"),"^[1-9][0-9]{0,6}$")|| draft.Number("MIKO_INITIAL_MIB")<512 || draft.Number("MIKO_INITIAL_MIB")>max))throw new IOException("The starting heap must be at least 512 MiB and no larger than the maximum.");
         var values=new Fields();
-        foreach(var kv in draft)if(!kv.Key.StartsWith("MIKO_FLAG_",StringComparison.Ordinal))values[kv.Key]=kv.Value;
+        foreach(var kv in draft)if(kv.Key!="MIKO_CUSTOM_TEXT"&&!kv.Key.StartsWith("MIKO_FLAG_",StringComparison.Ordinal))values[kv.Key]=kv.Value;
         string error;
         string flags=JvmOverrides(out error);
         if(error!="")throw new IOException(error);
         if(flags!="")values["GUI_JVM_FLAGS"]=flags;
+        // Reserve every GUI control, including ones that were just unchecked.
+        if(Tx("KEEP_CUSTOM_FLAGS")=="1"){
+            values["GUI_MANAGED_XX"]=String.Join(" ",jvmFlags.Select(f=>f.Name));
+            if(baseline!=null&&!baseline.Info.Get("VM tuning").StartsWith("Compatibility profile"))
+                values["GUI_SAVED_PROFILE"]=baseline.Major;
+        }
         if(Tx("LOW_CORE")!="1")values["MIKO_OLD_CPU"]="0";
         if(Tx("FAST_RENDERING")!="1")values["MIKO_RESOURCE_CACHE"]="0";
         if(!canAfap){values["MIKO_AFAP"]="0";values.Remove("MIKO_AFAP_FOLDER");}
@@ -606,9 +657,25 @@ internal partial class Mikohime {
         }
         await Work("Reviewing settings","Validating components and generating a temporary set of launcher files.",async()=>{await BuildReview();Show(ReviewStep);});
     }
+    // The draft can contain quotes, shell characters and multiple lines.
+    // Pass only a random file ID to CMD. Never put the text in its environment.
+    async Task<string> RunSettings(string action,Fields values){
+        string text=Tx("CUSTOM_TEXT");
+        if(Tx("KEEP_CUSTOM_FLAGS")!="1"||text==(baseline==null?"":baseline.CustomFlags))
+            return await RunSetup(game,action,values);
+        string id=Guid.NewGuid().ToString("N");
+        string path=Path.Combine(game,"Miko_Custom."+id+".pending");
+        using(var draftFile=new FileStream(path,FileMode.CreateNew,FileAccess.Write,FileShare.Read,4096,FileOptions.DeleteOnClose)){
+            byte[] data=new System.Text.UTF8Encoding(false,true).GetBytes(text.Replace("\n","\r\n"));
+            draftFile.Write(data,0,data.Length);
+            draftFile.Flush();
+            values["GUI_CUSTOM_ID"]=id;
+            return await RunSetup(game,action,values);
+        }
+    }
     internal async Task BuildReview(){
         proof="";
-        var output=await RunSetup(game,"review",Prepare());
+        var output=await RunSettings("review",Prepare());
         int p=output.IndexOf("@PROOF|",StringComparison.Ordinal),i=output.IndexOf("@INFO\n",StringComparison.Ordinal),a=output.IndexOf("@ARGS\n",StringComparison.Ordinal);
         if(p<0||i<=p||a<=i)throw new IOException("Could not read the generated launcher preview.");
         summary=output.Substring(i+6,a-i-6).Trim();args=output.Substring(a+6).Trim();
@@ -620,6 +687,21 @@ internal partial class Mikohime {
         Header("Review settings",demo?"Choose your game to validate the launcher files.":"Check the generated configuration before saving to "+game);
         if(warnings!="")Text(body,warnings+"\n",14,amber,false,14);
         if(modern)Text(body,"Java 28 disables bytecode verification. Use only trusted mods and agents.\n",13,amber,false,warnings==""?14:0);
+        if(Tx("KEEP_CUSTOM_FLAGS")=="1"){
+            string kept=SavedConfig.CustomSection(args);
+            if(!String.IsNullOrWhiteSpace(kept))Code(Card("Custom flags being kept","Review does not test these flags. Check that your Java version supports them."),kept,120);
+            else Card("Custom JVM flags","Apply creates an empty section in Miko_Simple.txt. Add your flags between the two comment lines.");
+            var recording=SavedConfig.Arguments(kept).FirstOrDefault(x=>x.StartsWith("-XX:StartFlightRecording",StringComparison.Ordinal));
+            if(recording!=null){
+                string note=modern&&Tx("DIAGNOSTICS")=="1"?
+                    "Frame and OpenAL events will use your custom recording settings.":"Your custom flag starts Java Flight Recorder independently of the Logging checkbox.";
+                if(Regex.IsMatch(recording,@"(?:=|,)filename=(?:\.[\\/])?profiles[\\/]",RegexOptions.IgnoreCase))
+                    note+=@" Apply creates starsector-core\profiles if needed.";
+                Text(body,note+" Exit the game normally to finish recording.\n",13,soft,false,8);
+            }
+        }else if(baseline!=null&&(baseline.Info.Yes("Keep custom JVM flags")||baseline.CustomFlags!="")){
+            Text(body,"Applying will remove the custom JVM flags section, including its comments. Go back to Performance to keep it.\n",14,amber,false,8);
+        }
         if(changedArgs!="")Code(Card("Saved arguments being replaced","These options will change or be removed. Applying saves a backup of the previous files."),changedArgs,120);
         Code(Card(demo?"Sample configuration":"Launcher configuration"),summary,415);
         if(!demo)Code(Card("JVM arguments","Miko_Simple.txt"),args,280);
@@ -628,10 +710,11 @@ internal partial class Mikohime {
     internal async Task Save(){
         if(demo||String.IsNullOrEmpty(proof))throw new IOException("Review the configuration before saving.");
         var values=Prepare();values["GUI_PROOF"]=proof;
-        var result=await RunSetup(game,"apply",values);
+        var result=await RunSettings("apply",values);
         var backup=result.Split('\n').FirstOrDefault(line=>line.StartsWith("@BACKUP|"));
         settingsBackup=backup==null?"":Path.Combine(BackupHistory.Folder(game,"Settings"),Path.GetFileName(backup.Substring(8)));
         baseline=await Task.Run(()=>SavedConfig.Read(game));
+        Set("CUSTOM_TEXT",baseline.CustomFlags);
         loadNotes=String.Join("\n",baseline.Notes);fromDisk=baseline.Usable;manualHeap=true;changedArgs="";
         proof="";receipt="Saved at "+DateTime.Now.ToShortTimeString();notice="";Show(DoneStep);
     }

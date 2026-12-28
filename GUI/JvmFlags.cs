@@ -10,61 +10,13 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 
 internal partial class Mikohime {
-    // Only these options can enter a launcher or benchmark. The draft keeps
-    // the value separately so unchecking a row doesn't erase an edit.
-    sealed class JvmFlag {
-        internal readonly string Name,Help,Example,Group;
-        internal readonly int Min,Max;
-        internal bool Numeric {get{return Example!="+"&&Example!="-";}}
-        internal bool ShenOnly {get{return Name.StartsWith("Shenandoah",StringComparison.Ordinal);}}
-        internal string Key {get{return "FLAG_"+Name;}}
-        internal string ValueKey {get{return Key+"_VALUE";}}
-        internal JvmFlag(string name,string help,string example="+",string group="Compiler",int min=0,int max=Int32.MaxValue){
-            Name=name;Help=help;Example=example;Group=group;Min=min;Max=max;
-        }
-        internal string Value(Fields fields){
-            string value;
-            return fields.TryGetValue("MIKO_"+ValueKey,out value)?value:Example;
-        }
-        internal string Argument(string value){
-            if(!Numeric)return value=="+"||value=="-"?"-XX:"+value+Name:null;
-            int n;
-            if(value.Length>10||value.Any(c=>c<'0'||c>'9')||
-                !Int32.TryParse(value,NumberStyles.None,CultureInfo.InvariantCulture,out n)||n<Min||n>Max)return null;
-            return "-XX:"+Name+"="+n.ToString(CultureInfo.InvariantCulture);
-        }
-        internal string Invalid {get{return Numeric?"Enter a whole number from "+Min+" to "+Max+".":"Choose On or Off.";}}
-        internal string Read(string arg){
-            string prefix="-XX:"+Name+"=";
-            if(Numeric)return arg.StartsWith(prefix,StringComparison.Ordinal)?arg.Substring(prefix.Length):null;
-            return arg=="-XX:+"+Name?"+":arg=="-XX:-"+Name?"-":null;
-        }
-    }
     const string gcGroup="Advanced garbage collection",experimentalGroup="Experimental options";
-    static readonly JvmFlag[] jvmFlags={
-        new JvmFlag("FreqInlineSize","Inline hot methods up to this many bytecode bytes. Higher limits can grow compiled code.","500"),
-        new JvmFlag("MaxInlineSize","Inline other methods up to this bytecode size. Larger limits cost compiler time.","35"),
-        new JvmFlag("MaxInlineLevel","Limit nested inlining. Deeper chains can increase compilation time.","15"),
-        new JvmFlag("DoEscapeAnalysis","Find objects that stay local. Turning this off can increase allocations."),
-        new JvmFlag("UseSuperWord","Combine loop operations into vector instructions. Gains depend on the CPU."),
-        new JvmFlag("UseLoopPredicate","Move eligible checks outside loops. Extra checks up front can cost time in short loops."),
-        new JvmFlag("EliminateAllocationArraySizeLimit","Allow the compiler to replace local arrays up to this many elements. Higher limits cost compiler time.","128"),
-        new JvmFlag("MaxRecursiveInlineLevel","Inline recursive calls up to this depth. Deep inlining can bloat compiled code.","2"),
-        new JvmFlag("LoopUnrollLimit","Allow larger loops to unroll. A higher compiler node limit can increase code size.","120"),
-        new JvmFlag("TypeProfileWidth","Track more receiver types at each call site. Wider profiles take more memory.","3"),
-        new JvmFlag("InlineSmallCode","Raise the compiled method size limit for inlining, in bytes. Higher limits use more code cache.","3000"),
-        new JvmFlag("ConcGCThreads","Background collection workers. Too few may fall behind allocations.","1",gcGroup,1,256),
-        new JvmFlag("ParallelGCThreads","Workers for parallel collection tasks. Too few can lengthen pauses.","3",gcGroup,1,256),
-        new JvmFlag("DisableExplicitGC","Ignore requests such as System.gc(). This may delay native buffer cleanup.","+",gcGroup),
-        new JvmFlag("ShenandoahGuaranteedGCInterval","Periodic collection interval in milliseconds. Zero removes the periodic trigger.","0",gcGroup),
-        new JvmFlag("ShenandoahInitFreeThreshold","Free heap percentage that triggers early learning cycles. Higher values can collect sooner.","70",gcGroup,0,100),
-        new JvmFlag("ShenandoahMinFreeThreshold","Free heap percentage that triggers collection under pressure. Low values leave less headroom.","10",gcGroup,0,100),
-        new JvmFlag("ZeroTLAB","Clear new thread allocation buffers up front. This can add memory traffic.","+",experimentalGroup),
-        new JvmFlag("DontCompileHugeMethods","Turn off to allow very large methods to compile. This can slow startup and use more memory.","-",experimentalGroup),
-        new JvmFlag("ForceTimeHighResolution","Request high resolution Windows timing. This can increase power use.","+",experimentalGroup)
-    };
+    static readonly JvmFlag[] jvmFlags=JvmOptions.Catalog();
     bool Inactive(JvmFlag option){
-        return option.ShenOnly&&ActiveCollector!="shenandoah"||option.Name=="ConcGCThreads"&&Tx("LOW_CORE")=="1";
+        return Inactive(option,ActiveCollector,Tx("LOW_CORE")=="1");
+    }
+    static bool Inactive(JvmFlag option,string collector,bool low){
+        return option.ShenOnly&&collector!="shenandoah"||option.Name=="ConcGCThreads"&&low;
     }
     string PresetFlag(JvmFlag option){
         if(compatibility||Tx("JAVA_VERSION")!="27")return null;
@@ -72,25 +24,10 @@ internal partial class Mikohime {
         return option.Name=="ShenandoahGuaranteedGCInterval"?"0":null;
     }
     string JvmOverrides(out string error){
-        var flags=new List<string>();
-        int concurrent=0,parallel=0;
-        error="";
-        foreach(var option in jvmFlags){
-            if(Tx(option.Key)!="1"||Inactive(option))continue;
-            string arg=option.Argument(option.Value(draft));
-            if(arg==null){
-                error="Check "+option.Name+" in Performance. "+option.Invalid;
-                return "";
-            }
-            flags.Add(arg);
-            if(option.Name=="ConcGCThreads")concurrent=Int32.Parse(option.Value(draft),CultureInfo.InvariantCulture);
-            if(option.Name=="ParallelGCThreads")parallel=Int32.Parse(option.Value(draft),CultureInfo.InvariantCulture);
-        }
-        if(parallel>0&&concurrent>parallel){
-            error="Concurrent GC threads cannot exceed parallel GC threads.";
-            return "";
-        }
-        return String.Join(" ",flags);
+        return ProfileOverrides(ActiveCollector,Tx("LOW_CORE")=="1",out error);
+    }
+    internal string ProfileOverrides(string collector,bool low,out string error){
+        return JvmOptions.Render(draft,jvmFlags.Where(option=>Tx(option.Key)=="1"&&!Inactive(option,collector,low)),out error);
     }
     void RestoreJvmFlags(SavedConfig saved){
         var args=saved.Options.TakeWhile(s=>s!="com.fs.starfarer.StarfarerLauncher").ToArray();
@@ -155,6 +92,17 @@ internal partial class Mikohime {
         }
     }
     void JvmFlagControls(){
+        var custom=Card("Custom JVM flags");
+        var keep=Switch(custom,"Keep custom flags from Miko_Simple.txt when applying settings",Tx("KEEP_CUSTOM_FLAGS")=="1",
+            on=>Set("KEEP_CUSTOM_FLAGS",on?"1":"0"));
+        Text(custom,"Apply moves extra flags into a marked section near the end of Miko_Simple.txt. You can edit that section here or in the file.",13,soft,false,5);
+        var editor=new TextBox{Text=Tx("CUSTOM_TEXT").Replace("\n","\r\n"),AcceptsReturn=true,Height=154,
+            VerticalContentAlignment=VerticalAlignment.Top,FontFamily=new System.Windows.Media.FontFamily("Consolas"),
+            HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+            Margin=new Thickness(0,10,0,4),SpellCheck={IsEnabled=false}};
+        AutomationProperties.SetName(editor,"Custom JVM flags");
+        editor.Resources[SystemColors.ControlBrushKey]=System.Windows.Media.Brushes.Transparent;
+        Btn(Row(custom),"Edit custom flags",()=>{editor.Focus();Find<ScrollViewer>("Scroll").ScrollToBottom();});
         var intro=Card("JVM flags   /   Test build","Check a flag to override its value. Unchecked flags follow the current profile. Try one change at a time.");
         var status=Text(intro,"Checking the selected Java runtime…",13,mint,false,7);
         var buttons=Row(intro);
@@ -218,6 +166,20 @@ internal partial class Mikohime {
             });
             refresh();
         }
+        var manual=Card("Edit custom JVM flags","Enter one flag per line. Start a comment with #. Use the controls above for settings Mikohime already manages.");
+        manual.Children.Add(editor);
+        var hint=Text(manual,"",13,soft,false,4);
+        Action explain=()=>hint.Text=keep.IsChecked==true?
+            "Apply saves this section. Custom flags run at game launch only. An unsupported flag can prevent startup.":
+            "Typing turns on Keep custom flags. With it off, Apply removes the custom section.";
+        keep.Click+=(s,e)=>explain();
+        editor.TextChanged+=(s,e)=>{
+            Set("CUSTOM_TEXT",editor.Text.Replace("\r\n","\n"));
+            Set("KEEP_CUSTOM_FLAGS","1");
+            keep.IsChecked=true;
+            explain();
+        };
+        explain();
         flagReady=DescribeJvmFlags(updates,status);
     }
 }

@@ -18,6 +18,12 @@ internal sealed class SavedConfig {
     public readonly List<string> Notes=new List<string>();
     public readonly Fields Info=new Fields();
     public string[] Options=new string[0];
+    public string CustomFlags="";
+    internal static string CustomSection(string text){
+        var body=Regex.Match(text,@"(?ims)^[ \t]*# ----- Custom JVM flags -----[ \t]*\r?\n(.*?)^[ \t]*# ----- End custom JVM flags -----[ \t]*\r?$").Groups[1].Value;
+        // Leave the line break that separates the closing marker out of the editor.
+        return Regex.Replace(body,@"\r?\n\z","").Replace("\r\n","\n");
+    }
     public string Runtime="", Major="", Logging="", Background="", Digest;
     // Match the target order in Proof.ps1. Missing files also have a state.
     internal static readonly string[] Targets={"Miko_Simple.txt","Miko_Info.txt",@"mikohime\mikohime.properties",
@@ -80,11 +86,19 @@ internal sealed class SavedConfig {
         var result=new List<string>();
         foreach(string line in text.Split('\n')){
             var part=new StringBuilder();
-            bool quoted=false;
+            // An option-looking word inside a quoted property is still data.
+            char quote='\0';
+            bool escaped=false;
             foreach(char c in line){
-                if(c=='"'){quoted=!quoted;continue;}
-                if(c=='#'&&!quoted)break;
-                if(!quoted&&Char.IsWhiteSpace(c)){
+                if(quote!='\0'){
+                    if(escaped){part.Append(c);escaped=false;}
+                    else if(c==quote)quote='\0';
+                    else{part.Append(c);escaped=c=='\\';}
+                    continue;
+                }
+                if(c=='"'||c=='\''){quote=c;continue;}
+                if(c=='#')break;
+                if(Char.IsWhiteSpace(c)){
                     if(part.Length>0){result.Add(part.ToString());part.Clear();}
                 }else part.Append(c);
             }
@@ -93,6 +107,15 @@ internal sealed class SavedConfig {
         return result.ToArray();
     }
     public bool Has(string value){return Options.Contains(value,StringComparer.OrdinalIgnoreCase);}
+    // A standalone JVM recording can be enabled on any runtime. Only the
+    // diagnostics classpath entry supplies Mikohime's frame/OpenAL events.
+    internal bool FrameDiagnostics {
+        get{
+            int i=Array.IndexOf(Options,"-classpath");
+            return i>=0&&i+1<Options.Length&&Options[i+1].Split(';').Any(path=>
+                path.Replace('\\','/').EndsWith("/java28/diagnostics.jar",StringComparison.OrdinalIgnoreCase));
+        }
+    }
     public string Last(string prefix){return Options.LastOrDefault(x=>x.StartsWith(prefix,StringComparison.OrdinalIgnoreCase))??"";}
     internal int Heap(string prefix){
         var m=Regex.Match(Last(prefix),@"^-Xm[sx](\d+)([gGmMkK]?)$");
@@ -133,7 +156,9 @@ internal sealed class SavedConfig {
         try{
             if(new FileInfo(path).Length>2097152)throw new IOException("Miko_Simple.txt is unexpectedly large.");
             var bytes=File.ReadAllBytes(path);
-            Options=Arguments(Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF'));
+            var text=Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF');
+            Options=Arguments(text);
+            CustomFlags=CustomSection(text);
             Usable=Heap("-Xmx")!=0||Has("com.fs.starfarer.StarfarerLauncher")||Heap("-Xms")!=0;
             if(!Usable){Notes.Add("Could not recognize Miko_Simple.txt. Check the suggested settings before saving.");return;}
             foreach(var line in ReadText(Path.Combine(game,"Miko_Info.txt")).Split('\n')){
@@ -173,13 +198,13 @@ internal sealed class SavedConfig {
         else if(modes.Contains(prior)&&(matches.Count==0||matches.Contains(prior)))Logging=prior;
         else if(matches.Count>0){
             Logging=Has("-XX:+ShowCodeDetailsInExceptionMessages")?"Reduced":"Minimal";
-            if(Major=="28"&&Last("-XX:StartFlightRecording")==""){
+            if(Major=="28"&&!FrameDiagnostics){
                 Logging="Reduced";
                 Notes.Add("Reduced and Minimal share this logging template. Confirm the logging level.");
             }
         }else if(logging==""){
             if(!Has("-XX:+ShowCodeDetailsInExceptionMessages")&&
-                (Major=="17"||Major=="27"||Last("-XX:StartFlightRecording")!=""))Logging="Minimal";
+                (Major=="17"||Major=="27"||FrameDiagnostics))Logging="Minimal";
             Notes.Add("Logging details were unavailable. Check the logging preset.");
         }
         if(logging!=""&&matches.Count==0)Notes.Add("Custom logging properties were found. Applying a preset replaces them after backup.");
@@ -216,22 +241,17 @@ internal partial class Mikohime {
         public Action<int> Load;
     }
     async Task<GameScan> ReadGame(string root,string backup){
-        var data=new Snapshot(await RunSetup(root,"scan",new Fields()));
         var saved=await Task.Run(()=>SavedConfig.Read(root));
-        string selected="",custom="";
+        var input=new Fields();
+        string custom="";
         if(saved.Usable){
-            var runtime=data.Java.FirstOrDefault(j=>j[1].Equals(saved.Runtime,StringComparison.OrdinalIgnoreCase));
-            if(runtime!=null)selected=runtime[1];
-            else if((saved.FromLauncher||Path.IsPathRooted(saved.Runtime))&&KnownJava(saved.Runtime)&&Engine.JavaFiles(root,saved.Runtime)){
-                custom=selected=saved.Runtime;
-            }else{
-                var match=data.Java.FirstOrDefault(j=>j[2]==saved.Major);
-                if(match!=null)selected=match[1];
-            }
-            if(selected!=""&&selected!=data.Get("JavaPath")){
-                data=new Snapshot(await RunSetup(root,"scan",new Fields{{"GUI_EXTRA",custom},{"GUI_SELECTED",selected}}));
-            }
+            input["GUI_MAJOR"]=saved.Major;
+            if(Engine.JavaHome(saved.Runtime))input["GUI_SELECTED"]=saved.Runtime;
+            if((saved.FromLauncher||Path.IsPathRooted(saved.Runtime))&&KnownJava(saved.Runtime)&&Engine.JavaFiles(root,saved.Runtime))
+                input["GUI_EXTRA"]=custom=saved.Runtime;
         }
+        var data=new Snapshot(await RunSetup(root,"scan",input));
+        if(!String.Equals(custom,data.Get("JavaPath"),StringComparison.OrdinalIgnoreCase))custom="";
         return new GameScan{Data=data,Saved=saved,Load=targetPage=>{
             scan=data;game=root;lastBackup=backup;extra=custom;receipt="";baseline=saved;
             Reset();
@@ -301,7 +321,7 @@ internal partial class Mikohime {
             else if(saved.Has("-XX:+UseZGC"))Set("GC","zgc");
             else if(saved.Has("-XX:+UseG1GC"))Set("GC","g1");
             Set("ASYNC",saved.AgentFile("logging.jar")?"1":"0");
-            Set("DIAGNOSTICS",saved.Last("-XX:StartFlightRecording")!=""?"1":"0");
+            Set("DIAGNOSTICS",saved.FrameDiagnostics?"1":"0");
             string mode=saved.Info.Get("Heap mode").Split(',')[0].Trim().ToLowerInvariant();
             bool touch=saved.Has("-XX:+AlwaysPreTouch");
             if(!new[]{"balanced","efficient","performance"}.Contains(mode))

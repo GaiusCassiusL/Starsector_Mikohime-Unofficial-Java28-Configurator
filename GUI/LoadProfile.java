@@ -97,7 +97,8 @@ class Run {
     final Map<String, Double> myAllocations = new HashMap<>();
     final Map<String, Double> calleeAllocation = new HashMap<>();
 
-    long throwablesTotal = -1, throwablesFirst = -1, previousThrowables = -1;
+    long previousThrowables = -1;
+    int loadingCounters;
     final long[] throwablesByPhase = new long[5];
     final TreeMap<Long, Long> throwablesBySecond = new TreeMap<>();
     final Map<Long, String> gameActivityBySecond = new HashMap<>();
@@ -405,16 +406,16 @@ class Run {
                     case "jdk.ObjectAllocationSample" -> allocation(event, time);
                     case "jdk.ExceptionStatistics" -> exceptionSamples.add(event);
                     case "jdk.GarbageCollection" -> {
-                        if (!beforeTitle(time)) break;
+                        if (!loading(time)) break;
                         gcCount++;
                         gcPauses = gcPauses.plus(event.getDuration("sumOfPauses"));
                         Duration longest = event.getDuration("longestPause");
                         if (longest.compareTo(gcLongestPause) > 0) gcLongestPause = longest;
                     }
-                    case "jdk.GCHeapSummary" -> { if (beforeTitle(time)) heapUsedMax = Math.max(heapUsedMax, event.getLong("heapUsed")); }
+                    case "jdk.GCHeapSummary" -> { if (loading(time)) heapUsedMax = Math.max(heapUsedMax, event.getLong("heapUsed")); }
                     case "jdk.Compilation" -> compilation(event, time);
                     case "jdk.FileRead" -> {
-                        if (!beforeTitle(time)) break;
+                        if (!loading(time)) break;
                         slowReads++;
                         slowReadTime = slowReadTime.plus(event.getDuration());
                         slowReadBytes += Math.max(0, event.getLong("bytesRead"));
@@ -608,7 +609,7 @@ class Run {
     }
 
     void allocation(RecordedEvent event, Instant time) {
-        if (!beforeTitle(time)) return;
+        if (!loading(time)) return;
         RecordedClass objectClass = event.getValue("objectClass");
         double weight = event.getLong("weight");
         String name = objectClass == null ? "?" : pretty(objectClass.getName());
@@ -618,32 +619,33 @@ class Run {
             if (library == null) myAllocations.merge(frameName(mine) + "  " + name, weight, Double::sum);
             else calleeAllocation.merge(frameName(mine) + " -> " + frameName(library) + "  " + name, weight, Double::sum);
         }
-        if (!loading(time)) return;
         allocationTotal += weight;
         allocationByClass.merge(name, weight, Double::sum);
         if (name.equals("byte[]")) byteArraySites.merge(firstAppFrames(event.getStackTrace()), weight, Double::sum);
     }
 
     void exceptions(RecordedEvent event, Instant time) {
+        if (gameStart == null || time.isBefore(gameStart)) return;
         long value = event.getLong("throwables");
-        if (throwablesFirst < 0) throwablesFirst = value;
+        // This is a cumulative JVM counter. Only differences between
+        // samples inside the measured window belong to startup.
+        if (loading(time)) loadingCounters++;
         if (previousThrowables >= 0) {
-            long delta = value - previousThrowables;
+            long delta = Math.max(0, value - previousThrowables);
             throwablesByPhase[phaseOf(time)] += delta;
-            if (gameStart != null && !time.isBefore(gameStart)) throwablesBySecond.merge(Duration.between(gameStart, time).toSeconds(), delta, Long::sum);
+            if (loading(time)) throwablesBySecond.merge(Duration.between(gameStart, time).toSeconds(), delta, Long::sum);
         }
         previousThrowables = value;
-        throwablesTotal = value;
     }
 
     long throwablesBeforeTitle() {
-        long total = Math.max(0, throwablesFirst);
+        long total = 0;
         for (int i = 0; i < 4; i++) total += throwablesByPhase[i];
         return total;
     }
 
     void compilation(RecordedEvent event, Instant time) {
-        if (!beforeTitle(time)) return;
+        if (!loading(time)) return;
         compilations++;
         compileTime = compileTime.plus(event.getDuration());
         if (event.getDuration().compareTo(longestCompile) > 0) {
@@ -693,7 +695,7 @@ class Run {
         row.put("mods", number(secs(firstPlugin, end)));
         row.put("waitStreamer", number(waitOnL));
         row.put("soundEnd", number(secs(gameStart, soundLast)));
-        if (throwablesFirst >= 0) row.put("throwables", String.valueOf(throwablesBeforeTitle()));
+        if (loadingCounters >= 2) row.put("throwables", String.valueOf(throwablesBeforeTitle()));
         if (!allocationByClass.isEmpty()) row.put("allocGiB", number(allocationTotal / (1L << 30)));
         if (gcCount > 0) row.put("gcPauseMs", number(gcPauses.toNanos() / 1e6));
         if (gcCount > 0) row.put("gcLongest", number(gcLongestPause.toNanos() / 1e6));
@@ -831,10 +833,10 @@ class Run {
         flushReport();
         section = "advanced";
         header("exceptions (all throwables, from the JVM counter)");
-        if (throwablesFirst < 0) out.println("No exception counters recorded.");
+        if (loadingCounters < 2) out.println("Too few exception counter samples during loading.");
         else {
-        out.println("total in recording " + throwablesTotal + ", before title " + throwablesBeforeTitle());
-        for (int i = 0; i < 5; i++) out.printf("  %-24s %8d%n", PHASES[i], throwablesByPhase[i] + (i == 0 ? Math.max(0, throwablesFirst) : 0));
+        out.println("Exceptions between loading samples: " + throwablesBeforeTitle());
+        for (int i = 0; i < 5; i++) out.printf("  %-24s %8d%n", PHASES[i], throwablesByPhase[i]);
         out.println("busiest seconds, with what the game thread was doing:");
         throwablesBySecond.entrySet().stream().sorted((a, b) -> Long.compare(b.getValue(), a.getValue())).limit(8)
                 .forEach(e -> out.printf("  t=%4ds  %7d   %s%n", e.getKey(), e.getValue(), gameActivityBySecond.getOrDefault(e.getKey(), "")
