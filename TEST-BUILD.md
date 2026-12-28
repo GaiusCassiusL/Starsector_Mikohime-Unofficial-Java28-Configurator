@@ -4,6 +4,8 @@ This is an isolated Windows x64 preview. The original repository and the install
 
 ## Trying the build
 
+Home and Downloads now check [cyrrp's Fast Rendering releases](https://github.com/cyrrp/starsector-render/releases/latest) when internet access is enabled. To test an upgrade from 1.0.10, choose **Update** and check that your `starsector-core\fr.vmparams` stays unchanged. For an offline install, import the original 1.1.1, 1.1.0 or 1.0.10 ZIP.
+
 Run Mikohime.exe from the test folder. Choose **No, stay offline** for a local test. This preview stores its own consent, theme, launch preferences, Java approvals and profile history under `%LOCALAPPDATA%\Mikohime-1.1.0-Test\Mikohime`.
 
 Choose a **spare copy of Starsector**. Confirming installation updates the Mikohime files in the game folder you select. Review and Apply writes launcher settings there. The preview does not create a private copy of a game you select. Keep your regular installation separate.

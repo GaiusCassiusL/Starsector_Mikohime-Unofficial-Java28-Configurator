@@ -1,5 +1,12 @@
 # Changelog
 
+## Fast Rendering
+
+- Windows checks for updates and downloads Fast Rendering from
+  [cyrrp's releases](https://github.com/cyrrp/starsector-render/releases/latest).
+  The GUI installs the Windows files and keeps your existing `fr.vmparams`.
+- Linux prefers `fr-linux.jar` and still recognizes older `fr.jar` installations.
+
 ## Prepatcher settings
 
 - Search and edit the installed mod's settings in the Windows GUI. Preview

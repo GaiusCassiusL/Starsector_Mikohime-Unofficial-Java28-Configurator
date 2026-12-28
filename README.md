@@ -254,8 +254,11 @@ Use Get mods and Java, then R to install FR Resource Cache separately.
 For Resource Cache 0.6.0 and newer, the configurator uses the agent's default
 memory cache setting; older or unrecognized versions retain the 128 MiB setting.
 
-For Fast Rendering 1.0.0 and newer, install `fr.jar` in `starsector-core`; the
-configurator uses it as both the agent and a classpath entry. Older versions
+For a manual Windows installation, download the
+[Fast Rendering release](https://github.com/cyrrp/starsector-render/releases/latest)
+and copy the contents of its `Windows` folder into `starsector-core`. Keep
+your existing `fr.vmparams` if you customized it. For Fast Rendering 1.0.0
+and newer, the configurator uses `fr.jar` as both the agent and a classpath entry. Older versions
 also require `fr.agent.jar` in that directory. The configurator writes the
 selected agent to `Miko_Simple.txt`.
 
@@ -323,11 +326,12 @@ Use `MIKO_BACKGROUND=custom:<jpg-filename>` to select a custom JPG from
 
 Linux uses Starsector's native flat installation layout. Do not create a
 `starsector-core` directory. To use Fast Rendering, download the
-[Linux fork](https://github.com/jontyab/starsector-render/releases/latest)
-and place its files beside `starsector.sh`. The 1.0.0 fork uses `fr.jar` as
-both agent and classpath entry; older forks require `fr.jar` and
-`fr.agent.jar`. Detection requires `unzip` and does not enforce a checksum.
-Do not use the original Windows Fast Rendering package on Linux.
+[Fast Rendering release](https://github.com/cyrrp/starsector-render/releases/latest)
+and place the contents of the `Linux` folder beside `starsector.sh`. Keep
+the filename `fr-linux.jar`. Mikohime uses it as both the agent and the
+first classpath entry. It also supports older installations with `fr.jar`
+alone or paired with `fr.agent.jar`. Detection requires `unzip` and does
+not enforce a checksum.
 
 FR Resource Cache requires Fast Rendering. Place
 `fr-resource-cache-agent.jar` beside `starsector.sh`; after Fast Rendering is

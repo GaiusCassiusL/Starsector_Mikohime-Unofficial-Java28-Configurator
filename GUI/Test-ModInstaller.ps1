@@ -18,7 +18,26 @@ function Import-Component($key,$filter,[switch]$ShouldFail){
 }
 Push-Location $fixture
 try{
-    Import-Component FastRendering 'fast_rendering_v*.zip'
+    $renderer='fast_rendering_v*.zip'
+    $current=Get-ChildItem -LiteralPath $Archives -Filter 'FastRendering-v*.zip' -File |
+        Sort-Object {[version]$_.BaseName.Substring('FastRendering-v'.Length)} -Descending | Select-Object -First 1
+    $legacy=Test-Path -LiteralPath "$Archives\fast_rendering_v1.0.10.zip"
+    if($current){
+        if($legacy){
+            Import-Component FastRendering 'fast_rendering_v1.0.10.zip'
+            Set-Content -LiteralPath 'starsector-core\fr.vmparams' -NoNewline -Value 'custom args'
+        }
+        $renderer=$current.Name
+    }
+    Import-Component FastRendering $renderer
+    if($current){
+        Assert-Result ((Get-Content 'starsector-core\fr.version.txt' -Raw).Trim() -ceq $current.BaseName.Substring('FastRendering-'.Length)) 'renderer upgraded to selected version'
+        $expected='fr.bat','fr.exe','fr.jar','fr.readme.txt','fr.version.txt','fr.vmparams'
+        Assert-Result (!(Compare-Object $expected (Get-ChildItem 'starsector-core' -Name))) 'only Windows renderer files installed'
+        if($legacy){
+            Assert-Result ((Get-Content 'starsector-core\fr.vmparams' -Raw) -eq 'custom args') 'renderer upgrade preserves custom VM arguments'
+        }
+    }
     Import-Component Prepatcher 'StarsectorPrepatcher-*.zip'
     Import-Component VramOptimizer 'VramOptimizer-win-x64-sc.zip'
     $preferences='starsector-core\fr.vmparams','mods\StarsectorPrepatcher\prepatcher.properties','mods\VramOptimizer\data\config\settings.json'
@@ -26,9 +45,9 @@ try{
     Set-Content -LiteralPath 'starsector-core\fr.bat' -NoNewline -Value 'previous launcher'
     Set-Content -LiteralPath 'starsector-core\fr.version.txt' -NoNewline -Value 'v1.0.0'
     $lock=[IO.File]::Open("$fixture\starsector-core\fr.version.txt",'Open','Read','Read')
-    try{Import-Component FastRendering 'fast_rendering_v*.zip' -ShouldFail}finally{$lock.Dispose()}
+    try{Import-Component FastRendering $renderer -ShouldFail}finally{$lock.Dispose()}
     Assert-Result ((Get-Content 'starsector-core\fr.bat' -Raw) -eq 'previous launcher') 'earlier replacement rolled back on late write failure'
-    Import-Component FastRendering 'fast_rendering_v*.zip'
+    Import-Component FastRendering $renderer
     Assert-Result (@(Get-ChildItem -LiteralPath 'mikohime\backups\Components' -Filter fr.bat -Recurse|Where-Object {(Get-Content -LiteralPath $_.FullName -Raw) -eq 'previous launcher'}).Count -eq 1) 'backup retained on successful update'
     Rename-Item -LiteralPath 'mods\StarsectorPrepatcher' -NewName 'StarsectorPrepatcher-0.24.1'
     $patch='mods\StarsectorPrepatcher-0.24.1'
@@ -56,7 +75,7 @@ try{
     Import-Component VramOptimizer 'VramOptimizer-win-x64-sc.zip' -ShouldFail
     Assert-Result (!(Test-Path 'mods\Other\bin')) 'duplicate installation rejected'
     Set-Content 'starsector-core\fr.version.txt' -Value 'v99.0.0'
-    Import-Component FastRendering 'fast_rendering_v*.zip' -ShouldFail
+    Import-Component FastRendering $renderer -ShouldFail
     Assert-Result ((Get-Content 'starsector-core\fr.version.txt') -eq 'v99.0.0') 'downgrade blocked'
     Assert-Result (@(Get-ChildItem -Force -Filter '.miko-component-*').Count -eq 0) 'temporary downloads removed'
 }finally{

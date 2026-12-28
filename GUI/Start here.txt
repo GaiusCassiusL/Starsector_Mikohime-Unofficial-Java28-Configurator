@@ -430,8 +430,13 @@ and confirm. This clears generated files in fr-resource-cache and keeps
 the agent, settings and unrelated files. The next launch with the agent
 enabled may take longer while it rebuilds the cache.
 
-Fast Rendering installs in starsector-core. Prepatcher and VRAM Optimizer
-install in mods. Setup preserves fr.vmparams, prepatcher.properties and
+Fast Rendering now comes from github.com/cyrrp/starsector-render.
+For Import ZIP, select the original FastRendering-vX.Y.Z.zip. Mikohime
+installs only the Windows files in starsector-core. The official 1.1.1,
+1.1.0 and earlier 1.0.10 archives can be verified offline.
+
+Prepatcher and VRAM Optimizer install in mods.
+Setup preserves fr.vmparams, prepatcher.properties and
 VRAM Optimizer's data/config/settings.json. Replaced component files go
 into mikohime\backups\Components in the game folder.
 

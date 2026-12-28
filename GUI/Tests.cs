@@ -233,6 +233,11 @@ internal class GuiTests {
         catch(IOException){}
         Assert(File.Exists(marker),"explicit AFAP downloads still reach the release verification sentinel");
     }
+    static string RendererArchive(string releases){
+        return Directory.GetFiles(releases,"FastRendering-v*.zip")
+            .OrderByDescending(p=>new Version(Path.GetFileNameWithoutExtension(p).Substring("FastRendering-v".Length))).FirstOrDefault()
+            ?? Directory.GetFiles(releases,"fast_rendering_v*.zip").Single();
+    }
     static async Task TestVersions(Mikohime gui,bool live){
         gui.game=root;
         gui.scan=Snapshot.Preview();
@@ -256,6 +261,9 @@ internal class GuiTests {
         };
         gui.Show(7);
         Assert(urls.Distinct().Count()==5 && urls.Any(u=>u.Contains("/cyrrp/AFAP/")),"five distinct endpoints, including AFAP");
+        Assert(urls.Contains("https://api.github.com/repos/cyrrp/starsector-render/releases/latest") &&
+            Package.Settings()["FastRenderingReleasesUrl"]=="https://github.com/cyrrp/starsector-render/releases/latest" &&
+            ReleaseChecks.Compare("v1.0.10","1.1.1")=="Update","Fast Rendering checks and links follow cyrrp releases");
         if(!live){
             Assert(!gui.busy&&!gui.versionsReady.IsCompleted,"release checks do not block navigation");
             gui.Show(1);gui.Show(7);
@@ -1434,7 +1442,7 @@ internal class GuiTests {
             .SequenceEqual(new[]{"previous 2","previous 3","previous 4"}),"rotation preserves the last three real package replacements");
         string releases=Environment.GetEnvironmentVariable("MIKO_TEST_RELEASES");
         if(String.IsNullOrEmpty(releases))return;
-        var zip=Directory.GetFiles(releases,"fast_rendering_v*.zip").Single();
+        var zip=RendererArchive(releases);
         var fields=new Fields{{"GUI_ARCHIVE",zip}};
         await Engine.Run(game,"Import_FastRendering",fields);
         Assert(Directory.GetFileSystemEntries(components).Length==3&&!Directory.GetDirectories(components,"FastRendering-*").Any(),"new component installation makes no backup");
@@ -2220,7 +2228,7 @@ internal class GuiTests {
         string releases=Environment.GetEnvironmentVariable("MIKO_TEST_RELEASES");
         if(!String.IsNullOrEmpty(releases)){
             gui.Show(7);Shot(gui,"downloads-before");
-            foreach(var item in new Dictionary<string,string>{{"FastRendering","fast_rendering_v*.zip"},{"Prepatcher","StarsectorPrepatcher-*.zip"},{"VramOptimizer","VramOptimizer-win-x64-sc.zip"}}){
+            foreach(var item in new Dictionary<string,string>{{"FastRendering",Path.GetFileName(RendererArchive(releases))},{"Prepatcher","StarsectorPrepatcher-*.zip"},{"VramOptimizer","VramOptimizer-win-x64-sc.zip"}}){
                 string action="Import_"+item.Key;
                 var fields=new Fields{{"GUI_ARCHIVE",Directory.GetFiles(releases,item.Value).Single()}};
                 string result=await Engine.Run(root,action,fields);

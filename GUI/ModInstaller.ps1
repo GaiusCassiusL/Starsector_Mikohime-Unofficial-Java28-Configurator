@@ -16,7 +16,13 @@ function Receive-VerifiedZip([string]$path){
         $source=Get-Item -LiteralPath $env:GUI_ARCHIVE
         if($source.PSIsContainer -or $source.Length -lt 1 -or $source.Length -gt $spec.Limit){throw 'Invalid archive size.'}
         [IO.File]::Copy($source.FullName,$path)
-        if((Get-Digest $path) -eq $spec.Hash){return $spec.Version}
+        $digest=Get-Digest $path
+        if($digest -eq $spec.Hash){return $spec.Version}
+        if($spec.PreviousHashes){
+            foreach($known in $spec.PreviousHashes.Keys){
+                if($digest -eq $spec.PreviousHashes[$known]){return $known}
+            }
+        }
         $release=Get-StableRelease $spec
         Confirm-MikoArchive $path $release
     }else{
@@ -74,6 +80,8 @@ function Get-Target {
 }
 function Expand-VerifiedZip([string]$archive,[string]$dest,[string]$version){
     $prefix=($spec.Folder -f $version)+'/'
+    $platformZip=$Component -eq 'FastRendering' -and [version]$version -ge [version]'1.1.0'
+    if($Component -eq 'FastRendering' -and !$platformZip){$prefix="fast_rendering_v$version/"}
     $seen=@{}
     $total=0L
     $z=[IO.Compression.ZipFile]::OpenRead($archive)
@@ -83,6 +91,12 @@ function Expand-VerifiedZip([string]$archive,[string]$dest,[string]$version){
             if(!$entry.FullName.StartsWith($prefix,[StringComparison]::Ordinal)){throw 'Unexpected release folder.'}
             $name=$entry.FullName.Substring($prefix.Length)
             if($entry.Name -eq ''){continue}
+            if($platformZip){
+                # Extract only Windows payload files from the shared Windows/Linux ZIP.
+                if($name -cin 'README.txt','LICENSE','ASM-LICENSE.txt' -or $name.StartsWith('Linux/',[StringComparison]::Ordinal)){continue}
+                if(!$name.StartsWith('Windows/',[StringComparison]::Ordinal)){throw "Unexpected Fast Rendering entry: $name"}
+                $name=$name.Substring('Windows/'.Length)
+            }
             if(!$name -or $seen.ContainsKey($name) -or (($entry.ExternalAttributes -shr 16) -band 0xF000) -eq 0xA000){throw 'Invalid or duplicate ZIP entry.'}
             foreach($segment in $name.Split('/')){
                 if($segment -notmatch '^[A-Za-z0-9_.+() -]+$' -or $segment -match '[. ]$|^(CON|PRN|AUX|NUL|COM\d|LPT\d)(\.|$)'){throw "Unsupported file name: $name"}
@@ -97,6 +111,9 @@ function Expand-VerifiedZip([string]$archive,[string]$dest,[string]$version){
             $seen[$name]=$true
         }
     }finally{$z.Dispose()}
+    if($Component -eq 'FastRendering' -and (!$seen.ContainsKey('fr.jar') -or !$seen.ContainsKey('fr.version.txt'))){
+        throw 'The Fast Rendering archive is missing the Windows agent or its version file.'
+    }
     return $seen.Keys|Sort-Object
 }
 function Assert-Agent([string]$path,[string]$entry,[string]$version){

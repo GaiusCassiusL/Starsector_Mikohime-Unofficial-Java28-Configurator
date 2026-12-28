@@ -14,8 +14,8 @@ function Check-Result($ok,[string]$message){
     if(!$ok){throw "FAIL $message"}
     "PASS $message"
 }
-function Check-Rejected([string]$reason){
-    try{$null=Get-StableRelease $script:MikoCatalog.AFAP}
+function Check-Rejected([string]$reason,$component=$script:MikoCatalog.AFAP){
+    try{$null=Get-StableRelease $component}
     catch{
         if($_.Exception.Message -notlike "*$reason*"){throw}
         "PASS rejected $reason"
@@ -62,9 +62,22 @@ try{
         $release=Get-StableRelease $spec $number
         Check-Result ($release.Url -ceq $item.browser_download_url -and $script:lastUri.EndsWith("/tags/v$number")) "tagged release $name"
     }
+    $renderer=$script:MikoCatalog.FastRendering
+    $url='https://github.com/cyrrp/starsector-render/releases/download/v1.1.1/FastRendering-v1.1.1.zip'
+    $asset=@{name='FastRendering-v1.1.1.zip';browser_download_url=$url;size=1616439;digest='sha256:'+$renderer.Hash}
+    $script:response=@{tag_name='v1.1.1';draft=$false;prerelease=$false;assets=@($asset)}
+    $release=Get-StableRelease $renderer
+    Check-Result ($release.Url -ceq $url -and $release.Version -eq '1.1.1' -and
+        $script:lastUri -ceq 'https://api.github.com/repos/cyrrp/starsector-render/releases/latest') 'Fast Rendering shared release archive'
+    $asset.browser_download_url=$url.Replace('/cyrrp/','/another-owner/')
+    Check-Rejected 'one official Windows archive' $renderer
+    $asset.browser_download_url=$url
+    $asset.digest='sha256:'+('0'*64)
+    Check-Rejected 'known release archive changed' $renderer
     $env:GUI_NETWORK_CONSENT='No'
     $script:lastUri=$null
     Check-Rejected 'Internet access is off'
+    Check-Rejected 'Internet access is off' $renderer
     Check-Result ($null -eq $script:lastUri) 'offline mode skips release requests'
 }finally{
     $env:GUI_NETWORK_CONSENT=$priorConsent
