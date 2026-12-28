@@ -30,8 +30,8 @@ internal sealed class NativeScan {
     static bool Regular(string path){
         return File.Exists(path)&&(File.GetAttributes(path)&FileAttributes.ReparsePoint)==0;
     }
-    internal static string Read(string path){
-        try{if(Regular(path)&&new FileInfo(path).Length<=2097152)return File.ReadAllText(path);}
+    internal static string Read(string path,int limit=2097152){
+        try{if(Regular(path)&&new FileInfo(path).Length<=limit)return File.ReadAllText(path);}
         catch(IOException){}catch(UnauthorizedAccessException){}
         return "";
     }
@@ -168,7 +168,15 @@ internal sealed class NativeScan {
         var cache=Path.Combine(core,"fr-resource-cache-agent.jar");
         if(File.Exists(fr)||File.Exists(old)||File.Exists(Path.Combine(core,"fr.version.txt")))Present("FastRendering");
         if(File.Exists(cache))Present("ResourceCache");
-        var version=Jar(fr);if(version=="")version=Jar(old);
+        var version=Jar(fr);
+        // Some Fast Rendering builds embed only the base version first in Version.class.
+        // Accept the qualifier from the marker only for that exact JAR version.
+        if(Regex.IsMatch(version,@"^v[0-9]+\.[0-9]+\.[0-9]+$")){
+            var marker=Read(Path.Combine(core,"fr.version.txt"),1024).Trim();
+            var full=Regex.Match(marker,@"^[vV]?([0-9]+\.[0-9]+\.[0-9]+)([-+][A-Za-z0-9][A-Za-z0-9.-]{0,63})$");
+            if(full.Success&&version=="v"+full.Groups[1].Value)version+=full.Groups[2].Value;
+        }
+        if(version=="")version=Jar(old);
         bool modern=Regex.IsMatch(version,@"^v[1-9]\d*\.");
         data["FastRenderingVersion"]=version==""?"version unknown":version;
         data["FastRenderingAgent"]=modern?"-javaagent:fr.jar":"-javaagent:fr.agent.jar";

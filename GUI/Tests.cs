@@ -1443,11 +1443,31 @@ internal class GuiTests {
         string releases=Environment.GetEnvironmentVariable("MIKO_TEST_RELEASES");
         if(String.IsNullOrEmpty(releases))return;
         var zip=RendererArchive(releases);
-        var fields=new Fields{{"GUI_ARCHIVE",zip}};
+        var legacy=Path.Combine(releases,"fast_rendering_v1.0.10.zip");
+        bool upgrade=File.Exists(legacy)&&Path.GetFileName(zip).StartsWith("FastRendering-v");
+        var fields=new Fields{{"GUI_ARCHIVE",upgrade?legacy:zip}};
         await Engine.Run(game,"Import_FastRendering",fields);
         Assert(Directory.GetFileSystemEntries(components).Length==3&&!Directory.GetDirectories(components,"FastRendering-*").Any(),"new component installation makes no backup");
         write(@"starsector-core\fr.bat","previous launcher");
+        if(upgrade){
+            // Home sends the native scan's version to a second, independent PowerShell scan.
+            const string marker=@"starsector-core\fr.version.txt";
+            write(marker,"v1.0.10-cyrrp-rc1");
+            var before=new Snapshot(await Engine.Run(game,"scan",new Fields()));
+            fields["GUI_ARCHIVE"]=zip;
+            fields["GUI_UPDATE_FROM"]=before.Get("FastRenderingVersion").TrimStart('v');
+            fields["GUI_UPDATE_TO"]=Path.GetFileNameWithoutExtension(zip).Substring("FastRendering-v".Length);
+            Assert(fields["GUI_UPDATE_FROM"]=="1.0.10-cyrrp-rc1","Home passes the full renderer version");
+            write(marker,"v1.0.10-cyrrp-rc2");
+            try{await Engine.Run(game,"Import_FastRendering",fields);throw new Exception("stale renderer update accepted");}
+            catch(IOException ex){Assert(ex.Message.Contains("Fast Rendering changed")&&File.ReadAllText(Path.Combine(game,marker))=="v1.0.10-cyrrp-rc2","changed renderer qualifier blocks update");}
+            write(marker,"v1.0.10-cyrrp-rc1");
+        }
         string result=await Engine.Run(game,"Import_FastRendering",fields);
+        if(upgrade){
+            var after=new Snapshot(await Engine.Run(game,"scan",new Fields()));
+            Assert(ReleaseChecks.Compare(after.Get("FastRenderingVersion"),fields["GUI_UPDATE_TO"])=="Latest","qualified renderer updates once and rescans as Latest");
+        }
         string renderer=Directory.GetDirectories(components,"FastRendering-*").Single();
         Assert(!renderer.EndsWith(".pending")&&result.Contains(renderer)&&File.ReadAllText(Path.Combine(renderer,@"starsector-core\fr.bat"))=="previous launcher"&&
             Directory.GetFileSystemEntries(components).Length==3&&!Directory.GetDirectories(components,"Prepatcher-*").Any(),"successful component import rotates the shared history and reports the final path");
@@ -2059,6 +2079,18 @@ internal class GuiTests {
         string jdk=Environment.GetEnvironmentVariable("MIKO_JDK28");
         var args=new Fields{{"GUI_EXTRA",jdk},{"GUI_SELECTED",jdk}};
         var first=new Snapshot(await Engine.Run(folder,"scan",args));
+        string renderer=Path.Combine(core,"fr.jar"),marker=Path.Combine(core,"fr.version.txt");
+        FixtureJar(renderer,"1.0.10","com.genir.renderer.agent.Agent");
+        File.WriteAllText(marker,"v1.0.10-cyrrp-rc1\r\n");
+        var qualified=new Snapshot(await Engine.Run(folder,"scan",args));
+        Assert(qualified.Get("FastRenderingVersion")=="v1.0.10-cyrrp-rc1"&&
+            ReleaseChecks.Compare(qualified.Get("FastRenderingVersion"),"1.0.10")=="Update","renderer keeps a matching prerelease qualifier");
+        foreach(string invalid in new[]{"v1.0.11-cyrrp-rc1","v1.0.10-rc1|invalid"}){
+            File.WriteAllText(marker,invalid);
+            var mismatched=new Snapshot(await Engine.Run(folder,"scan",args));
+            Assert(mismatched.Get("FastRenderingVersion")=="v1.0.10","renderer ignores unrelated or malformed marker "+invalid);
+        }
+        File.Delete(renderer);File.Delete(marker);
         var brokenJar=Path.Combine(core,"fr-resource-cache-agent.jar");
         File.WriteAllText(brokenJar,"incomplete");
         var broken=new Snapshot(await Engine.Run(folder,"scan",args));

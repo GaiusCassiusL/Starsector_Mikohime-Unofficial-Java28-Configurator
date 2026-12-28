@@ -77,6 +77,9 @@ try{
     Set-Content 'starsector-core\fr.version.txt' -Value 'v99.0.0'
     Import-Component FastRendering $renderer -ShouldFail
     Assert-Result ((Get-Content 'starsector-core\fr.version.txt') -eq 'v99.0.0') 'downgrade blocked'
+    Set-Content 'starsector-core\fr.version.txt' -Value 'v99.0.0-cyrrp-rc1'
+    Import-Component FastRendering $renderer -ShouldFail
+    Assert-Result ((Get-Content 'starsector-core\fr.version.txt') -eq 'v99.0.0-cyrrp-rc1') 'downgrade from newer prerelease blocked'
     Assert-Result (@(Get-ChildItem -Force -Filter '.miko-component-*').Count -eq 0) 'temporary downloads removed'
 }finally{
     Pop-Location

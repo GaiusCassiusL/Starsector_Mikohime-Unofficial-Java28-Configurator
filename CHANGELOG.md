@@ -6,6 +6,8 @@
   [cyrrp's releases](https://github.com/cyrrp/starsector-render/releases/latest).
   The GUI installs the Windows files and keeps your existing `fr.vmparams`.
 - Linux prefers `fr-linux.jar` and still recognizes older `fr.jar` installations.
+- Fixed Home repeatedly offering the same Fast Rendering update when the
+  installed version includes a qualifier such as `1.0.10-cyrrp-rc1`.
 
 ## Prepatcher settings
 

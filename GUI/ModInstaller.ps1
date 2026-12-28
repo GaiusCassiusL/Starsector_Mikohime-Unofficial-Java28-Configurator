@@ -159,7 +159,8 @@ function Install-Payload([string]$dir,[string]$target,[string[]]$names,[string]$
     if($Component -eq 'FastRendering'){
         if([IO.File]::Exists("$dest\fr.version.txt")){
             Assert-LocalPath "$dest\fr.version.txt"
-            $previous=[IO.File]::ReadAllText("$dest\fr.version.txt").Trim().TrimStart('v')
+            if(([IO.FileInfo]::new("$dest\fr.version.txt")).Length -gt 1024){throw 'Fast Rendering version file is too large. Check fr.version.txt in starsector-core.'}
+            $previous=[IO.File]::ReadAllText("$dest\fr.version.txt").Trim().TrimStart([char[]]'vV')
         }
     }elseif([IO.File]::Exists("$dest\mod_info.json")){
         $v=([IO.File]::ReadAllText("$dest\mod_info.json")|ConvertFrom-Json).version
@@ -169,13 +170,17 @@ function Install-Payload([string]$dir,[string]$target,[string[]]$names,[string]$
         if($Component -eq 'FastRendering'){
             $detected=([string]$env:FastRenderingVersion).TrimStart('v')
             if($detected -ne $env:GUI_UPDATE_FROM){throw 'Fast Rendering changed. Rescan and try again.'}
+            if($previous -and $previous -ne $detected){
+                throw 'Fast Rendering files disagree. Check fr.jar and fr.version.txt in starsector-core or import a matching official ZIP from Downloads.'
+            }
             if(!$previous){$previous=$detected}
         }
         if($previous -ne $env:GUI_UPDATE_FROM -or $version -ne $env:GUI_UPDATE_TO){
             throw "The installed or available version of $($spec.Label) changed. Rescan before updating."
         }
     }
-    if($previous -match '^\d+\.\d+\.\d+$' -and [version]$previous -gt [version]$version){throw "A newer version ($previous) is already installed. Downgrade skipped."}
+    $baseVersion=if($Component -eq 'FastRendering'){($previous -split '[-+]',2)[0]}else{$previous}
+    if($baseVersion -match '^\d+\.\d+\.\d+$' -and [version]$baseVersion -gt [version]$version){throw "A newer version ($previous) is already installed. Downgrade skipped."}
 
     . "$PSScriptRoot\BackupPath.ps1"
     $backup=Get-MikoBackupPath $game Components "$Component-"
