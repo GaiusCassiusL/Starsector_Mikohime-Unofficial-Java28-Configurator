@@ -318,6 +318,23 @@ assert_have "$simple" '-classpath fr.jar:' "single-jar Fast Rendering includes f
 assert_order "$simple" '-javaagent:fr-resource-cache-agent.jar' '-javaagent:fr.jar' "resource cache precedes the single-jar agent"
 assert_order "$simple" '-javaagent:fr.jar' '-classpath fr.jar:' "single-jar agent precedes classpath"
 
+section "Fast Rendering Linux payload in the cross-platform release"
+root="$WORK/frplatforms"
+make_root "$root"
+simple="$root/Miko_Simple.txt"
+add_resource_cache "$root"
+cp "$WORK/frsingle/fr.jar" "$root/fr.jar"
+cp "$root/fr.jar" "$root/fr-linux.jar"
+run_gen "$root" MIKO_JAVA="$root/fakejava/java28" MIKO_HEAP_MIB=4096 MIKO_FAST_RENDERING=1 MIKO_RESOURCE_CACHE=1
+assert_havex "$simple" '-javaagent:fr-linux.jar' "Linux agent takes priority over an older fr.jar"
+assert_nothave "$simple" '-javaagent:fr.jar' "no second renderer agent"
+assert_order "$simple" '-javaagent:fr-resource-cache-agent.jar' '-javaagent:fr-linux.jar' "resource cache precedes the Linux agent"
+root="$WORK/frlinux"
+make_root "$root"
+cp "$WORK/frsingle/fr.jar" "$root/fr-linux.jar"
+run_gen "$root" MIKO_JAVA="$root/fakejava/java28" MIKO_HEAP_MIB=4096 MIKO_FAST_RENDERING=1
+assert_order "$root/Miko_Simple.txt" '-javaagent:fr-linux.jar' '-classpath fr-linux.jar:' "fr-linux.jar alone supplies agent and classpath"
+
 section "Resource Cache memory option by version"
 for cache_case in \
     '0.5.9|,memoryCacheMiB=128' \

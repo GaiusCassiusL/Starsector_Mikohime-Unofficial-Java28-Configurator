@@ -8,7 +8,7 @@ import org.gradle.language.jvm.tasks.ProcessResources
 // Include the root staging, distribution and package directories in clean.
 plugins { base }
 
-version = "1.0.0"
+version = "1.1.0"
 
 val verifyDisruptor28 = tasks.register("verifyDisruptor28") {
     val jar = file("../configurator/shared/java28/disruptor-3.4.4.jar")

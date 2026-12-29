@@ -1,6 +1,6 @@
 @ECHO OFF
 SETLOCAL EnableExtensions DisableDelayedExpansion
-TITLE Mikohime Java Configurator v1.0.0
+TITLE Mikohime Java Configurator v1.1.0
 set "NonInteractiveMode=No"
 if /I "%~1"=="--non-interactive" set "NonInteractiveMode=Yes"
 CD /D "%~dp0"

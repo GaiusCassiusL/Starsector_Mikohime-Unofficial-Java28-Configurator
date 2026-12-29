@@ -94,7 +94,7 @@ load_shared_metadata() {
             die "Missing shared logging profile: logging/$version.properties"
     done
 
-    FastRenderingReleasesUrl="$(read_property FastRenderingLinuxReleasesUrl "$SHARED_DIR/components.properties")"
+    FastRenderingReleasesUrl="$(read_property FastRenderingReleasesUrl "$SHARED_DIR/components.properties")"
     ResourceCacheReleasesUrl="$(read_property ResourceCacheReleasesUrl "$SHARED_DIR/components.properties")"
     ResourceCacheLatestReleaseApi="$(read_property ResourceCacheLatestReleaseApi "$SHARED_DIR/components.properties")"
     ResourceCacheAssetUrlPrefix="$(read_property ResourceCacheAssetUrlPrefix "$SHARED_DIR/components.properties")"
@@ -468,6 +468,7 @@ install_java() {
 FAST_RENDERING_AVAILABLE="No"
 FAST_RENDERING_DETECTED="No"
 FAST_RENDERING_AGENT=""
+FAST_RENDERING_JAR=""
 RESOURCE_CACHE_AVAILABLE="No"
 RESOURCE_CACHE_DETECTED="No"
 RESOURCE_CACHE_VERSION="version unknown"
@@ -478,16 +479,27 @@ detect_optional_components() {
     FAST_RENDERING_AVAILABLE="No"
     FAST_RENDERING_DETECTED="No"
     FAST_RENDERING_AGENT=""
-    if [[ -s "$GAME_ROOT/fr.jar" ]]; then
+    FAST_RENDERING_JAR=""
+    if [[ -s "$GAME_ROOT/fr-linux.jar" || -s "$GAME_ROOT/fr.jar" ]]; then
         if ! command -v unzip >/dev/null 2>&1; then
             warn "Fast Rendering detection requires unzip; install it and rerun the configurator."
-        elif unzip -p "$GAME_ROOT/fr.jar" META-INF/MANIFEST.MF 2>/dev/null |
-            tr -d '\r' | grep -Eq '^Premain-Class:[[:space:]]*com\.genir\.renderer\.agent\.Agent[[:space:]]*$'; then
-            FAST_RENDERING_AGENT="-javaagent:fr.jar"
-            FAST_RENDERING_DETECTED="Yes"
-            FAST_RENDERING_AVAILABLE="Yes"
-        elif [[ -s "$GAME_ROOT/fr.agent.jar" ]]; then
-            FAST_RENDERING_AGENT="-javaagent:fr.agent.jar"
+        else
+            local jar
+            for jar in fr-linux.jar fr.jar; do
+                [[ -s "$GAME_ROOT/$jar" ]] || continue
+                if unzip -p "$GAME_ROOT/$jar" META-INF/MANIFEST.MF 2>/dev/null |
+                    tr -d '\r' | grep -Eq '^Premain-Class:[[:space:]]*com\.genir\.renderer\.agent\.Agent[[:space:]]*$'; then
+                    FAST_RENDERING_JAR="$jar"
+                    FAST_RENDERING_AGENT="-javaagent:$jar"
+                    break
+                fi
+            done
+            if [[ -z "$FAST_RENDERING_AGENT" && -s "$GAME_ROOT/fr.jar" && -s "$GAME_ROOT/fr.agent.jar" ]]; then
+                FAST_RENDERING_JAR="fr.jar"
+                FAST_RENDERING_AGENT="-javaagent:fr.agent.jar"
+            fi
+        fi
+        if [[ -n "$FAST_RENDERING_AGENT" ]]; then
             FAST_RENDERING_DETECTED="Yes"
             FAST_RENDERING_AVAILABLE="Yes"
         fi
@@ -830,7 +842,7 @@ append_agents_and_classpath() {
     [[ "$FAST_RENDERING_STATUS" == Enabled ]] &&
         sappend "$FAST_RENDERING_AGENT"
     if [[ "$FAST_RENDERING_STATUS" == Enabled ]]; then
-        sappend "-classpath fr.jar:$cp"
+        sappend "-classpath $FAST_RENDERING_JAR:$cp"
     else
         sappend "-classpath $cp"
     fi
@@ -1449,7 +1461,7 @@ prompt_line() {
 
 print_header() {
     printf '==============================================================================\n'
-    printf '                      Mikohime Java Configurator v1.0.0\n'
+    printf '                      Mikohime Java Configurator v1.1.0\n'
     printf '   Currently maintained by Yue - Unofficial Configure_Me.sh by Gaius Cassius\n'
     printf '==============================================================================\n'
 }
@@ -1467,7 +1479,7 @@ print_detected_environment() {
             printf '  Fast Rendering     : %sInstalled%s\n' "${ColorGreen:-}" "${ColorReset:-}"
         fi
     else
-        printf '  Fast Rendering     : %sLinux fork not found%s (%s)\n' "${ColorYellow:-}" "${ColorReset:-}" "$FastRenderingReleasesUrl"
+        printf '  Fast Rendering     : %sLinux agent not found%s (%s)\n' "${ColorYellow:-}" "${ColorReset:-}" "$FastRenderingReleasesUrl"
     fi
     if [[ "$RESOURCE_CACHE_DETECTED" == Yes ]]; then
         if [[ "$RESOURCE_CACHE_AVAILABLE" == Yes ]]; then
@@ -1506,7 +1518,7 @@ missing_download_available() {
 open_missing_download_page() {
     printf '\nOpen a download page:\n'
     local -a labels=() urls=()
-    [[ "$FAST_RENDERING_AVAILABLE" == No ]] && { labels+=("Fast Rendering Linux fork"); urls+=("$FastRenderingReleasesUrl"); }
+    [[ "$FAST_RENDERING_AVAILABLE" == No ]] && { labels+=("Fast Rendering for Linux"); urls+=("$FastRenderingReleasesUrl"); }
     [[ "$VRAM_OPTIMIZER_AVAILABLE" == No ]] && { labels+=("VRAM Optimizer"); urls+=("$VramOptimizerReleasesUrl"); }
     local i
     for i in "${!labels[@]}"; do
@@ -1669,9 +1681,9 @@ choose_rendering() {
             RESOURCE_CACHE_STATUS="Disabled"
             printf '%sFast Rendering was not found.%s\n' \
                 "${ColorYellow:-}" "${ColorReset:-}"
-            printf 'Download and extract the Linux fork beside starsector.sh:\n  %s\n' "$FastRenderingReleasesUrl"
-            printf 'FR Resource Cache remains disabled until the Linux fork is installed.\n'
-            printf '  C. Continue\n  D. Open Linux fork download page\n  B. Back\n  X. Cancel\n'
+            printf 'Copy Linux/fr-linux.jar from the release ZIP beside starsector.sh:\n  %s\n' "$FastRenderingReleasesUrl"
+            printf 'FR Resource Cache remains disabled until Fast Rendering is installed.\n'
+            printf '  C. Continue\n  D. Open Fast Rendering download page\n  B. Back\n  X. Cancel\n'
             prompt_line "Select an option: "
             case "$REPLY_LINE" in
                 [Xx]) return 2 ;;

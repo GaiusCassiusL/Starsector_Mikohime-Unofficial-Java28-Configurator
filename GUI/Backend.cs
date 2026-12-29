@@ -8,6 +8,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Media.Imaging;
 
@@ -97,10 +98,18 @@ internal static class Package {
         }
         return fields;
     }
-    static bool Same(string path,Stream data){
+    // Only cache digests for the running image and its immutable embedded resources.
+    static readonly Dictionary<string,byte[]> hashes=new Dictionary<string,byte[]>();
+    static bool Same(string path,ZipArchive zip,string key){
         if(!File.Exists(path))return false;
-        using(var sha=SHA256.Create()) using(var file=File.OpenRead(path))
-            return sha.ComputeHash(data).SequenceEqual(sha.ComputeHash(file));
+        using(var sha=SHA256.Create())using(var file=File.OpenRead(path)){
+            byte[] expected;
+            lock(hashes){
+                if(!hashes.TryGetValue(key,out expected))
+                    using(var source=Source(zip,key))hashes[key]=expected=sha.ComputeHash(source);
+            }
+            return expected.SequenceEqual(sha.ComputeHash(file));
+        }
     }
     internal static void Check(string root,string path){
         if(!path.StartsWith(root+"\\",StringComparison.OrdinalIgnoreCase))throw new IOException("Unexpected package path.");
@@ -134,7 +143,7 @@ internal static class Package {
             var path=Path.GetFullPath(Path.Combine(root,key));
             Check(root,path);
             if(createOnly.Contains(key)&&File.Exists(path))continue;
-            using(var src=Source(zip,key)) if(!Same(path,src))changes.Add(key);
+            if(!Same(path,zip,key))changes.Add(key);
         }
         return changes;
     }
@@ -148,6 +157,8 @@ internal static class Package {
         var written=new Stack<string>();
         using(var guard=new FileStream(Path.Combine(root,".miko-gui-install"),FileMode.CreateNew,FileAccess.Write,FileShare.None,1,FileOptions.DeleteOnClose))
         using(var zip=Payload()){
+            if(Directory.Exists(Path.Combine(root,".configure_me.lock"))||Directory.Exists(Path.Combine(root,".miko-recovery")))
+                throw new IOException("Finish the current setup before installing.");
             if(!Changes(root).SequenceEqual(changes))throw new IOException("The game folder changed. Please select it again.");
             if(changes.Count==0)return "";
             Check(root,backup);
@@ -160,6 +171,7 @@ internal static class Package {
                     string tmp=path+"."+id+".new";
                     try{
                         using(var src=Source(zip,key))using(var file=new FileStream(tmp,FileMode.CreateNew))src.CopyTo(file);
+                        if(written.Count==0||key=="Mikohime.exe")GameActivity.RequireClosed(root);
                         // File.Move refuses to overwrite a default created after the scan.
                         if(!createOnly.Contains(key)&&File.Exists(path)){
                             Directory.CreateDirectory(Path.GetDirectoryName(old));
@@ -267,11 +279,17 @@ internal static class Engine {
         return !String.IsNullOrWhiteSpace(folder) && folder!="." && folder!=".." && folder==folder.Trim() &&
             folder.IndexOfAny("\\/:*?\"<>|!%&()^\r\n".ToCharArray())<0;
     }
-    static async Task<string> Messages(StreamReader reader,Action<string> progress){
+    static async Task<string> Messages(StreamReader reader,Action<string> progress,string root,string gate,EventWaitHandle allow,EventWaitHandle deny){
         var errors=new StringBuilder();
         string line;
         while((line=await reader.ReadLineAsync())!=null){
-            if(line.StartsWith("@TRANSFER|") && progress!=null)progress(line);
+            if(line=="@CHECK_GAME|"+gate){
+                try{
+                    bool running=await Task.Run(()=>GameActivity.IsRunning(root));
+                    (running?deny:allow).Set();
+                }catch(Exception){deny.Set();}
+            }
+            else if(line.StartsWith("@TRANSFER|") && progress!=null)progress(line);
             else errors.AppendLine(line);
         }
         return errors.ToString();
@@ -285,8 +303,14 @@ internal static class Engine {
         if(!online&&(!Package.LocalPath(root)||(fields.Get("GUI_ARCHIVE")!=""&&!Package.LocalPath(fields.Get("GUI_ARCHIVE")))))
             throw new IOException("Choose a local game folder and a local ZIP while offline.");
         if(!Package.Game(root))throw new IOException("Select your Starsector installation first.");
-        if(action!="scan"&&action!="review"&&action!="apply"&&action!="Options_AFAP"&&action!="Log_AFAP"&&action!="CacheFolder_AFAP")
-            GameActivity.RequireClosed(root);
+        if(action=="scan"){
+            foreach(var key in new[]{"GUI_EXTRA","GUI_SELECTED"})
+                if(fields.Get(key)!=""&&!JavaHome(fields[key]))throw new IOException("Choose a local Java folder without shell special characters.");
+            return await Task.Run(()=>new NativeScan(root).Run(fields));
+        }
+        if(action=="Options_AFAP"||action=="Log_AFAP"||action=="CacheFolder_AFAP")
+            return await Task.Run(()=>AfapSettings.Run(root,action,fields,online));
+        if(action!="review"&&action!="apply")await Task.Run(()=>GameActivity.RequireClosed(root));
         var info=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"cmd.exe"),"/d /q /c Configure_Me.cmd --gui");
         info.WorkingDirectory=root;info.UseShellExecute=false;info.CreateNoWindow=true;
         info.RedirectStandardOutput=info.RedirectStandardError=info.RedirectStandardInput=true;
@@ -308,10 +332,16 @@ internal static class Engine {
         info.EnvironmentVariables["GUI_NETWORK_CONSENT"]=online?"Yes":"No";
         var history=BackupHistory.ForAction(root,action);
         if(history!=null)info.EnvironmentVariables["GUI_BACKUP_NAME"]=Path.GetFileName(history.Pending);
+        // The staging helper requests a fresh check before committing files.
+        // No game executable or user-provided path is invoked by the helper.
+        string gate="MikoWrite-"+Guid.NewGuid().ToString("N");
+        info.EnvironmentVariables["GUI_WRITE_GATE"]=gate;
+        using(var allow=new EventWaitHandle(false,EventResetMode.AutoReset,gate+"-allow"))
+        using(var deny=new EventWaitHandle(false,EventResetMode.AutoReset,gate+"-deny"))
         using(var p=Process.Start(info)){
             p.StandardInput.Close();
-            var stdout=p.StandardOutput.ReadToEndAsync();var stderr=Messages(p.StandardError,progress);
-            await Task.Run(()=>p.WaitForExit());
+            var stdout=p.StandardOutput.ReadToEndAsync();var stderr=Messages(p.StandardError,progress,root,gate,allow,deny);
+            await GameActivity.Exit(p);
             string output=(await stdout).Replace("\r",""),errors=(await stderr).Trim();
             if(p.ExitCode!=0&&(action=="review"||action=="apply")){
                 var conflict=output.Split('\n').FirstOrDefault(x=>x.StartsWith("@CONFLICT|"));

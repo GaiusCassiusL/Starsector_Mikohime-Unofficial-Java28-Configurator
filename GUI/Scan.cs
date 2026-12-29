@@ -75,7 +75,7 @@ internal partial class Mikohime {
             var detected=Card("Scan results",data.Java.Count==0?"No supported Java found. Load the results to access Downloads.":
                 "Java "+data.Get("JavaVersion")+"    /    "+data.Get("JavaPath"));
             if(data.Number("RecommendedHeapMiB")>0)
-                Text(detected,"Suggested heap    "+data.Get("RecommendedHeapMiB")+" MiB",14,soft,false,8);
+                Text(detected,"Recommended RAM (Java heap)    "+data.Get("RecommendedHeapMiB")+" MiB",14,soft,false,8);
             var mods=Card("Mods & agents","Detected in this installation");
             var found=optionalMods.Where(m=>m.Detected(data)).Select(m=>m.Name).ToArray();
             Text(mods,found.Length==0?"None detected":String.Join("    /    ",found),14,mint,false,8);
@@ -95,15 +95,16 @@ internal partial class Mikohime {
         openingScan=null;
         ScanStatus(demo?"Checking Mikohime files…":"Checking Mikohime files in "+root);
         try{
+            if(!await RecoverIfNeeded(root)){ClearScan();return;}
             var changes=await Task.Run(()=>Package.Changes(root));
             string backup="";
             if(changes.Count>0){
-                if(GameActivity.IsRunning(root)){
+                if(await Task.Run(()=>GameActivity.IsRunning(root))){
                     ScanStatus("Close Starsector to install this build, then choose the game again.","");
                     return;
                 }
                 var existing=changes.Count(k=>File.Exists(Path.Combine(root,k)));
-                if(!Confirm("Install GUI test build","Install "+changes.Count+" Mikohime files in\n"+root+"?\n\n"+
+                if(!Confirm("Install Mikohime "+VersionLabel,"Install "+changes.Count+" Mikohime files in\n"+root+"?\n\n"+
                     existing+" existing files will be backed up. Mikohime will move older backups into mikohime\\backups and keep the newest three in each category (GUI, settings and components). Older copies will be deleted.\n\nYour bundled Java, saves and mods stay in place. Close Starsector first. Only continue with a trusted game folder.")){
                     ClearScan();return;
                 }
@@ -130,6 +131,15 @@ internal partial class Mikohime {
             ScanStatus("Scan stopped. "+ex.GetBaseException().Message,"Retry",async()=>await Connect(root));
         }
     }
+    async Task<bool> RecoverIfNeeded(string root){
+        if(!await Task.Run(()=>Recovery.Needed(root)))return true;
+        if(!Confirm("Recover interrupted setup","A previous setup did not finish in\n"+root+
+            "\n\nClose other setup windows first. Clear the abandoned lock and restore any interrupted save? Locks without a process ID are moved aside. Recovery stops if it finds conflicting edits."))return false;
+        Waiting(true,"Recovering settings","Checking the previous save and restoring launcher files.");
+        try{await Task.Run(()=>Recovery.Run(root));}
+        finally{Waiting(false);}
+        return true;
+    }
     async void Rescan(){
         if(scanning||busy||pendingRoot!=null)return;
         if(demo){Choose();return;}
@@ -141,6 +151,7 @@ internal partial class Mikohime {
         var selected=Tx("JAVA");
         ScanStatus("Checking Java, memory and installed components. You can keep editing or launch now.");
         try{
+            if(!await RecoverIfNeeded(game)){ClearScan();return;}
             var data=await CheckSnapshot(selected,folder);
             if(generation!=scanGeneration)return;
             ScanStatus("Scan complete. Update the draft with the detected Java, memory and available agents?",

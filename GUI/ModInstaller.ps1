@@ -9,39 +9,25 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 . "$PSScriptRoot\Release.ps1"
 . "$PSScriptRoot\ComponentPresence.ps1"
 
-# The pinned hashes also allow importing these exact stable releases offline.
-$catalog=@{
-    FastRendering=@{Repo='Halke1986/starsector-render';Label='Fast Rendering';File='fast_rendering_v{0}.zip';Folder='fast_rendering_v{0}';Limit=16MB
-        Version='1.0.10';Hash='AE26BCB62645686741CD39F1A466409C550A49E3F804C2F55DB302A8E825C55D';Keep='fr.vmparams'}
-    Prepatcher=@{Repo='cyrrp/StarsectorPrepatcher';Label='Starsector Prepatcher';File='StarsectorPrepatcher-{0}.zip';Folder='StarsectorPrepatcher';Limit=64MB
-        Version='0.24.2';Hash='18EFED0DD1CDE42E4EB4C3781E2E07D38A4602166DECDE0DC35C7CEE6F8A48F8';Id='starsector_prepatcher';Keep='prepatcher.properties'}
-    VramOptimizer=@{Repo='DeCEll-1/VramOptimizer';Label='VRAM Optimizer';File='VramOptimizer-win-x64-sc.zip';Folder='VramOptimizer';Limit=160MB
-        Version='1.0.51';Hash='332AE52BFBECF041E1FE339BD57BFFCA01894423051F2E0F47A6801990B48029';Id='VramOptimizer';Keep='data/config/settings.json'}
-}
-$spec=$catalog[$Component]
+$spec=$script:MikoCatalog[$Component]
 $game=$PWD.Path
-function Get-Digest([string]$path){
-    $sha=[Security.Cryptography.SHA256]::Create()
-    try{
-        $s=[IO.File]::OpenRead($path)
-        try{[BitConverter]::ToString($sha.ComputeHash($s)).Replace('-','')}finally{$s.Dispose()}
-    }finally{$sha.Dispose()}
-}
 function Receive-VerifiedZip([string]$path){
     if($Mode -eq 'Import'){
         $source=Get-Item -LiteralPath $env:GUI_ARCHIVE
         if($source.PSIsContainer -or $source.Length -lt 1 -or $source.Length -gt $spec.Limit){throw 'Invalid archive size.'}
         [IO.File]::Copy($source.FullName,$path)
-        $hash=Get-Digest $path
-        if($hash -eq $spec.Hash){return $spec.Version}
+        $digest=Get-Digest $path
+        if($digest -eq $spec.Hash){return $spec.Version}
+        if($spec.PreviousHashes){
+            foreach($known in $spec.PreviousHashes.Keys){
+                if($digest -eq $spec.PreviousHashes[$known]){return $known}
+            }
+        }
         $release=Get-StableRelease $spec
+        Confirm-MikoArchive $path $release
     }else{
         $release=Get-StableRelease $spec
-        Receive-MikoArchive -Uri $release.Url -OutFile $path -TimeoutSec 120 -MaxBytes $release.Size
-        $hash=Get-Digest $path
-    }
-    if($hash -ne $release.Hash -or (Get-Item -LiteralPath $path).Length -ne $release.Size){
-        throw "The ZIP does not match the official $($spec.Label) release. Use the latest unmodified Windows x64 ZIP."
+        Save-OfficialZip $release $path
     }
     return $release.Version
 }
@@ -94,6 +80,8 @@ function Get-Target {
 }
 function Expand-VerifiedZip([string]$archive,[string]$dest,[string]$version){
     $prefix=($spec.Folder -f $version)+'/'
+    $platformZip=$Component -eq 'FastRendering' -and [version]$version -ge [version]'1.1.0'
+    if($Component -eq 'FastRendering' -and !$platformZip){$prefix="fast_rendering_v$version/"}
     $seen=@{}
     $total=0L
     $z=[IO.Compression.ZipFile]::OpenRead($archive)
@@ -103,6 +91,12 @@ function Expand-VerifiedZip([string]$archive,[string]$dest,[string]$version){
             if(!$entry.FullName.StartsWith($prefix,[StringComparison]::Ordinal)){throw 'Unexpected release folder.'}
             $name=$entry.FullName.Substring($prefix.Length)
             if($entry.Name -eq ''){continue}
+            if($platformZip){
+                # Extract only Windows payload files from the shared Windows/Linux ZIP.
+                if($name -cin 'README.txt','LICENSE','ASM-LICENSE.txt' -or $name.StartsWith('Linux/',[StringComparison]::Ordinal)){continue}
+                if(!$name.StartsWith('Windows/',[StringComparison]::Ordinal)){throw "Unexpected Fast Rendering entry: $name"}
+                $name=$name.Substring('Windows/'.Length)
+            }
             if(!$name -or $seen.ContainsKey($name) -or (($entry.ExternalAttributes -shr 16) -band 0xF000) -eq 0xA000){throw 'Invalid or duplicate ZIP entry.'}
             foreach($segment in $name.Split('/')){
                 if($segment -notmatch '^[A-Za-z0-9_.+() -]+$' -or $segment -match '[. ]$|^(CON|PRN|AUX|NUL|COM\d|LPT\d)(\.|$)'){throw "Unsupported file name: $name"}
@@ -117,6 +111,9 @@ function Expand-VerifiedZip([string]$archive,[string]$dest,[string]$version){
             $seen[$name]=$true
         }
     }finally{$z.Dispose()}
+    if($Component -eq 'FastRendering' -and (!$seen.ContainsKey('fr.jar') -or !$seen.ContainsKey('fr.version.txt'))){
+        throw 'The Fast Rendering archive is missing the Windows agent or its version file.'
+    }
     return $seen.Keys|Sort-Object
 }
 function Assert-Agent([string]$path,[string]$entry,[string]$version){
@@ -162,7 +159,8 @@ function Install-Payload([string]$dir,[string]$target,[string[]]$names,[string]$
     if($Component -eq 'FastRendering'){
         if([IO.File]::Exists("$dest\fr.version.txt")){
             Assert-LocalPath "$dest\fr.version.txt"
-            $previous=[IO.File]::ReadAllText("$dest\fr.version.txt").Trim().TrimStart('v')
+            if(([IO.FileInfo]::new("$dest\fr.version.txt")).Length -gt 1024){throw 'Fast Rendering version file is too large. Check fr.version.txt in starsector-core.'}
+            $previous=[IO.File]::ReadAllText("$dest\fr.version.txt").Trim().TrimStart([char[]]'vV')
         }
     }elseif([IO.File]::Exists("$dest\mod_info.json")){
         $v=([IO.File]::ReadAllText("$dest\mod_info.json")|ConvertFrom-Json).version
@@ -172,13 +170,17 @@ function Install-Payload([string]$dir,[string]$target,[string[]]$names,[string]$
         if($Component -eq 'FastRendering'){
             $detected=([string]$env:FastRenderingVersion).TrimStart('v')
             if($detected -ne $env:GUI_UPDATE_FROM){throw 'Fast Rendering changed. Rescan and try again.'}
+            if($previous -and $previous -ne $detected){
+                throw 'Fast Rendering files disagree. Check fr.jar and fr.version.txt in starsector-core or import a matching official ZIP from Downloads.'
+            }
             if(!$previous){$previous=$detected}
         }
         if($previous -ne $env:GUI_UPDATE_FROM -or $version -ne $env:GUI_UPDATE_TO){
             throw "The installed or available version of $($spec.Label) changed. Rescan before updating."
         }
     }
-    if($previous -match '^\d+\.\d+\.\d+$' -and [version]$previous -gt [version]$version){throw "A newer version ($previous) is already installed. Downgrade skipped."}
+    $baseVersion=if($Component -eq 'FastRendering'){($previous -split '[-+]',2)[0]}else{$previous}
+    if($baseVersion -match '^\d+\.\d+\.\d+$' -and [version]$baseVersion -gt [version]$version){throw "A newer version ($previous) is already installed. Downgrade skipped."}
 
     . "$PSScriptRoot\BackupPath.ps1"
     $backup=Get-MikoBackupPath $game Components "$Component-"
@@ -195,6 +197,7 @@ function Install-Payload([string]$dir,[string]$target,[string[]]$names,[string]$
     }
     $done=[Collections.Stack]::new()
     $created=[Collections.Stack]::new()
+    Assert-MikoGameClosed
     try{
         foreach($row in $plan){
             $parent=[IO.Path]::GetDirectoryName($row.Path)

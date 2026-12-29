@@ -1,0 +1,21 @@
+Name|Example|Group|Min|Max|Help
+FreqInlineSize|500|Compiler|0|2147483647|Inline hot methods up to this many bytecode bytes. Higher limits can grow compiled code.
+MaxInlineSize|35|Compiler|0|2147483647|Inline other methods up to this bytecode size. Larger limits cost compiler time.
+MaxInlineLevel|15|Compiler|0|2147483647|Limit nested inlining. Deeper chains can increase compilation time.
+DoEscapeAnalysis|+|Compiler|0|2147483647|Find objects that stay local. Turning this off can increase allocations.
+UseSuperWord|+|Compiler|0|2147483647|Combine loop operations into vector instructions. Gains depend on the CPU.
+UseLoopPredicate|+|Compiler|0|2147483647|Move eligible checks outside loops. Extra checks up front can cost time in short loops.
+EliminateAllocationArraySizeLimit|128|Compiler|0|2147483647|Allow the compiler to replace local arrays up to this many elements. Higher limits cost compiler time.
+MaxRecursiveInlineLevel|2|Compiler|0|2147483647|Inline recursive calls up to this depth. Deep inlining can bloat compiled code.
+LoopUnrollLimit|120|Compiler|0|2147483647|Allow larger loops to unroll. A higher compiler node limit can increase code size.
+TypeProfileWidth|3|Compiler|0|2147483647|Track more receiver types at each call site. Wider profiles take more memory.
+InlineSmallCode|3000|Compiler|0|2147483647|Raise the compiled method size limit for inlining, in bytes. Higher limits use more code cache.
+ConcGCThreads|1|Advanced garbage collection|1|256|Background collection workers. Too few may fall behind allocations.
+ParallelGCThreads|3|Advanced garbage collection|1|256|Workers for parallel collection tasks. Too few can lengthen pauses.
+DisableExplicitGC|+|Advanced garbage collection|0|2147483647|Ignore requests such as System.gc(). This may delay native buffer cleanup.
+ShenandoahGuaranteedGCInterval|0|Advanced garbage collection|0|2147483647|Periodic collection interval in milliseconds. Zero removes the periodic trigger.
+ShenandoahInitFreeThreshold|70|Advanced garbage collection|0|100|Free heap percentage that triggers early learning cycles. Higher values can collect sooner.
+ShenandoahMinFreeThreshold|10|Advanced garbage collection|0|100|Free heap percentage that triggers collection under pressure. Low values leave less headroom.
+ZeroTLAB|+|Experimental options|0|2147483647|Clear new thread allocation buffers up front. This can add memory traffic.
+DontCompileHugeMethods|-|Experimental options|0|2147483647|Turn off to allow very large methods to compile. This can slow startup and use more memory.
+ForceTimeHighResolution|+|Experimental options|0|2147483647|Request high resolution Windows timing. This can increase power use.

@@ -87,9 +87,9 @@ class CheckPackage {
         String info=Files.readString(game.resolve("Miko_Info.txt"));
         if(!info.contains("shenandoah")||!Files.readAllLines(game.resolve("Miko_Simple.txt")).contains("-XX:+UseShenandoahGC"))
             throw new AssertionError("Java 28 must default to Shenandoah");
-        if(!info.contains("mods 1 matched 1")||!info.contains("prior GC peak 4096")||!info.contains("GPU integrated"))
+        if(!info.contains("mods 1 matched 1")||!info.contains("average GC peak 4096")||!info.contains("demand 3104 MiB")||!info.contains("GPU integrated"))
             throw new AssertionError("Missing automatic heap inputs: "+info);
-        System.out.println("PASS: adaptive heap "+info.lines().filter(s->s.contains("GPU integrated")).findFirst().orElseThrow());
+        System.out.println("PASS: stable heap "+info.lines().filter(s->s.contains("GPU integrated")).findFirst().orElseThrow());
         Files.copy(probe,core.resolve("Runtime28Test.java"));
         var libs=game.resolve("mikohime/configurator/shared/java28");
         for(String mode:List.of("default","diagnostics","sync","missing","corrupt")) {

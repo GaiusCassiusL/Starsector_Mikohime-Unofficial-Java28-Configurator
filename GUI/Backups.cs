@@ -10,7 +10,7 @@ using System.Text.RegularExpressions;
 internal sealed class BackupHistory {
     const int Keep=3;
     const string Stamp=@"(?<stamp>[0-9]{8}-[0-9]{6}(?:-[0-9]{3})?)-";
-    const string Component=@"(?:FastRendering|Prepatcher|VramOptimizer|ResourceCache)-";
+    const string Component=@"(?:FastRendering|Prepatcher|VramOptimizer|ResourceCache|AFAP)-";
     const string CacheJar=@"^fr-resource-cache-agent-[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:[-+][0-9a-z.-]+)?-[0-9a-f]{8}\.jar\z";
     readonly string root,category,folder;
     internal readonly string Name;
@@ -25,7 +25,7 @@ internal sealed class BackupHistory {
     internal static BackupHistory ForAction(string root,string action){
         if(action=="apply")return new BackupHistory(root,"Settings");
         if(action=="cache")return new BackupHistory(root,"Components","ResourceCache-");
-        var match=Regex.Match(action,@"^(?:Import|Download)_(FastRendering|Prepatcher|VramOptimizer)\z");
+        var match=Regex.Match(action,@"^(?:Import|Download)_(FastRendering|Prepatcher|VramOptimizer|AFAP)\z");
         return match.Success?new BackupHistory(root,"Components",match.Groups[1].Value+"-"):null;
     }
     // Cleanup is best effort. A locked old copy must never roll back a good install.
@@ -54,7 +54,7 @@ internal sealed class BackupHistory {
         var dir=entry as DirectoryInfo;
         return dir==null||dir.EnumerateFileSystemInfos().All(PlainTree);
     }
-    static bool Recognized(FileSystemInfo entry,string kind,string name,out DateTime date){
+    static bool Recognized(FileSystemInfo entry,string kind,string name,out DateTime date,bool legacy=false){
         date=DateTime.MinValue;
         if(kind=="Components"&&entry is FileInfo&&Regex.IsMatch(name,CacheJar)){
             date=entry.CreationTime;
@@ -67,14 +67,27 @@ internal sealed class BackupHistory {
             new[]{"yyyyMMdd-HHmmss","yyyyMMdd-HHmmss-fff"},CultureInfo.InvariantCulture,DateTimeStyles.None,out date)||!PlainTree(dir))return false;
         var children=dir.GetFileSystemInfos();
         if(children.Length==0)return false;
+        if(kind.StartsWith(@"Prepatcher\",StringComparison.Ordinal))
+            return children.Length==1&&children[0] is FileInfo&&children[0].Name=="prepatcher.properties";
         if(kind=="GUI")return children.All(e=>e is DirectoryInfo?e.Name=="mikohime":
             e.Name=="Mikohime.exe"||e.Name=="Configure_Me.cmd");
-        if(kind=="Settings")return children.Any(e=>e is FileInfo&&e.Name=="Miko_Simple.txt")&&
+        if(kind=="Settings")return (children.Any(e=>e is FileInfo&&e.Name=="Miko_Simple.txt")||
+            (!legacy&&match.Groups["stamp"].Length==19&&dir.EnumerateFiles("*",SearchOption.AllDirectories).Any()))&&
             children.All(e=>e is DirectoryInfo?e.Name=="mikohime"&&((DirectoryInfo)e).GetFileSystemInfos().All(f=>
                 f is FileInfo&&(f.Name=="launcher_bg.jpg"||f.Name=="mikohime.properties")):
                 Regex.IsMatch(e.Name,@"^Miko_(Simple\.txt|Info\.txt|Rouge\.bat|Silent\.bat)\z"));
         string expected=name.StartsWith("FastRendering-")||name.StartsWith("ResourceCache-")?"starsector-core":"mods";
         return children.Length==1&&children[0] is DirectoryInfo&&children[0].Name==expected;
+    }
+    internal static string[] PrepatcherCopies(string root,string mod){
+        var kind=Path.Combine("Prepatcher",mod);
+        var path=Folder(root,kind);
+        Package.Check(root,path);
+        if(!Directory.Exists(path))return new string[0];
+        return new DirectoryInfo(path).EnumerateDirectories().Where(d=>{
+            DateTime date;
+            return Recognized(d,kind,d.Name,out date);
+        }).Select(d=>d.Name).OrderByDescending(n=>n,StringComparer.Ordinal).ToArray();
     }
     static void Rotate(string root,string kind,bool migrate,string saved){
         var folder=Folder(root,kind);
@@ -90,7 +103,7 @@ internal sealed class BackupHistory {
                         DateTime date;
                         if(!entry.Name.StartsWith(prefix,StringComparison.Ordinal))return;
                         var name=entry.Name.Substring(prefix.Length);
-                        if(!Recognized(entry,kind,name,out date))return;
+                        if(!Recognized(entry,kind,name,out date,true))return;
                         Directory.CreateDirectory(folder);
                         var target=Path.Combine(folder,name);
                         if(entry is DirectoryInfo)Directory.Move(entry.FullName,target);

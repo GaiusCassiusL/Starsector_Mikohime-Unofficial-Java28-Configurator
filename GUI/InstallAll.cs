@@ -28,6 +28,7 @@ internal partial class Mikohime {
         }
         internal string LocalVersion(Snapshot data){
             if(!Detected(data))return "";
+            if(Key=="VramOptimizer"&&data.Number("VramOptimizerCandidates")>1)return "";
             string value;
             if(Key=="AFAP"){
                 if(data.Afap.Count!=1||data.Number("InvalidAfap")>0)return "";
@@ -151,11 +152,16 @@ internal partial class Mikohime {
     // Only explicitly listed updates may replace an existing installation.
     internal async Task<string> InstallComponents(Func<string,string,bool> confirm,Func<string,Fields,Action,Task<string>> install){
         if(demo||!Online)return "";
-        GameActivity.RequireClosed(game);
+        var selectedRoot=game;
+        await Task.Run(()=>GameActivity.RequireClosed(selectedRoot));
+        if(selectedRoot!=game)return "";
         // Planning the download can refresh inventory, but requires no draft changes.
-        scan=await CheckSnapshot(Tx("JAVA"),extra);
+        var inventory=await CheckSnapshot(Tx("JAVA"),extra,selectedRoot);
+        if(selectedRoot!=game||!Online)return "";
+        UseInventory(inventory);
         Show(0,true);
         var status=await homeScan;
+        if(selectedRoot!=game||!Online)return "";
         var plan=status.Where(x=>x.Actionable).ToList();
         var attention=status.Where(x=>x.Status=="Review"||x.Status=="Unknown").Select(x=>x.Component.Name).ToArray();
         if(plan.Count==0)return "No missing components or confirmed updates."+(attention.Length==0?"":"\nCheck these components separately in Downloads\n"+String.Join(", ",attention));
@@ -177,7 +183,7 @@ internal partial class Mikohime {
         foreach(var change in plan){
             var item=change.Component;
             if(cancelled)break;
-            if(GameActivity.IsRunning(game)){problems.Add("Starsector started. Close it before installing the remaining components.");break;}
+            if(game!=selectedRoot||await Task.Run(()=>GameActivity.IsRunning(selectedRoot))){problems.Add("Starsector started. Close it before installing the remaining components.");break;}
             attempted++;
             InstallStep(attempted+" of "+plan.Count+"   /   "+item.Name,"Checking the official release and download size…");
             try{

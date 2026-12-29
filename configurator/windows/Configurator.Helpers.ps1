@@ -1277,7 +1277,22 @@ function Get-DetectionSnapshot {
         if($jar -eq 'fr-resource-cache-agent.jar'){
             $env:ResourceCacheVersion=$version
             "Cache|$version|$(Read-Probe ResourceCacheUsesDefaultMemory)"
-        }elseif($jar -eq 'fr.jar'){"Renderer|$version"}
+        }elseif($jar -eq 'fr.jar'){
+            # Match the GUI scan when Version.class reports the base of a qualified build.
+            $marker=Join-Path $PWD 'starsector-core\fr.version.txt'
+            if($version -match '^v[0-9]+\.[0-9]+\.[0-9]+$' -and [IO.File]::Exists($marker)){
+                try{
+                    $file=[IO.FileInfo]::new($marker)
+                    if($file.Length -le 1024 -and !($file.Attributes -band [IO.FileAttributes]::ReparsePoint)){
+                        $text=[IO.File]::ReadAllText($marker).Trim()
+                        if($text -cmatch '^[vV]?([0-9]+\.[0-9]+\.[0-9]+)([-+][A-Za-z0-9][A-Za-z0-9.-]{0,63})$' -and $version -eq "v$($Matches[1])"){
+                            $version+=$Matches[2]
+                        }
+                    }
+                }catch [IO.IOException]{}catch [UnauthorizedAccessException]{}
+            }
+            "Renderer|$version"
+        }
         else{"Legacy|$version"}
     }
     'Complete|Yes'

@@ -6,7 +6,7 @@ try {
     if($profileDir -notmatch '^[a-zA-Z]:[\\/]' -or [IO.DriveInfo]::new($profileDir.Substring(0,1)).DriveType -eq 'Network'){exit 0}
     $folder=[IO.Path]::Combine($profileDir,'Mikohime')
     $path=[IO.Path]::Combine($folder,'internet-access.txt')
-    foreach($entry in $folder,$path){
+    foreach($entry in $profileDir,$folder,$path){
         if((Test-Path -LiteralPath $entry) -and ([IO.File]::GetAttributes($entry) -band [IO.FileAttributes]::ReparsePoint)){exit 0}
     }
     if([IO.File]::Exists($path) -and [IO.FileInfo]::new($path).Length -le 3){

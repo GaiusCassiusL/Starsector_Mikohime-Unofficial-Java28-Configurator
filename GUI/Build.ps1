@@ -40,7 +40,7 @@ foreach($f in 'LICENSE','THIRD_PARTY_NOTICES.md','CHANGELOG.md','README.md'){
 function Read-Source($file){[IO.File]::ReadAllText($file).Replace("`r`n","`n")}
 function Save-Source($file,$data){[IO.File]::WriteAllText($file,($data -replace "\r?\n","`r`n"),[Text.UTF8Encoding]::new($false))}
 function Update-Text($s,$from,$to){
-    if(!$s.Contains($from)){throw "RC1 source has changed at $from"}
+    if(!$s.Contains($from)){throw "Configurator source has changed at $from"}
     $s.Replace($from,$to)
 }
 $cmd=Read-Source "$root\Configure_Me.cmd"
@@ -79,7 +79,16 @@ $environment=Update-Text $environment 'call :GetJavaMajor "%~1" ProbedJavaMajor'
 for /L %%N in (1,1,!JavaOptionCount!) do if /I "!JavaOptionPath[%%N]!"=="%~1" exit /b 0
 call :GetJavaMajor "%~1" ProbedJavaMajor
 '@
+$environment=Update-Text $environment 'set "CacheDefault="' 'set "CacheDefault=Invalid"'
+$environment=Update-Text $environment '    for %%F in ("starsector-core\fr-resource-cache-agent.jar") do if %%~zF GTR 0 (' '    if not "!CacheDefault!"=="Invalid" ('
 Save-Source "$windows\Configurator.Environment.cmd" $environment
+$cmd=Update-Text $cmd 'if "!MIKO_RESOURCE_CACHE!"=="1" if /I "!ResourceCacheAvailable!"=="Yes" set "ResourceCacheStatus=Enabled"' @'
+if "!MIKO_RESOURCE_CACHE!"=="1" if /I not "!ResourceCacheAvailable!"=="Yes" (
+    echo FR Resource Cache is missing or invalid. Repair it in Downloads or turn it off.
+    goto :NonInteractiveFailed
+)
+if "!MIKO_RESOURCE_CACHE!"=="1" set "ResourceCacheStatus=Enabled"
+'@
 $cmd=Update-Text $cmd 'set "NonInteractiveMode=No"' @'
 if "%~1"=="" if exist "%~dp0Mikohime.exe" (
     start "" "%~dp0Mikohime.exe"
@@ -97,24 +106,6 @@ if /i "%~1"=="--gui" (
     )
 )
 '@
-# A scan uses transaction-specific scratch files only. It must neither own
-# the write lock nor run recovery or release another configurator's lock.
-$cmd=Update-Text $cmd 'call "!GenerationModule!" CheckWriteAccess' @'
-if /i "%~1"=="--gui" if /i "!GUI_ACTION!"=="scan" (
-    if exist ".miko-recovery\." (
-        echo An interrupted configuration needs recovery before scanning.
-        exit /b 1
-    )
-    if exist "!LockDirectory!\." (
-        echo Another configurator is making changes. Rescan after it finishes.
-        exit /b 1
-    )
-    set "LockDirectory="
-    goto :GuiReadOnly
-)
-call "!GenerationModule!" CheckWriteAccess
-'@
-$cmd=Update-Text $cmd 'set "CachedHeapMiB="' (":GuiReadOnly"+[Environment]::NewLine+'set "CachedHeapMiB="')
 $cmd=Update-Text $cmd '    goto :RunNonInteractive' @'
     if /i "%~1"=="--gui" goto :Gui
     goto :RunNonInteractive
@@ -133,6 +124,7 @@ if /i "%~1"=="--gui" goto :GuiProof
 :GuiCommit
 call "!GenerationModule!" CommitGeneratedFiles
 if errorlevel 1 goto :NonInteractiveFailed
+call "!GenerationModule!" CleanupPendingFiles
 '@
 $cmd=Update-Text $cmd 'set "SelectedHeapDescription=!MIKO_HEAP_MIB! MB (non-interactive)"' @'
 set "SelectedHeapDescription=!MIKO_HEAP_MIB! MB (non-interactive)"
@@ -141,17 +133,23 @@ set "SelectedHeapDescription=!MIKO_HEAP_MIB! MB (non-interactive)"
 Save-Source "$dir\Configure_Me.cmd" ($cmd+"`nexit /b 0`n"+(Read-Source "$PSScriptRoot\Bridge.cmd"))
 $af=Read-Source "$windows\AFAP.ps1"
 $start=$af.IndexOf('function Get-OfficialRelease(')
-$end=$af.IndexOf('function Save-OfficialZip(')
+$end=$af.IndexOf('function Get-ZipVersion(')
 if($start -lt 0 -or $end -le $start){throw 'AFAP release helper changed'}
 $sharedAfap=@'
+. "$PSScriptRoot\Transfer.ps1"
 . "$PSScriptRoot\Release.ps1"
 . "$PSScriptRoot\ComponentPresence.ps1"
+$trusted+=$script:MikoCatalog.AFAP.Hash
+$knownAgents[$script:MikoCatalog.AFAP.Version]=$script:MikoCatalog.AFAP.AgentHash
 function Get-OfficialRelease([string]$version){
-    $afapSpec=@{Repo='cyrrp/AFAP';File='AFAP-{0}.zip';Limit=32MB;Version='0.4.2';Hash='E75EA5F755DF9BF4688F48D390B4BA78D810E3BCA542B5468B2AC66FB70E19DA'}
-    Get-StableRelease $afapSpec $version
+    Get-StableRelease $script:MikoCatalog.AFAP $version
 }
 '@
 $af=$af.Substring(0,$start)+$sharedAfap+[Environment]::NewLine+$af.Substring($end)
+$af=Update-Text $af '    $knownAgents[$number]=$digest' @'
+    $knownAgents[$number]=$digest
+    if($releaseInfo.Hash -in $trusted){return}
+'@
 # Local installs are selected by identity and agent layout. Keep the original
 # release checks for staged archives, independently of any existing mods.
 $af=Update-Text $af 'function Read-Candidate($path){' 'function Read-Candidate($path,[switch]$Package){'
@@ -164,16 +162,11 @@ $af=Update-Text $af '    Confirm-AgentRelease $meta.version' '    if($Package){C
 $af=Update-Text $af 'if((Get-AfapHash $jar) -ne $knownAgents[[string]$meta.version])' 'if($Package -and (Get-AfapHash $jar) -ne $knownAgents[[string]$meta.version])'
 $af=Update-Text $af 'if([version]$old.Version -gt [version]$incoming.Version)' 'if($old.Version -match ''^(\d+(?:\.\d+){1,3})'' -and [version]$Matches[1] -gt [version]$incoming.Version)'
 $af=Update-Text $af 'Cannot verify AFAP. Use Manage AFAP or disable it in Advanced setup.' 'Cannot load the AFAP agent. Check the installed files or turn AFAP off in Mods & agents.'
-$af=Update-Text $af "'Import','Download')" "'Import','Download','Inspect','Options','CacheFolder','Log')"
-$af=Update-Text $af 'function Get-AfapHash' @'
-if($Action -eq 'Import' -and !$Archive){$Archive=$env:GUI_ARCHIVE}
-function Get-GuiRevision($text){
-    $sha=[Security.Cryptography.SHA256]::Create()
-    try{[BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($text)))}finally{$sha.Dispose()}
-}
-function Get-AfapHash
-'@
-$af=Update-Text $af '    $items=@(Find-Candidates)' ('    $items=@(Find-Candidates)'+"`n"+(Read-Source "$PSScriptRoot\AfapGui.ps1"))
+$start=$af.IndexOf('function Get-AfapHash(')
+$end=$af.IndexOf('function Assert-Regular(')
+if($start -lt 0 -or $end -le $start){throw 'AFAP checksum helper changed'}
+$af=$af.Substring(0,$start)+'if($Action -eq ''Import'' -and !$Archive){$Archive=$env:GUI_ARCHIVE}'+[Environment]::NewLine+$af.Substring($end)
+$af=$af.Replace('Get-AfapHash','Get-Digest')
 $af=Update-Text $af 'function Install-Afap([string]$file){' @'
 function Install-Afap([string]$file){
     if(Test-MikoAlreadyPresent 'AFAP'){'@PRESENT';return}
@@ -193,11 +186,54 @@ $af=Update-Text $af '            $dest=Join-Path $mods ''AFAP''' @'
             if($env:GUI_UPDATE_FROM){throw 'AFAP moved or was removed. Rescan before updating.'}
             $dest=Join-Path $mods 'AFAP'
 '@
+$af=Update-Text $af '            $backup=Join-Path $root (''afap-backup-''+[guid]::NewGuid().ToString(''N''))' @'
+            Assert-MikoGameClosed
+            if($env:GUI_BACKUP_NAME){
+                . "$PSScriptRoot\BackupPath.ps1"
+                $backup=Join-Path (Get-MikoBackupPath $root Components 'AFAP-') ('mods\'+$existing[0].Name)
+            }else{$backup=Join-Path $root ('afap-backup-'+[guid]::NewGuid().ToString('N'))}
+'@
+$af=Update-Text $af '            [IO.Directory]::Move($stage,$dest)' @'
+            Assert-MikoGameClosed
+            [IO.Directory]::Move($stage,$dest)
+'@
 $transfer=Read-Source "$PSScriptRoot\Transfer.ps1"
-$af=Update-Text $af 'function Save-OfficialZip' ($transfer+[Environment]::NewLine+'function Save-OfficialZip')
-$af=Update-Text $af 'Invoke-WebRequest -UseBasicParsing -Uri $releaseInfo.Url' 'Receive-MikoArchive -Uri $releaseInfo.Url -MaxBytes $releaseInfo.Size'
 Save-Source "$windows\AFAP.ps1" $af
 $helper=Read-Source "$windows\Configurator.Helpers.ps1"
+$helper=Update-Text $helper '    $process=Get-CimInstance Win32_Process -Filter "ProcessId=$PID"' @'
+    # The owner is the calling cmd.exe, not this short-lived PowerShell probe.
+    try{
+        $process=Get-CimInstance Win32_Process -Filter "ProcessId=$PID" -ErrorAction Stop
+        if(!$process.ParentProcessId){throw 'Missing parent process'}
+    }catch{
+        Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class MikoOwner {
+    [DllImport("ntdll.dll")]
+    static extern int NtQueryInformationProcess(IntPtr process,int info,[Out] IntPtr[] data,int size,out int length);
+    public static int Parent(){
+        var data=new IntPtr[6];
+        int size=IntPtr.Size*data.Length,length;
+        if(NtQueryInformationProcess(new IntPtr(-1),0,data,size,out length)!=0||length!=size)
+            throw new InvalidOperationException("Cannot identify the configurator process.");
+        return data[5].ToInt32();
+    }
+}
+"@
+        $process=@{ParentProcessId=[MikoOwner]::Parent()}
+    }
+    if([int]$process.ParentProcessId -le 0){throw 'Missing configurator PID'}
+'@
+$helper=Update-Text $helper 'function Restore-Configuration {' ((Read-Source "$PSScriptRoot\ReviewedSettings.ps1")+[Environment]::NewLine+'function Restore-Configuration([int]$Written=6) {')
+$helper=Update-Text $helper '        for ($i=0;$i -lt $rows.Count;$i++) {' @'
+        Assert-RecoveryRows $rows $Written
+        for ($i=0;$i -lt $rows.Count -and $i -lt $Written;$i++) {
+'@
+$helper=Update-Text $helper 'function Install-Configuration {' @'
+function Install-Configuration {
+    if($env:GUI_ACTION -eq 'apply'){Install-ReviewedSettings;return}
+'@
 $patchScan=@'
     $env:HELPER_MINIMUM_VERSION=$env:MinimumPrepatcherVersion
     foreach($folder in (Read-Probe ListPrepatcherFolders)){
@@ -213,13 +249,24 @@ $helper=Update-Text $helper "Get-SafeComponentDirectories -Patterns @('jdk-27*',
 Get-SafeComponentDirectories -Patterns @('jdk-*') |
                 Where-Object { $_.Name -match '^jdk-[1-9][0-9]+' -and !($_.Attributes -band [IO.FileAttributes]::ReparsePoint) } |
 '@
-$helper=Update-Text $helper 'function Render-Profile {' ((Read-Source "$PSScriptRoot\Compatibility.ps1")+[Environment]::NewLine+'function Render-Profile {')
-$helper=Update-Text $helper '    # All profiles already unlock diagnostic options.' @'
-    if ([IO.Path]::GetFileName($profile) -eq 'java-compat.args') {
-        $text = (@(Get-CompatibilityCollector) + @($text)) -join [Environment]::NewLine
+$schema=Import-Csv -Delimiter '|' -LiteralPath "$PSScriptRoot\JvmFlags.psv"
+$names=@{}
+$rules=foreach($flag in $schema){
+    $key=$flag.Name
+    if($key -cnotmatch '^[A-Za-z][A-Za-z0-9]+$' -or $names.ContainsKey($key) -or !$flag.Help){throw "Invalid flag catalog entry $key"}
+    $names[$key]=$true
+    if($flag.Example -in '+','-'){"$key=@()"}
+    else{
+        $min=[int]$flag.Min
+        $max=[int]$flag.Max
+        if($min -lt 0 -or [int]$flag.Example -lt $min -or [int]$flag.Example -gt $max){throw "Invalid flag range for $key"}
+        "$key=@($min,$max)"
     }
-    $extra = @(Get-JvmOverrides)
-    if ($extra.Count) { $text = Add-JvmOverrides $text $extra ([IO.Path]::GetFileName($profile) -eq 'java-compat.args') }
+}
+$renderer=Update-Text (Read-Source "$PSScriptRoot\Compatibility.ps1") '# GENERATED_JVM_RULES' ($rules -join [Environment]::NewLine)
+$helper=Update-Text $helper 'function Render-Profile {' ($renderer+[Environment]::NewLine+'function Render-Profile {')
+$helper=Update-Text $helper '    # All profiles already unlock diagnostic options.' @'
+    $text=Set-GuiProfile $text ([IO.Path]::GetFileName($profile) -eq 'java-compat.args')
     # All profiles already unlock diagnostic options.
 '@
 $helper=Update-Text $helper ('    if ($major -eq ''28'') {' + [char]10 + '        foreach ($line in @(') @'
@@ -241,7 +288,26 @@ $cacheCommit=@'
     [IO.File]::Move($stagedJar, $destination)
 '@
 $helper=Update-Text $helper ($cacheCommit -replace '\r','') (Read-Source "$PSScriptRoot\CacheCommit.ps1")
+$helper=Update-Text $helper 'function Install-ResourceCache {' ((Read-Source "$PSScriptRoot\CacheAgent.ps1")+[Environment]::NewLine+'function Install-ResourceCache {')
+$helper=Update-Text $helper '        $version=Read-Probe GetJarVersion' @'
+        if($jar -eq 'fr-resource-cache-agent.jar' -and !(Test-MikoCacheAgent $env:HELPER_JAR_PATH)){continue}
+        $version=Read-Probe GetJarVersion
+        if(!$version -and $jar -eq 'fr-resource-cache-agent.jar'){$version='version unknown'}
+'@
 $helper=Update-Text $helper 'function Install-Jdk' ($transfer+[Environment]::NewLine+'function Install-Jdk')
+$helper=Update-Text $helper '    [IO.Directory]::Move($jdkHome, $destination)' @'
+    Assert-MikoGameClosed
+    [IO.Directory]::Move($jdkHome, $destination)
+'@
+$helper=Update-Text $helper '        [void](New-Item -ItemType Directory -Path $root.AddonRoot -Force)' @'
+        Assert-MikoGameClosed
+        [void](New-Item -ItemType Directory -Path $root.AddonRoot -Force)
+'@
+# Install, uninstall and recover take a snapshot before changing the live DLLs.
+$helper=Update-Text $helper '    $snapshot = @()' @'
+    Assert-MikoGameClosed
+    $snapshot = @()
+'@
 $helper=Update-Text $helper 'Invoke-WebRequest -Uri $url -OutFile $archivePath' 'Receive-MikoArchive -Uri $url -OutFile $archivePath -TimeoutSec 300'
 $helper=Update-Text $helper 'Invoke-WebRequest -UseBasicParsing -Uri $asset.browser_download_url' 'Receive-MikoArchive -Uri $asset.browser_download_url'
 $helper=Update-Text $helper 'Invoke-WebRequest -UseBasicParsing -Uri $url.AbsoluteUri' 'Receive-MikoArchive -Uri $url.AbsoluteUri'
@@ -267,6 +333,22 @@ set "MIKO_START=-DlaunchDirect=true %MIKO_VIDEO%"
 
 '@
 $generation=Read-Source "$windows\Configurator.Generation.cmd"
+$generation=Update-Text $generation ':AcquireConfiguratorLock' @'
+:AcquireConfiguratorLock
+if exist ".miko-gui-install" goto :ConfiguratorLockExists
+'@
+$generation=Update-Text $generation 'if exist ".miko-recovery\." (' @'
+if errorlevel 1 (
+    echo Could not identify the setup process. No settings were written.
+    call :ReleaseConfiguratorLock
+    exit /b 1
+)
+if exist ".miko-gui-install" (
+    call :ReleaseConfiguratorLock
+    exit /b 1
+)
+if exist ".miko-recovery\." (
+'@
 # Keep JavaVersion as the actual probed version in Miko_Info and AFAP.
 # All profile-specific branches use the effective profile instead.
 $generation=Update-Text $generation '"!JavaVersion!"=="28"' '"!JavaProfile!"=="28"'
@@ -323,7 +405,7 @@ $generation=Update-Text $generation 'findstr /L /C:"@..\Miko_Simple.txt"' 'finds
 $generation=Update-Text $generation '!JavaHomeLaunch!\bin\javaw.exe' '!JavaHomeLaunch!\bin\!SilentJava!'
 $generation=Update-Text $generation '>>"!LauncherOutputFile!" echo if errorlevel 1 pause' '>>"!LauncherOutputFile!" echo if errorlevel 1 if defined MIKO_START pause'
 Save-Source "$windows\Configurator.Generation.cmd" $generation
-Copy-Item -LiteralPath Proof.ps1,Transfer.ps1,ModInstaller.ps1,Release.ps1,ComponentPresence.ps1,InternetChoice.ps1,BackupPath.ps1 -Destination $windows -Force
+Copy-Item -LiteralPath Proof.ps1,CustomFlags.ps1,Transfer.ps1,ModInstaller.ps1,Release.ps1,ComponentPresence.ps1,InternetChoice.ps1,BackupPath.ps1 -Destination $windows -Force
 $zip="$PSScriptRoot\obj\payload.zip"
 if(Test-Path $zip){[IO.File]::Delete($zip)}
 [IO.Compression.ZipFile]::CreateFromDirectory($dir,$zip)
@@ -336,7 +418,9 @@ if(Test-Path $zip){[IO.File]::Delete($zip)}
 $fx="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 $refs=@('PresentationCore','PresentationFramework','WindowsBase')|ForEach-Object {"/r:$fx\WPF\$_.dll"}
 $files=@('Backend.cs','App.cs','Theme.cs','Pages.cs','Versions.cs','Launch.cs','SavedConfig.cs','Scan.cs','FrResourceCache.cs','InstallAll.cs','/r:System.Net.Http.dll','/r:System.Runtime.Serialization.dll')
-$files+=@('Backups.cs','JvmFlags.cs','PerfTest.cs','Profiles.cs','ProfileHistory.cs','/r:System.Windows.Forms.dll','/resource:obj\MikoProbes.jar,MikoProbes')
+$files+=@('Backups.cs','JvmOptions.cs','JvmFlags.cs','/resource:JvmFlags.psv,JvmFlags','PerfTest.cs','Profiles.cs','ProfileHistory.cs','/r:System.Windows.Forms.dll','/resource:obj\MikoProbes.jar,MikoProbes')
+$files+=@('NativeScan.cs','AgentSettings.cs','Hardware.cs','Recovery.cs','/r:System.Web.Extensions.dll')
+$files+=@('PrepatcherConfig.cs','PrepatcherPage.cs','/resource:PrepatcherHelp.txt,PrepatcherHelp')
 $name='Mikohime'
 if($TestBuild){$files+='Tests.cs';$name='GuiTests'}
 & "$PSScriptRoot\Icon.ps1"

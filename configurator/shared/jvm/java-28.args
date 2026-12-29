@@ -3,7 +3,7 @@
 -XX:-BytecodeVerificationRemote
 -XX:+UnlockExperimentalVMOptions
 -Xlog:async
--Xlog:gc=info:file=miko-heap.log:uptime:filecount=1,filesize=1M
+-Xlog:gc=info:file=miko-heap.log:uptime:filecount=2,filesize=1M
 -XX:+UseCompactObjectHeaders
 #-XX:+DisableExplicitGC
 -XX:+UseShenandoahGC

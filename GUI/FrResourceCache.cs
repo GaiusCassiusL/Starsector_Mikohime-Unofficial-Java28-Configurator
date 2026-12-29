@@ -57,8 +57,8 @@ internal static class FrResourceCache {
 
 internal partial class Mikohime {
     internal async Task ResetResourceCache(TextBlock status,Func<string,string,bool> confirm){
-        if(demo||busy||GameActivity.IsRunning(game))return;
         string root=game;
+        if(demo||busy||await Task.Run(()=>GameActivity.IsRunning(root))||busy||game!=root)return;
         if(!confirm("Reset FR Resource Cache","Delete the generated cache files in this folder?\n\n"+FrResourceCache.Folder(root)+
             "\n\nYour agent and settings will stay in place. The next launch with FR Resource Cache enabled may take longer while it rebuilds."))return;
         status.Visibility=Visibility.Collapsed;

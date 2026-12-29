@@ -60,6 +60,22 @@ class SampleSession {
         }catch(Exception ex){throw new RuntimeException(ex);}
     }
     public static void main(String[] args) throws Exception {
+        if(args.length>0 && args[0].equals("before")){
+            try(Recording recording=new Recording()){
+                recording.enable(Frame.class);
+                recording.enable("jdk.GarbageCollection");
+                recording.enable("jdk.GCHeapSummary");
+                recording.enable("jdk.ExceptionStatistics").withPeriod(java.time.Duration.ofMillis(50));
+                recording.start();
+                for(int i=0;i<2000;i++)try{throw new Exception();}catch(Exception ignored){}
+                System.gc();Thread.sleep(200);
+                frame("loading",1000000);Thread.sleep(300);
+                for(int i=0;i<17;i++)try{throw new Exception();}catch(Exception ignored){}
+                Thread.sleep(300);frame("menu",1000000);
+                recording.stop();recording.dump(java.nio.file.Path.of(args[1]));
+            }
+            return;
+        }
         title=args.length>0;
         if(title)StarfarerLauncher.actionPerformed();else play();
     }
@@ -75,6 +91,9 @@ try{
     & "$runtime\bin\java.exe" -Xmx256m '-XX:+UseZGC' '-XX:StartFlightRecording=settings=profile,filename=incomplete.jfr,dumponexit=true' -cp .. SampleSession
     if($LASTEXITCODE){throw 'Cannot record partial session'}
     Set-Content -LiteralPath 'broken.jfr' -Value 'invalid'
+    $early=Join-Path $PSScriptRoot "obj\$($session.Name) before.jfr"
+    & "$runtime\bin\java.exe" -Xmx256m '-XX:+UseG1GC' -cp .. SampleSession before $early
+    if($LASTEXITCODE){throw 'Cannot record pre-loading GC session'}
     # A normal JVM recording outside the game folder, without any Mikohime events.
     $plain=Join-Path $PSScriptRoot "obj\$($session.Name) plain.JFR"
     $reader=if($Jre17){"$game\Test Java 17\bin\java.exe"}else{"$runtime\bin\java.exe"}

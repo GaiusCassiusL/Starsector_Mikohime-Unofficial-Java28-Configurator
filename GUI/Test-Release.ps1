@@ -32,8 +32,10 @@ function Invoke-GuiCheck([string]$Name,[scriptblock]$Run){
 Push-Location $suite
 try{
     & .\Build.ps1 -TestBuild -Distribution $dist
+    & .\Test-ReleaseAssets.ps1 | Tee-Object -FilePath "$Reports\release-assets.log"
+    & .\Test-Transactions.ps1 | Tee-Object -FilePath "$Reports\transactions.log"
     # A native GUI executable must be piped directly so pwsh waits for it to exit.
-    foreach($test in 'backups','theme','launch-menu','consent','updates','cache','dds','views','versions','all'){
+    foreach($test in 'native','backups','theme','launch-menu','consent','updates','cache','dds','views','versions','all','prepatcher'){
         Invoke-GuiCheck $test { & .\bin\GuiTests.exe "--$test" | Out-Null }
     }
     Invoke-GuiCheck 'launch' { & .\Test-Launch.ps1 -UseBuiltTests }

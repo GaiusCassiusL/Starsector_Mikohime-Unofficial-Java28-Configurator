@@ -1,4 +1,4 @@
-# Mikohime Windows GUI test build
+# Mikohime Windows GUI v1.1.0
 
 Extract the Windows GUI ZIP and run `Mikohime.exe`. [Player notes](Start%20here.txt) cover setup.
 
@@ -18,9 +18,17 @@ The GUI checks the selected runtime with a small heap, compact object headers, s
 
 ## Optional JVM flags
 
-Under **Performance → JVM flags**, check a row and enter a number or choose On or Off. The test build adds compiler limits, GC worker counts, Shenandoah thresholds, explicit GC and three experimental switches. All manual overrides start unchecked. **Reset JVM flags to defaults** clears only the overrides in the draft. It keeps the preset, collector, CPU mode, heap and other settings.
+Under **Performance → JVM flags**, check a row and enter a number or choose On or Off. The available settings include compiler limits, GC worker counts, Shenandoah thresholds, explicit GC and three experimental switches. All manual overrides start unchecked. **Reset JVM flags to defaults** clears only the overrides in the draft. It keeps the preset, collector, CPU mode, heap and other settings.
 
 `JvmFlags.cs` queries the selected local JVM with `-XX:+PrintFlagsFinal` on a background task. Values reflect the selected collector and a small test heap. The Java 27 preset supplies three flags of its own. Low-core mode takes precedence over a custom concurrent worker count. Only Shenandoah shows its dedicated controls. The compatibility profile unlocks experimental options only for explicit Shenandoah overrides. The PowerShell helper verifies the allowlist and probes the selected JVM during review and apply. Both launch paths share `Miko_Simple.txt`. The JVM flags entry in `Miko_Info.txt` distinguishes manual choices from preset values.
+
+### Custom JVM flags
+
+**Performance → Keep custom flags from Miko_Simple.txt when applying settings** is off by default. Apply records the choice in the selected game's `Miko_Info.txt`. With preservation enabled, `CustomFlags.ps1` moves additional standalone JVM options before the launcher class into a marked section and retains the text inside it on later saves. The GUI owns its managed options, including unchecked flags. Review reports conflicts inside the section and lists saved arguments that would be removed.
+
+The multiline editor at the bottom of Performance loads the marked section. Typing enables retention. Changes travel through a temporary file that the GUI holds open until review or apply finishes. The merge runs on the pending file after validation and before `Proof.ps1` computes the review digest. Custom options never enter the JVM probes or Perf Test. Launch uses the saved file as usual. See the [player guide](Start%20here.txt) for the marker format and backup behavior.
+
+One custom `-XX:StartFlightRecording` replaces the generated recording options. The Java 28 frame and OpenAL hook is controlled separately by Logging and restored from the classpath. For `filename=profiles\session.jfr`, Apply creates the game's `starsector-core\profiles` folder after checking the review digest. Other paths require existing parent folders.
 
 ## Perf Test
 
@@ -28,7 +36,7 @@ The full build uses JDK 21 with `javac --release 17`. For GUI development, Build
 
 **Diagnostics → Read recording** opens a detailed report. **Perf Test → Game recordings** compares up to eight local files. Both accept recordings from any local folder, independently of the launcher profile. With no selected runtime, the user can choose a trusted reader for that operation. Reading a file never changes the game configuration. Recording new Mikohime frame and audio events still requires the Java 28 preset.
 
-**Compare JVM flags** runs the same collector and CPU mode with no overrides, each checked override in isolation, and the combined draft. An empty draft offers two sample trials. **Use in draft** replaces the active overrides with the selected row. Perf Test starts one local VM per sample, with no game agents, inherited Java options or game classpath. MikoPerf.java uses a 256–512 MiB heap, a 1.25 second warm-up and 3.5 seconds of fixed-work steps. This test build adds local arrays that the compiler can eliminate alongside retained buffers. Compare results within this build. The workload excludes game assets, the launcher's full heap and pre-touch settings. Use game recordings to assess frame timing.
+**Compare JVM flags** runs the same collector and CPU mode with no overrides, each checked override in isolation, and the combined draft. An empty draft offers two sample trials. **Use in draft** replaces the active overrides with the selected row. Perf Test starts one local VM per sample, with no game agents, inherited Java options or game classpath. MikoPerf.java uses a 256–512 MiB heap, a 1.25 second warm-up and 3.5 seconds of fixed-work steps. The workload includes local arrays that the compiler can eliminate alongside retained buffers. Compare results within this build. The workload excludes game assets, the launcher's full heap and pre-touch settings. Use game recordings to assess frame timing.
 
 Results include throughput, P99 and P99.9 step times, sampled heap peak, distinct logged GC IDs per second, and peak and total logged pauses. JVM management counters provide benchmark-thread allocation rate and compilation time when available. Repeat rotates the first profile across three passes and reports medians. Unsupported profiles are excluded. Cancellation and timeouts stop only the test process. The saved launcher stays unchanged until Apply.
 
@@ -65,14 +73,15 @@ Run [Build-Windows.ps1](../Build-Windows.ps1) from the repository root to build,
 - `Shell.xaml`, `App.cs` and `Pages.cs` define the WPF window, shared selections and pages.
 - The build embeds the orbital chart (Orbit.png) and pixel-art crest (Fox.png) as WPF resources. In Orbital, the page header and the internet permission prompt share the chart. Icon.ps1 uses the same fox for the executable. These are independent of the player's launcher background. To regenerate both images, run `node Orbit.cjs` with Node 22 or later. Normal builds use the included PNGs directly.
 - After a test build, `bin/GuiTests.exe --theme` checks both themes, persistence, unsaved edits, the five Home shortcuts and the layout of all ten pages at the minimum window size. It also renders a wide preview. See the resulting PNGs under obj.
-- `Backend.cs` reads the embedded distribution, installs the package, starts background jobs and parses detection results.
+- `Backend.cs` reads and verifies the embedded distribution, installs the package and dispatches jobs. `NativeScan.cs` handles local Java probes, agent identity and component metadata. `Hardware.cs` reads Windows hardware and computes the heap recommendation. See [the test build notes](../TEST-BUILD.md) for measurements and limitations.
+- `JvmOptions.cs` handles JVM option values independently of the WPF controls. `JvmFlags.psv` supplies both the GUI and the argument validator. `AgentSettings.cs` handles AFAP options, recent logs and the file operations shared by both agent editors.
 - `InstallAll.cs` builds the Home download queue from a fresh scan. If the only detected runtime is Java 17 in the bundled jre, the verified Java 28+29-ea installer runs first. Bridge.cmd rechecks that condition under the install lock. A successful install selects Java 28 for review and leaves the saved profile and bundled runtime intact.
 - `ComponentPresence.ps1` identifies existing files separately from launcher compatibility. New installations set GUI_MISSING_ONLY so a late installation is left alone. Updates pass GUI_UPDATE_FROM and GUI_UPDATE_TO to check the versions approved by the player. CacheCommit.ps1 adds atomic replacement and a backup to the verified FR Resource Cache download.
 - `SavedConfig.cs` imports recognized JVM flags from Miko_Simple.txt, resolves the launcher runtime, checks installed agents and restores the logging and artwork selections. It reads the latest applied files each time a game is selected. A rescan preserves draft edits.
 - `Proof.ps1` records explicit Java 28 heap and pre-touch overrides, AFAP preference and the option to keep existing artwork in Miko_Info.txt. Review and Apply compare each file being replaced with its state when loaded. Apply also checks that the generated files match the preview. Changed configurations with an existing Miko_Simple.txt receive a dated backup in mikohime\backups\Settings before the RC1 commit.
 - Backups.cs generates a unique pending folder name for each writer. BackupPath.ps1 checks the script destinations for links. After a successful write, the GUI finalizes the folder and retains the three newest recognized backups per category. Package installation also migrates the previous top-level histories, including versioned FR cache JARs. Pending copies, linked trees and the configurator recovery journal are excluded. Run bin/GuiTests.exe --backups to test migration and retention offline.
 - `Build.ps1` stages the private package in a new directory per build and adds the GUI entry points. It checks the RC1 source text at integration points. Run `./Test-Package.ps1` to test file removal across two builds.
-- `Bridge.cmd` adds machine-readable detection, review, apply and component actions to RC1. `Proof.ps1` compares the generated files to the reviewed draft before committing. `AfapGui.ps1` exposes the AFAP settings and log controls. `Transfer.ps1` reports transfer progress and supports cancellation while the original installer verifies and installs the download.
+- `Bridge.cmd` dispatches review, apply and component actions. `Proof.ps1` compares the generated files to the reviewed draft before committing. `Transfer.ps1` handles transfer progress and cancellation, and `Release.ps1` holds the common release catalog and archive checks.
 - `Icon.ps1` builds the Windows application icon.
 
 ## Verification
@@ -107,6 +116,14 @@ Set `MIKO_JDK28` to a full Windows JDK 28 and run `./Test.ps1` for the settings 
 
 The release script runs the standalone RC1 regression tests and the GUI checks in separate fixtures. See `../build/reports/` for the GUI logs. To include local mod archives, set `MIKO_TEST_RELEASES` as described below.
 
+## Prepatcher settings
+
+The Windows GUI reads the selected mod's `prepatcher.properties` and its installed Safe, Aggressive and Debug profiles. The launch selection in Mods & agents is independent. Edits, profile selections and restores stay in the editor until **Save Prepatcher settings**. **Restore defaults** uses the bundled Aggressive profile when present.
+
+`PrepatcherHelp.txt` provides labels, categories and short explanations. Unknown single-line keys appear under Other settings. The editor preserves comments, whitespace and multiline records. Switching profiles comments out omitted profile keys so a previous Debug setting cannot remain active. Unrelated settings survive. Duplicate keys stop editing until resolved.
+
+Saving checks the original bytes, replaces the file with a backup and retains the three latest backups under `mikohime\backups\Prepatcher\<mod folder>`. Restores load the entire backup for review. The `--prepatcher` GUI test uses isolated fixtures. An optional second argument points to an installed mod folder whose configuration and three profiles are copied into the fixture.
+
 ## Component installers
 
 The GUI installer supplies missing OpenAL32.dll and OpenAL64.dll files in `mikohime/windows`. It preserves any existing copy, including manual replacements, without requiring an add-on manifest. The separate OpenAL Soft controls in Downloads still require confirmation to install, repair, recover or uninstall the add-on.
@@ -117,8 +134,8 @@ The GUI recognizes manually installed AFAP and Prepatcher builds by the mod ID, 
 
 After building with ./Build.ps1 -TestBuild, run bin/GuiTests.exe --versions for offline version status tests or --live-versions for the five live GitHub lookups. Both render the Downloads screen offscreen under obj and use test version values.
 
-ModInstaller.ps1 handles Fast Rendering, Starsector Prepatcher and VRAM Optimizer. The existing launcher lock covers the operation. The installer selects one stable Windows asset from each official repository and checks its SHA-256 digest and package layout. ZIP imports support the three pinned releases offline and the latest official release online. The downloads do not ship with this build. Files are staged under the game root, with replaced files backed up in mikohime\backups\Components. Unrelated files are left in place. An interrupted process or power failure during installation may require manually restoring those backups.
+ModInstaller.ps1 handles Fast Rendering, Starsector Prepatcher and VRAM Optimizer. The existing launcher lock covers the operation. The installer checks the SHA-256 digest and package layout of each stable release. For [Fast Rendering](https://github.com/cyrrp/starsector-render/releases/latest), it selects only the Windows files from the combined ZIP and preserves `fr.vmparams`. ZIP imports support pinned releases offline and the latest official release online. The downloads do not ship with this build. Files are staged under the game root, with replaced files backed up in mikohime\backups\Components. Unrelated files are left in place. An interrupted process or power failure during installation may require manually restoring those backups.
 
-The installer was tested with official Fast Rendering 1.0.10, Prepatcher 0.24.2 and VRAM Optimizer 1.0.51 Windows x64 self-contained archives, including live transfers into an isolated fixture. Installation never runs the downloaded executables. Players can select **Open DDSCreator** in Mods & agents or Downloads to launch the installed program in its own interactive window. Run `bin/GuiTests.exe --dds` after a test build to verify both buttons and the working directory with a stand-in program. Gameplay and texture processing remain untested. The desktop executable is unsigned.
+The installer was tested with official Fast Rendering 1.0.10 and 1.1.1, Prepatcher 0.24.2 and VRAM Optimizer 1.0.51 Windows x64 self-contained archives, including live transfers into an isolated fixture. Installation never runs the downloaded executables. Players can select **Open DDSCreator** in Mods & agents or Downloads to launch the installed program in its own interactive window. Run `bin/GuiTests.exe --dds` after a test build to verify both buttons and the working directory with a stand-in program. Gameplay and texture processing remain untested. The desktop executable is unsigned.
 
 To repeat the installer tests, put one copy of each of those official ZIPs in obj/ReleaseChecks and run Test-ModInstaller.ps1. For integration tests, also include AFAP-0.4.2.zip, set MIKO_TEST_RELEASES to that absolute folder and use a new test fixture. Test.ps1 checks the selected AFAP folder, renamed VRAM Optimizer folders, agent order and the generated launcher. Each run of Test-ModInstaller.ps1 writes a unique disposable test directory under obj.

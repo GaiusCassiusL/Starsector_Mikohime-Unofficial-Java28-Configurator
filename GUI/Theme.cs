@@ -59,11 +59,11 @@ internal partial class Mikohime {
         Find<TextBlock>("Mode").Text=classic?(demo?"PREVIEW    /    SAMPLE SETTINGS":"STARSECTOR    /    WINDOWS  x64")
             :(demo?"PREVIEW MODE":"STARSECTOR   /   WIN64");
     }
-    static readonly string[] classicIcons={"\uE80F","\uE950","\uE9D9","\uE74C","\uE823","\uE8A5","\uEB9F","\uE896","\uE9D9","\uE946","\uE9D2"};
+    static readonly string[] classicIcons={"\uE80F","\uE950","\uE9D9","\uE74C","\uE823","\uE8A5","\uEB9F","\uE896","\uE9D9","\uE946","\uE9D2","\uE713"};
     void BuildNavigation(){
         var menu=Find<StackPanel>("Nav");
         menu.Children.Clear();nav.Clear();
-        foreach(int i in new[]{0,1,2,PerfPage,3,4,5,6,7,8,9}){
+        foreach(int i in new[]{0,1,2,PerfPage,3,4,PrepatcherPage,5,6,7,8,9}){
             int id=i;
             if(i==1||i==7)menu.Children.Add(new Border{Height=1,Margin=new Thickness(19,8,19,8),Background=rule});
             var row=new StackPanel{Orientation=Orientation.Horizontal};
@@ -72,7 +72,9 @@ internal partial class Mikohime {
                 var icon=Glyph(i,18);icon.Margin=new Thickness(0,0,13,0);
                 row.Children.Add(icon);
             }
-            row.Children.Add(new TextBlock{Text=names[i],VerticalAlignment=VerticalAlignment.Center});
+            var label=new TextBlock{Text=names[i],VerticalAlignment=VerticalAlignment.Center};
+            if(i==PrepatcherPage)row.Children.Add(new Viewbox{Child=label,StretchDirection=StretchDirection.DownOnly,MaxWidth=116});
+            else row.Children.Add(label);
             var b=new Button{Content=row,Style=(Style)w.FindResource("Navigation"),Tag=i==page?"Active":null};
             b.Click+=(s,e)=>Show(id);menu.Children.Add(b);nav.Add(id,b);
         }

@@ -1,17 +1,20 @@
 MIKOHIME  /  WINDOWS x64
-GUI v1.0.0 - Gaius Cassius
+GUI v1.1.0 - Gaius Cassius
 
-JVM TEST BUILD
+INSTALLATION AND UPGRADES
 
-Keep your previous Mikohime.exe. You can run Perf Test without applying
-any settings. Before applying experimental changes, keep a copy of the
-current Miko_Simple.txt and Miko_Info.txt outside the game folder.
-Use Reset JVM flags to defaults under Performance to clear the draft
-overrides. Review and apply to save. To return to your exact previous
-settings, restore the two copies together and reopen the previous EXE.
+Close Starsector and copy Mikohime.exe into the folder containing
+starsector.exe. Replace the previous EXE if prompted. Open Mikohime.exe
+and confirm the setup file update. Keep your existing mikohime folder
+and Miko_Simple.txt. Mikohime loads your saved settings automatically.
 
-Double-click Mikohime.exe. Everything needed for setup is embedded.
-Preview uses sample values and does not write to your game.
+If you are upgrading, review and apply your settings once to regenerate
+the launchers. Enable Keep custom flags under Performance first if you
+want to preserve additional JVM arguments.
+
+The GUI and its bundled console share your internet choice. Preferences
+and profiling history are stored in %LOCALAPPDATA%\Mikohime. Preview
+mode uses sample values and does not write to your game.
 
 APPEARANCE
 
@@ -41,7 +44,7 @@ stays offline and asks again.
 
 SETTING UP YOUR GAME
 
-1. Close Starsector. For a first test, use a spare copy of your installation.
+1. Close Starsector. Open Mikohime.exe.
 2. Use Choose game file or Change game. Select starsector.exe in the game
    folder, or select fr.bat or fr.exe inside starsector-core. Mikohime uses
    the file to locate the installation. Your launch settings stay the same.
@@ -114,14 +117,19 @@ Use scan results. Choose Dismiss to keep the draft as it is.
 Reload saved settings discards your edits after confirmation.
 Use recommendations starts a fresh draft.
 
-Review shows saved arguments that would change or be removed. Custom
-JVM options outside the GUI are not copied into generated launchers.
+Review shows saved arguments that would change or be removed. To keep
+extra JVM flags, enable Keep custom flags under Performance before applying.
 If a file to be replaced changes on disk, Mikohime stops and offers to
 reload. Choose No to keep your draft. Review the outside edits before
 reloading, since a reload discards changes made in this window.
-When replacing an existing setup, Mikohime backs up the old settings
-in a dated folder under mikohime\backups\Settings.
+If Apply changes existing files, Mikohime backs up the previous settings
+under mikohime\backups\Settings, even if Miko_Simple.txt is missing.
 Use Open settings backup after saving to inspect those files.
+
+After an interrupted save, reopen the game folder or choose Rescan.
+If prompted, confirm recovery to clear an abandoned lock and restore
+the previous launcher files. If you see a conflict, keep a copy of
+your edits and the .miko-recovery folder before resolving it.
 
 BACKUP HISTORY
 
@@ -131,8 +139,9 @@ inside your Starsector installation.
   mikohime\backups\GUI         Replaced Mikohime files
   mikohime\backups\Settings    Previous launcher settings and artwork
   mikohime\backups\Components  Replaced mod files and FR cache agents
+  mikohime\backups\Prepatcher  Previous configurations, per mod folder
 
-All component updates share three slots. When you confirm installation,
+All component updates, including AFAP, share three slots. When you confirm installation,
 Mikohime moves recognized backups from older builds into these folders
 and deletes copies beyond the limit. Move any backups you want to keep
 indefinitely outside this history before installing.
@@ -140,6 +149,17 @@ indefinitely outside this history before installing.
 Scanning and reviewing settings leave the history alone. A successful
 change rotates only the affected category. Folders ending in .pending
 may contain files from interrupted operations and are left for recovery.
+
+RECOMMENDED RAM (JAVA HEAP)
+
+The Java heap uses system RAM. With Java 28 the recommended maximum
+depends on installed RAM, graphics hardware, enabled mods and their
+files. A busy PC can trigger a low-memory warning without changing that
+number. Close other apps and rescan to refresh the warning.
+
+Diagnostics shows the average peak before garbage collection across up
+to three recent sessions. This reading does not change your recommendation.
+Your saved maximum stays in effect until you apply a different value.
 
 CHOOSING JAVA
 
@@ -178,6 +198,75 @@ number can slow down the game. Try one change at a time. Review and Apply
 Settings checks the flags with your selected Java runtime. Apply settings
 saves them for future launches. Mikohime reloads them from Miko_Simple.txt.
 
+PREPATCHER SETTINGS
+
+Use Mods & agents to choose the Starsector Prepatcher agent for launch.
+Open Prepatcher settings to edit the selected mod's prepatcher.properties.
+If you have several copies, choosing a folder on the settings page only
+selects the file to edit. It leaves your launch selection unchanged.
+
+Search for a label or property name. Expand a category for more settings.
+The page reads the profiles bundled with your installation. Safe limits
+optimizations, Aggressive enables more patches and Debug adds diagnostics.
+Custom means the current settings differ from all the bundled profiles.
+Restore defaults loads the bundled Aggressive profile when available.
+
+Save Prepatcher settings writes only this file. Restart the game to use
+the changes. Review and Apply Settings handles the launcher separately.
+Use Reload to discard edits or pick up changes made outside Mikohime.
+Under Manage settings you can preview a backup, open the configuration
+file in Notepad or read the most recent part of the Prepatcher log.
+Saving a restored backup replaces the entire configuration.
+
+Zstandard campaign saves require Prepatcher. Before removing the agent,
+turn off Zstandard compression, save the configuration, restart with
+Prepatcher active and resave each campaign. Old slots and backups keep
+their original format.
+
+CUSTOM JVM FLAGS
+
+Open Performance and select Edit custom flags to jump to the bottom.
+Enter one option per line. Use # for comments. Typing turns on Keep
+custom flags. To keep existing options without typing, turn on the
+switch yourself. Review the flags being kept and select Apply settings.
+The choice starts off and is saved separately for each game installation.
+
+Apply moves eligible existing flags into the same section as the ones
+you entered. The editor loads that section when you reopen Mikohime.
+To delete an option, remove its line in the editor and apply again.
+
+You can also edit Miko_Simple.txt directly. Mikohime adds these markers
+before the Starsector launcher class. In the GUI, enter only the text
+between the markers. An example section looks like this.
+
+    # ----- Custom JVM flags -----
+    # My GC experiment
+    -XX:MaxGCPauseMillis=10
+    # ----- End custom JVM flags -----
+
+The example is not a recommendation. Leave both marker lines in place.
+If you edit the file while Mikohime is open, reload saved settings before
+editing the draft. Review stops if a flag inside the section conflicts
+with a GUI setting. Keep heap sizes, collectors, agents and the classpath
+outside this section. Comments and blank lines inside it are preserved.
+
+  To save a Java Flight Recorder profile, enter a single line such as
+
+    -XX:StartFlightRecording=filename=profiles\session.jfr,settings=profile,dumponexit=true
+
+  Apply creates starsector-core\profiles for this path. Exit the game
+  normally to finish writing the recording. Reusing a filename can
+  overwrite an earlier recording. Choose a new name to keep each run.
+  For other paths, create the destination folder yourself before launch.
+  The Java 28 frame and OpenAL option under Logging adds events to this
+  recording. Clear the custom flag to use the built-in recording settings.
+
+Custom flags are used at launch. Review and Perf Test do not run them.
+An unsupported flag can prevent the game from starting. Check the preview
+when changing Java versions. Turning this setting off and applying removes
+the section after backing up your settings. The standalone configurators
+do not preserve the section.
+
 JAVA 28 GARBAGE COLLECTION
 
 New Java 28 setups default to Shenandoah. Your saved collector stays
@@ -196,7 +285,9 @@ With the Java 28 preset or compatibility profile, select two or more of
 G1, ZGC and Shenandoah. The compatibility profile also offers
 JDK default, which can use the same collector as one of your choices.
 The CPU modes test compares standard and low-core settings with the
-current collector. This test works with all profiles.
+current collector. This test works with all profiles. Each trial includes
+the checked flags that will be active if you choose that row, including
+Shenandoah options and the standard mode concurrent thread count.
 
 Compare JVM flags holds the collector and CPU mode constant. It runs
 the baseline with no overrides, each checked flag alone and the full
@@ -207,6 +298,10 @@ Run test starts a local Java workload with a 512 MiB heap limit. Quick
 takes about five seconds per option. Repeat runs three passes and shows
 the median of each measurement. You can cancel at any time. Close busy
 programs and repeat close results before deciding.
+
+If a trial fails, the error may show a local log in your Windows Temp
+folder. It contains the benchmark arguments and Java output for that
+trial. Check the contents before sharing it. You can delete it afterward.
 
 Higher steps/s means more work completed. For smoother timing look for
 lower P99 step times and shorter peak GC pauses. P99 is the time within
@@ -248,7 +343,9 @@ Use a recording that includes launch through the title screen.
 Loading analysis estimates the startup phases. Rules, streamer waits
 and sound decoding can overlap other work. The detailed report shows
 CPU and native samples, texture streaming, script compilation and
-game thread waits. Missing markers leave gaps in the report.
+game thread waits. Missing markers leave gaps in the report. Collections,
+heap readings, compilations, reads and sampled allocations before the
+detected game start are excluded from loading measurements.
 
 Mod performance ranks plugin classes sampled in onApplicationLoad.
 Short calls may be missed. A plugin's sample share does not measure
@@ -257,6 +354,8 @@ its exact loading time. Shared libraries can appear in multiple mods.
 Advanced diagnostics includes exceptions, blocked threads, sampled
 allocations, garbage collection, JIT compilation and slow file reads.
 Recording thresholds and enabled events determine what is visible.
+Exception counts use changes between samples taken during loading.
+With fewer than two samples, the report leaves that count blank.
 
 HISTORY & COMPARISONS
 
@@ -312,8 +411,17 @@ or Refresh versions to check again. Results are cached for 30 minutes
 in this window. Version checks do not install anything.
 
 Close Starsector before choosing Download, Update or Import ZIP.
+If the game starts while files are being prepared, the installer checks
+again before replacing them. Close the game and retry the installation.
 FR Resource Cache updates back up the old agent and keep generated files.
+If the agent JAR is damaged, choose Repair agent in Downloads with internet
+access enabled. Review and apply your launcher settings after the repair.
+Reset cache only clears generated data. It cannot repair a damaged JAR.
 For a local repair of the other mods, use Import ZIP.
+
+For AFAP 0.5.0 and later, choose the ZIP ending in -Windows.zip when
+importing manually. Downloads selects the Windows archive automatically.
+Mikohime can verify the official AFAP 0.5.1 Windows ZIP offline.
 
 Mikohime detects installed AFAP and Starsector Prepatcher agents locally,
 including release candidates. Use agents from sources you trust. If a
@@ -327,14 +435,25 @@ and confirm. This clears generated files in fr-resource-cache and keeps
 the agent, settings and unrelated files. The next launch with the agent
 enabled may take longer while it rebuilds the cache.
 
-Fast Rendering installs in starsector-core. Prepatcher and VRAM Optimizer
-install in mods. Setup preserves fr.vmparams, prepatcher.properties and
+Fast Rendering now comes from github.com/cyrrp/starsector-render.
+For Import ZIP, select the original FastRendering-vX.Y.Z.zip. Mikohime
+installs only the Windows files in starsector-core. The official 1.1.1,
+1.1.0 and earlier 1.0.10 archives can be verified offline.
+
+Prepatcher and VRAM Optimizer install in mods.
+Setup preserves fr.vmparams, prepatcher.properties and
 VRAM Optimizer's data/config/settings.json. Replaced component files go
 into mikohime\backups\Components in the game folder.
 
 Updates keep existing mod folder names. Mods that list Prepatcher or
 VRAM Optimizer as a dependency are ignored when locating the installer
-target. If duplicate copies are detected, the message lists the folders.
+target. Keep only one complete copy of each component. VRAM Optimizer
+requires VOpt.jar, GameFunctions.jar and DDSCreator.exe. If more than
+one complete copy is present, Mikohime will not pick a tool for you.
+The AFAP editor keeps edits for each installation while the window is open.
+Choose Save AFAP settings to write them. Reload from disk discards edits
+for the selected installation after confirmation. If the file changed
+outside Mikohime, reload it and re-enter the changes you want to keep.
 Turning off a selected AFAP installation also removes it from the draft.
 Review and apply to save that change in the launcher.
 
@@ -348,9 +467,9 @@ your enabled mods.
 
 Downloads, audio repairs and AFAP option changes take effect on confirmation.
 Online, external release pages open in your browser. Rescan after manual changes.
-Use trusted runtimes and mods. The RC1 Java 28 profile disables bytecode
-verification. The GUI uses the existing RC1 scripts in the background.
+Use trusted runtimes and mods. The Java 28 preset disables bytecode
+verification.
 
 Requires Windows x64 with .NET Framework 4.8 and Windows PowerShell.
-This local test executable is unsigned. No game or JDK is bundled.
+The executable is unsigned. No game or JDK is bundled.
 See About inside the application for licenses, credits and notices.

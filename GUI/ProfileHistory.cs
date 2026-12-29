@@ -26,10 +26,14 @@ internal static class ProfileHistory {
         if(row.Get("lost")=="true")return "Lost events";
         return Value(row,"otherCpuPct")>limit?"High background CPU":"";
     }
+    static bool NeedsEscape(string value){
+        var trimmed=value.TrimStart();
+        return value.StartsWith("'",StringComparison.Ordinal)||(trimmed.Length>0&&"=+-@".IndexOf(trimmed[0])>=0);
+    }
     static string Csv(string value){
         value=value.Replace('\r',' ').Replace('\n',' ');
         // File names and launcher labels can appear in spreadsheets.
-        if(value.TrimStart().Length>0&&"=+-@".IndexOf(value.TrimStart()[0])>=0)value="'"+value;
+        if(NeedsEscape(value))value="'"+value;
         return value.IndexOfAny(new[]{',','"'})<0?value:"\""+value.Replace("\"","\"\"")+"\"";
     }
     static string[] Parse(string line){
@@ -63,14 +67,21 @@ internal static class ProfileHistory {
                 string[] cells=Parse(line);
                 if(cells.Length!=names.Length)throw new IOException("A history row is incomplete.");
                 var row=new Fields();
-                for(int i=0;i<names.Length;i++)row[names[i]]=cells[i];
+                for(int i=0;i<names.Length;i++){
+                    var cell=cells[i];
+                    if(cell.StartsWith("'",StringComparison.Ordinal)&&NeedsEscape(cell.Substring(1)))cell=cell.Substring(1);
+                    row[names[i]]=cell;
+                }
                 if(row.Get("key")==""||row.Get("file")==""||row.Get("build")==""||row.Get("list")=="")
                     throw new IOException("A history row is missing its recording or group.");
                 if(row.Get("markers")=="")row["markers"]="legacy";
                 rows.Add(row);
             }
         }
-        return rows;
+        return Unique(rows);
+    }
+    static List<Fields> Unique(IEnumerable<Fields> rows){
+        return rows.GroupBy(x=>new{List=x.Get("list"),Key=x.Get("key")}).Select(g=>g.Last()).ToList();
     }
     internal static void Write(string file,IEnumerable<Fields> rows){
         if(!Package.LocalPath(file)||!String.Equals(Path.GetExtension(file),".csv",StringComparison.OrdinalIgnoreCase))
@@ -93,8 +104,7 @@ internal static class ProfileHistory {
         string file=Location(root);
         Directory.CreateDirectory(Path.GetDirectoryName(file));
         using(var guard=new FileStream(LocalChoice.LocalFile(root,"load-history.lock"),FileMode.OpenOrCreate,FileAccess.Write,FileShare.None,1,FileOptions.DeleteOnClose)){
-            var all=Read(file).Concat(incoming).GroupBy(x=>new{List=x.Get("list"),Key=x.Get("key")}).Select(g=>g.Last()).ToList();
-            Write(file,all);
+            Write(file,Unique(Read(file).Concat(incoming)));
         }
     }
 }

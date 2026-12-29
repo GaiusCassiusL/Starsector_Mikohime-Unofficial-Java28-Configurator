@@ -17,23 +17,35 @@ class HeapTest {
         check(Heap.mods(root).size()==2,"generated files excluded and real assets retained");
         var vanilla=new Heap.Mods(0,0,0);
         var heavy=new Heap.Mods(100,9000,100);
-        var low=Heap.advise(8192,1280,"integrated",heavy,12000,false);
-        check(low.heap()==512&&low.pressure()&&low.budget()<512,"low memory warning");
-        long base=Heap.advise(32768,24576,"dedicated",vanilla,0,false).heap();
+        var low=Heap.advise(8192,1280,"integrated",heavy,false);
+        check(low.heap()==4864&&low.pressure()&&low.availableBudget()<512,"low memory warning leaves baseline alone");
+        long base=Heap.advise(32768,24576,"dedicated",vanilla,false).heap();
         check(base==3072,"vanilla");
-        check(Heap.advise(32768,24576,"dedicated",heavy,0,false).heap()>base,"enabled assets");
-        check(Heap.advise(32768,24576,"dedicated",vanilla,4096,false).heap()==5120,"history");
-        long safe=Heap.advise(16384,6144,"dedicated",heavy,0,false).heap();
-        check(Heap.advise(16384,6144,"integrated",heavy,0,false).heap()<safe,"shared graphics");
-        check(Heap.advise(16384,6144,"dedicated",heavy,0,true).heap()<safe,"pressure");
+        check(Heap.advise(32768,24576,"dedicated",heavy,false).heap()==9472,"enabled assets");
+        var safe=Heap.advise(16384,12500,"dedicated",heavy,false);
+        var stalled=Heap.advise(16384,12500,"dedicated",heavy,true);
+        check(stalled.availableBudget()<safe.availableBudget()&&stalled.heap()==safe.heap(),"pressure only changes warnings");
+        check(Heap.advise(4096,4096,"integrated",heavy,false).heap()==1024,"shared graphics reserve");
         check(Heap.peak("800M->123M 2G->128M 1024K->10K")==2048,"GC units");
+        var log=root.resolve("miko-heap.log");
+        var older=root.resolve("miko-heap.log.0");
+        var newer=root.resolve("miko-heap.log.1");
+        java.nio.file.Files.writeString(older,"[0.02s] Using G1\n1G->100M");
+        java.nio.file.Files.setLastModifiedTime(older,java.nio.file.attribute.FileTime.fromMillis(1000000));
+        java.nio.file.Files.writeString(newer,"[0.01s] Using Shenandoah\n3G->1G");
+        java.nio.file.Files.writeString(log,"[0.01s] Using Shenandoah\n2G->1G");
+        check(Heap.recentPeaks(log).equals(java.util.List.of(1024L,3072L,2048L)),"three distinct sessions");
+        java.nio.file.Files.writeString(log,"[95.4s] GC(321) 4G->1G");
+        check(Heap.recentPeaks(log).equals(java.util.List.of(1024L,4096L)),"size rotation stays in one session");
         for(long ram:new long[]{4096,8192,16384,32768,65536,131072}) {
+            var baseline=Heap.advise(ram,ram,"unknown",heavy,false).heap();
             for(long free=0;free<=ram;free+=128) {
-                var a=Heap.advise(ram,free,"unknown",heavy,49000,false);
+                var a=Heap.advise(ram,free,"unknown",heavy,false);
                 check(a.heap()%256==0&&a.heap()>=512&&a.heap()<=32768,"heap bounds");
-                check(a.heap()<=Math.max(512,a.budget()),"reserve");
+                check(a.heap()<=Math.max(512,a.limit()),"reserve");
+                check(a.heap()==baseline,"free RAM changed the suggestion");
             }
         }
-        System.out.println("PASS: memory pressure, GPU, mods, history and budget bounds");
+        System.out.println("PASS: stable heap under pressure, GPU, mods, history and budget bounds");
     }
 }
