@@ -37,12 +37,14 @@ $version=$app.GetName().Version.ToString(3)
 $label="GUI v$version - Gaius Cassius"
 $guide="$PSScriptRoot\Start here.txt"
 $metadata=[Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
-if($metadata.IsPreRelease -or $metadata.IsDebug -or $metadata.ProductVersion -cne $version -or
-   (Select-String -LiteralPath $guide -Pattern 'ISOLATED PREVIEW|TEST BUILD|Mikohime-.*-Test\\|RELEASE CANDIDATE' -Quiet)){
-    throw 'Expected a final executable and player guide for the same release.'
+$header=Get-Content -LiteralPath $guide -TotalCount 4
+if($metadata.IsPreRelease -or $metadata.IsDebug -or $metadata.ProductVersion -cne $version){
+    throw 'Expected a final executable with matching product and assembly versions.'
 }
-if($app.GetName().Name -ne 'Mikohime' -or
-    (Get-Content -LiteralPath $guide -TotalCount 2)[1] -cne $label){
+# The guide also discusses release candidates of third-party agents.
+if($app.GetName().Name -ne 'Mikohime' -or $header[1] -cne $label -or
+   ($header -match 'ISOLATED PREVIEW|TEST BUILD|RELEASE CANDIDATE') -or
+   (Select-String -LiteralPath $guide -Pattern 'Mikohime-.*-Test\\' -Quiet)){
     throw 'The player guide and release executable must identify the same GUI build.'
 }
 $resources=@{Shell='Shell.xaml';Classic='Classic.xaml';Orbital='Orbital.xaml';Orbit='Orbit.png';Fox='Fox.png'
