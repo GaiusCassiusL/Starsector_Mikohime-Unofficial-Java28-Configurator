@@ -54,13 +54,13 @@ try{
     $consent=[IO.File]::ReadAllText("$fixture\InternetChoice.ps1").Replace("[Environment]::GetFolderPath('LocalApplicationData','DoNotVerify')",'$PSScriptRoot')
     if(!$consent.Contains('$profileDir=$PSScriptRoot')){throw 'Cannot isolate console preferences'}
     [IO.File]::WriteAllText("$fixture\InternetChoice.ps1",$consent)
-    [IO.File]::WriteAllText("$fixture\mikohime\internet-access.txt",'Yes')
-    [IO.File]::WriteAllText("$fixture\Mikohime-1.1.0-Test\Mikohime\internet-access.txt",'No')
-    $null=Invoke-Fixture 'InternetChoice.ps1'
     [IO.File]::WriteAllText("$fixture\mikohime\internet-access.txt",'No')
     [IO.File]::WriteAllText("$fixture\Mikohime-1.1.0-Test\Mikohime\internet-access.txt",'Yes')
+    $null=Invoke-Fixture 'InternetChoice.ps1'
+    [IO.File]::WriteAllText("$fixture\mikohime\internet-access.txt",'Yes')
+    [IO.File]::WriteAllText("$fixture\Mikohime-1.1.0-Test\Mikohime\internet-access.txt",'No')
     $null=Invoke-Fixture 'InternetChoice.ps1' '' 10
-    Assert-State $true 'console respects the preview choice independently of regular consent'
+    Assert-State $true 'console honors the release preference independently of preview consent'
     # Run the same helpers under Windows PowerShell with CIM unavailable.
     # A local fixture starts after the download step. No network is needed.
     $null=New-Item -ItemType Directory -Path '.configure_me.lock','starsector-core'

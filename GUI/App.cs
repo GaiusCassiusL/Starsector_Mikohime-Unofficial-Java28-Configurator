@@ -14,9 +14,12 @@ using Microsoft.Win32;
 using System.Diagnostics;
 [assembly:AssemblyTitle("Mikohime • Starsector setup")]
 [assembly:AssemblyVersion("1.1.0.0")]
+[assembly:AssemblyProduct("Mikohime")]
+[assembly:AssemblyInformationalVersion("1.1.0")]
 
 internal partial class Mikohime {
-    internal static readonly string GuiLabel="GUI v"+typeof(Mikohime).Assembly.GetName().Version.ToString(3)+" - Gaius Cassius";
+    internal static readonly string VersionLabel="v"+typeof(Mikohime).Assembly.GetName().Version.ToString(3);
+    internal static readonly string GuiLabel="GUI "+VersionLabel+" - Gaius Cassius";
     [STAThread] public static void Main(){
         if(PrintLaunchOptions())return;
         try{
@@ -97,17 +100,14 @@ internal partial class Mikohime {
         return new Viewbox{Child=new Canvas{Width=20,Height=20,Children={path}},Width=size,Height=size};
     }
     public Mikohime(string localData=null){
-        if(localData==null){
-            var profile=Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,Environment.SpecialFolderOption.DoNotVerify);
-            localData=Path.Combine(profile,"Mikohime-1.1.0-Test");
-            if(Package.LocalPath(profile))Package.Check(profile,localData);
-        }
+        localData=localData??Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,Environment.SpecialFolderOption.DoNotVerify);
         internet=new InternetPreference(localData);
         preferenceRoot=localData;
         theme=new LocalChoice(localData,"theme.txt","Classic","Orbital");
         silentChoice=new LocalChoice(localData,"silent-mode.txt","Yes","No");
         silentMode=silentChoice.Read()??true;
         using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Shell"))w=(Window)XamlReader.Load(stream);
+        w.Title="Mikohime "+VersionLabel;
         Find<TextBlock>("ClassicVersion").Text=Find<TextBlock>("OrbitalVersion").Text=GuiLabel;
         Find<Image>("Fox").Source=Artwork("Fox");
         Find<Image>("Orbit").Source=Find<Image>("Sky").Source=Artwork("Orbit");

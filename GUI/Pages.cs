@@ -113,10 +113,12 @@ internal partial class Mikohime {
         Text(box,"Choose bin\\java.exe from a trusted local Windows x64 JDK, Java 17 or newer.",13,soft,false,10);
         if(dedicated)Toggle(box,"Use compatibility profile instead of the Java "+Tx("JAVA_VERSION")+" preset","COMPAT",true,true);
         if(compatibility)Text(box,"Compatibility profile uses your JVM’s default collector unless you choose one in Performance. Java 28 agents are off.",13,soft,false,6);
-        var mem=Card("Maximum heap","Enter a whole number of MiB. 1 GiB equals 1,024 MiB.");
+        var mem=Card("Maximum heap","Java uses system RAM. Enter a whole number of MiB. 1 GiB equals 1,024 MiB.");
+        if(scan.Number("RecommendedHeapMiB")>0)
+            Text(mem,"Recommended RAM (Java heap)    "+scan.Get("RecommendedHeapMiB")+" MiB",15,mint,true,10);
         var input=Entry(mem,Tx("HEAP_MIB"),v=>{manualHeap=true;Set("HEAP_MIB",v);});
         row=Row(mem);
-        if(scan.Number("RecommendedHeapMiB")>0)Btn(row,"Suggested   "+scan.Get("RecommendedHeapMiB"),()=>input.Text=scan.Get("RecommendedHeapMiB"),true);
+        if(scan.Number("RecommendedHeapMiB")>0)Btn(row,"Use recommended",()=>input.Text=scan.Get("RecommendedHeapMiB"),true);
         foreach(int gb in new[]{4,6,8,12,16})Btn(row,gb+" GiB",()=>input.Text=(gb*1024).ToString());
         var hint=Text(mem,"",13,soft,false,10);
         Action update=()=>{string issue=MemoryWarning();hint.Text=issue!=""?issue:scan.Get("HeapEvidence","Adjust the limit to leave memory for Windows and other applications.");hint.Foreground=issue==""?soft:amber;};
@@ -196,12 +198,18 @@ internal partial class Mikohime {
         if(!Engine.JavaFiles(root,folder))throw new IOException("Select a local JDK without folder links or shell special characters in its path.");
         return folder;
     }
+    internal static string AvailableMemoryWarning(Fields data,int heap){
+        if(!data.ContainsKey("AvailableHeapBudgetMiB")||heap<=data.Number("AvailableHeapBudgetMiB"))return "";
+        return "Low available RAM at last scan ("+data.Get("AvailableMemoryMiB")+" MiB). Close other apps and rescan before launching.";
+    }
     string MemoryWarning(){
         int n=draft.Number("MIKO_HEAP_MIB");
         if(n<512||n>1048576)return "Enter a maximum from 512 to 1,048,576 MiB.";
         if(scan.Number("SafeHeapMiB")>0 && n>scan.Number("SafeHeapMiB") || scan.Number("PhysicalMemoryMiB")>0 && n>=scan.Number("PhysicalMemoryMiB"))return "This exceeds the available RAM budget. Lower the limit to avoid paging or startup failure.";
         if(Regex.IsMatch(scan.Get("HeapEvidence"),"fallback|INSUFFICIENT RAM",RegexOptions.IgnoreCase))return "The automatic budget could not be confirmed. Check available RAM before applying.";
-        if(n>scan.Number("RecommendedHeapMiB"))return "Above the suggested "+scan.Get("RecommendedHeapMiB")+" MiB. Leave enough memory for Windows.";
+        string warning=AvailableMemoryWarning(scan,n);
+        if(warning!="")return warning;
+        if(n>scan.Number("RecommendedHeapMiB"))return "Above the recommended "+scan.Get("RecommendedHeapMiB")+" MiB. Leave enough memory for Windows.";
         return "";
     }
     void Performance(){
@@ -549,8 +557,13 @@ internal partial class Mikohime {
     void Diagnostics(){
         Header("Diagnostics","Inspect saved settings, scans and performance recordings.");
         var box=Card("System information",scan.Get("PhysicalMemoryMiB","Unknown")+" MiB RAM     /     "+scan.Get("PhysicalCoreCount","Unknown")+" physical cores     /     "+scan.Get("LogicalProcessorCount","Unknown")+" logical processors");
-        Text(box,"Recommended heap    /    "+scan.Get("RecommendedHeapMiB","Unknown")+" MiB",15,mint,true,10);
+        Text(box,"Recommended RAM (Java heap)    /    "+scan.Get("RecommendedHeapMiB","Unknown")+" MiB",15,mint,true,10);
         if(scan.Get("HeapEvidence")!="")Text(box,scan.Get("HeapEvidence"),13,soft,false,9);
+        if(scan.ContainsKey("AvailableMemoryMiB")){
+            string warning=AvailableMemoryWarning(scan,draft.Number("MIKO_HEAP_MIB"));
+            Text(box,warning==""?"Available RAM at last scan    "+scan.Get("AvailableMemoryMiB")+" MiB":warning,13,warning==""?soft:amber,false,8);
+        }
+        if(scan.Get("HeapHistory")!="")Text(box,scan.Get("HeapHistory")+" For reference only.",13,soft,false,8);
         if(!String.IsNullOrEmpty(scan.Notes))Text(box,scan.Notes.Trim(),13,amber,false,8);
         if(scan.Yes("UnsafeComponentNamesFound"))Text(box,"Some folders have unsupported characters. Rename them before scanning again.",13,amber,false,8);
         if(!demo)Btn(Row(box),"Rescan installation",Rescan);
@@ -589,11 +602,11 @@ internal partial class Mikohime {
     }
     void About(){
         Header("About Mikohime","Unofficial Java configurator for Starsector.");
-        Card(GuiLabel+"   /   Test build","Based on Mikohime 0.9.0 RC1. Original Mikohime work by Yue (Himemiko). This community project is independent of Fractal Softworks.");
-        var box=Card("Runtime and licensing","The Windows setup reuses the RC1 generator, verification checks and rollback procedure. Java 28 uses experimental options and disables Java bytecode verification. Use trusted runtimes, mods and agents.");
+        Card(GuiLabel,"Original Mikohime work by Yue (Himemiko). This community project is independent of Fractal Softworks.");
+        var box=Card("Runtime and licensing","The Java 28 preset uses experimental options and disables Java bytecode verification. Use trusted runtimes, mods and agents.");
         var row=Row(box);
         foreach(string file in new[]{"LICENSE","THIRD_PARTY_NOTICES.md","CHANGELOG.md"})
-            Btn(row,file=="LICENSE"?"License":file.StartsWith("THIRD")?"Third-party notices":"RC1 changes",()=>{using(var r=new StreamReader(Package.Read("mikohime/"+file)))Results(file,r.ReadToEnd());});
+            Btn(row,file=="LICENSE"?"License":file.StartsWith("THIRD")?"Third-party notices":"Changelog",()=>{using(var r=new StreamReader(Package.Read("mikohime/"+file)))Results(file,r.ReadToEnd());});
         Card("Command-line support","For automation, Configure_Me.cmd still accepts --non-interactive and the existing MIKO_ variables. Use --console to explicitly open the legacy menu.");
         var thanks=Card("Thank you","Thank you, Yue, for creating the original mod. Thank you to everyone who’s tested it and shared feedback. And thank you to everyone who uses it and doesn’t DM me saying, “Wow, you really suck.”");
         Text(thanks,"I love you guys.",14,Brushes.White,false,10);

@@ -103,7 +103,7 @@ internal partial class Mikohime {
         AutomationProperties.SetName(editor,"Custom JVM flags");
         editor.Resources[SystemColors.ControlBrushKey]=System.Windows.Media.Brushes.Transparent;
         Btn(Row(custom),"Edit custom flags",()=>{editor.Focus();Find<ScrollViewer>("Scroll").ScrollToBottom();});
-        var intro=Card("JVM flags   /   Test build","Check a flag to override its value. Unchecked flags follow the current profile. Try one change at a time.");
+        var intro=Card("JVM flags","Check a flag to override its value. Unchecked flags follow the current profile. Try one change at a time.");
         var status=Text(intro,"Checking the selected Java runtime…",13,mint,false,7);
         var buttons=Row(intro);
         Btn(buttons,"Compare JVM flags",()=>{perfKind=FlagComparison;Show(PerfPage);});

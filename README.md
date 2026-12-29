@@ -1,4 +1,4 @@
-# Mikohime Unofficial Java 28 Configurator
+# Mikohime v1.1.0 Unofficial Java 28 Configurator
 
 An unofficial, source-reconstructed Mikohime distribution and configurator for
 Starsector. The original mod author approved redistribution of the Mikohime files.
@@ -17,7 +17,7 @@ The two standalone packages support Java 17, 27 and 28. The standalone instructi
 below describe those packages. For the GUI see [GUI notes](GUI/README.md).
 For a complete Windows build see [Building](#building).
 
-## Standalone configurator v1.0.0
+## Standalone configurator v1.1.0
 
 Windows x64 with Java 28 and modern Fast Rendering (fr.jar) supports the optional AFAP startup cache. Extract Mikohime into the game folder and run Configure_Me.cmd. Get Mods and Java > F imports official ZIPs or downloads the latest stable cyrrp/AFAP release on request. For an unfamiliar installed release, setup fetches the matching official release ZIP once, verifies the GitHub SHA-256 digest and checks the installed agent against it. Verified hashes are cached per Windows user for offline reuse. New releases must retain the vX.Y.Z tag, AFAP-X.Y.Z.zip asset, supported layout and agent entry point. If verification fails, reconnect and retry or explicitly disable AFAP. The updater keeps your existing folder, settings and cache. AFAP is distributed separately. Its own installer is unnecessary.
 
@@ -41,7 +41,7 @@ Selecting a JDK folder ending in Miko (case-insensitive), such as jdk-28+29Miko,
 
 The main window opens while the configurator checks installed components and estimates memory. Apply becomes available once checks finish. Selecting a different menu during the scan queues it. The console interface prints its options before detection. Java 28 uses a precompiled heap helper in Windows packages, with a source fallback for development.
 
-The configurator reuses recommendations for the selected Java folder within the session. Component refreshes invalidate the estimate. Restart setup to account for external mod changes or significant changes in available memory. The scan skips generated cache, log and temporary directories and files, including AFAP cached resources.
+The configurator reuses recommendations for the selected Java folder within the session. Component refreshes invalidate the estimate. Rescan after changing enabled mods or installing new assets. The scan skips generated cache, log and temporary directories and files, including AFAP cached resources.
 
 ## Windows setup
 
@@ -71,23 +71,24 @@ of matched mod file sizes. Matching uses enabled_mods.json and mod_info.json.
 The scan counts regular files up to depth 12 and 50,000 entries per mod.
 Disk size is a proxy for demand. Missing or unmatched mods reduce accuracy.
 
-Java 28 writes a rotating 1 MiB GC log with one backup in the JVM working
-directory (starsector-core on Windows, game root on Linux). The estimator
-uses 125% of the highest observed pre-GC heap use in the current miko-heap.log
-if greater than the mod estimate. Zero indicates no usable history. This is
-a sample from the previous run and can miss peaks, especially after rotation.
-It does not store save contents or upload data.
+The Java heap uses system RAM. The estimate is capped at 60% of installed
+RAM and leaves at least 1536 MiB or 10% for the OS, whichever is greater.
+Integrated graphics reserve another 1536 MiB and unknown graphics reserve
+768 MiB. On hybrid machines the standalone configurators accept
+`MIKO_GPU=integrated` or `dedicated`. Automatic values use 256 MiB steps
+between 512 MiB and 32 GiB. The fallback is 2048 MiB if the selected JDK
+cannot run the estimator.
 
-The limit is the smallest of 60% of physical memory, 70% of available
-memory and available memory less OS and graphics headroom. The OS reserve
-is at least 1536 MiB or 10% of RAM. Integrated graphics reserve another
-1536 MiB, unknown graphics 768 MiB and dedicated graphics zero. GPU detection
-is heuristic. On hybrid machines use `MIKO_GPU=integrated` or `dedicated`
-to override it. Below 20% available memory or under Linux memory stalls,
-the available-memory allowance drops to 45%. Automatic values use 256 MiB
-steps between 512 MiB and 32 GiB. Free memory before launching if the
-reported budget is insufficient. The fallback is 2048 MiB if the selected
-JDK cannot run the estimator.
+Available RAM affects warnings only. Close other apps and rescan if the
+budget is low. The warning allows up to 70% of available RAM after checking
+OS and graphics headroom. Below 20% available RAM or during Linux memory
+stalls the allowance drops to 45%.
+
+Java 28 writes `miko-heap.log` in `starsector-core` on Windows or the game
+root on Linux. Newly generated launchers keep up to two rotated backups
+of the 1 MiB log. Diagnostics averages the observed pre-GC peaks from up
+to three recent sessions. Rotation can shorten this history. These samples
+are for reference only and have no effect on the recommended heap.
 
 ### Java 28 JVM defaults
 

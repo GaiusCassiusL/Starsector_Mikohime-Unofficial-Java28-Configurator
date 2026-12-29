@@ -105,19 +105,38 @@ class Heap {
         }
         return max;
     }
-    record Advice(long heap,long demand,long budget,boolean pressure) {}
-    static Advice advise(long ram,long avail,String gpu,Mods mods,long peak,boolean stall) {
+    // A JVM restart begins a new sample. A size rotation continues the previous one.
+    static List<Long> recentPeaks(Path log) {
+        var peaks=new ArrayList<Long>();
+        Path first=Path.of(log+".0"),second=Path.of(log+".1");
+        if(first.toFile().lastModified()>second.toFile().lastModified()){
+            Path tmp=first;first=second;second=tmp;
+        }
+        long max=0;
+        var startup=Pattern.compile("(?m)^\\[[^\\r\\n\\]]+\\] Using ");
+        for(Path path:List.of(first,second,log)){
+            String text=read(path);
+            if(max>0&&startup.matcher(text).find()){peaks.add(max);max=0;}
+            max=Math.max(max,peak(text));
+        }
+        if(max>0) peaks.add(max);
+        return peaks;
+    }
+    record Advice(long heap,long demand,long limit,long availableBudget,boolean pressure) {}
+    static Advice advise(long ram,long avail,String gpu,Mods mods,boolean stall) {
+        // Keep the baseline independent of transient RAM pressure and GC history.
         boolean pressure=stall||avail<ram/5;
         long reserve=Math.max(1536,ram/10)+switch(gpu){case "integrated" -> 1536;case "dedicated" -> 0;default -> 768;};
-        long budget=Math.min(ram*3/5,Math.min(avail*(pressure?45:70)/100,avail-reserve));
-        long demand=Math.max(3072+32L*mods.count+mods.size/3,peak+peak/4);
-        long heap=Math.max(512,Math.min(32768,Math.min((demand+255)/256*256,budget/256*256)));
-        return new Advice(heap,demand,budget,pressure);
+        long limit=Math.min(ram*3/5,ram-reserve);
+        long demand=3072+32L*mods.count+mods.size/3;
+        long heap=Math.max(512,Math.min(32768,Math.min((demand+255)/256*256,limit/256*256)));
+        long budget=Math.max(0,Math.min(avail*(pressure?45:70)/100,avail-reserve));
+        return new Advice(heap,demand,limit,budget,pressure);
     }
     public static void main(String[] args) {
         var os=(com.sun.management.OperatingSystemMXBean)ManagementFactory.getOperatingSystemMXBean();
         long ram=os.getTotalMemorySize()/MB, avail=os.getFreeMemorySize()/MB;
-        if(ram<=0) ram=4096;
+        if(ram<=0){System.out.println("2048|automatic estimate unavailable - conservative fallback");return;}
         boolean stall=false;
         if(!windows) {
             String mem=read(Path.of("/proc/meminfo"));
@@ -132,12 +151,13 @@ class Heap {
         var gpu=gpu();
         var mods=mods(Path.of("mods"));
         var log=Path.of(windows?"starsector-core/miko-heap.log":"miko-heap.log");
-        long prior=peak(read(log));
-        // The active log holds the latest session. Never mix in a previous launch.
-        // A zero value means no usable collection has been recorded.
-        var a=advise(ram,avail,gpu,mods,prior,stall);
-        System.out.printf(Locale.ROOT,"%d|RAM %d MiB, available %d, GPU %s, pressure %s, mods %d matched %d, assets %d MiB, prior GC peak %d MiB, demand %d MiB%s%n",
-            a.heap,ram,avail,gpu,a.pressure?"high":"normal",mods.count,mods.matched,mods.size,prior,a.demand,
-            a.budget<512?" - INSUFFICIENT RAM, free memory before launch":a.heap<a.demand?" - limited by budget or cap":"");
+        var a=advise(ram,avail,gpu,mods,stall);
+        var peaks=recentPeaks(log);
+        String history=peaks.isEmpty()?"":", average GC peak "+peaks.stream().mapToLong(Long::longValue).sum()/peaks.size()+" MiB over "+peaks.size()+(peaks.size()==1?" session":" sessions");
+        String warning=a.availableBudget<512?" - INSUFFICIENT RAM, free memory before launch":
+            a.availableBudget<a.heap?" - low available RAM, close other apps before launch":"";
+        System.out.printf(Locale.ROOT,"%d|RAM %d MiB, GPU %s, mods %d matched %d, assets %d MiB, demand %d MiB%s, available %d MiB, pressure %s%s%s%n",
+            a.heap,ram,gpu,mods.count,mods.matched,mods.size,a.demand,a.heap<a.demand?" - capped by RAM or the 32 GiB limit":"",
+            avail,a.pressure?"high":"normal",history,warning);
     }
 }

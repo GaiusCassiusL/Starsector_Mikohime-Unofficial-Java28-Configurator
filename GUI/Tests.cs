@@ -26,6 +26,7 @@ internal class GuiTests {
     }
     static async Task TestTheme(string data){
         var gui=new Mikohime(data);
+        Assert(gui.w.Title=="Mikohime v"+typeof(Mikohime).Assembly.GetName().Version.ToString(3),"window title uses the release version");
         int calls=0;
         gui.releases.Read=url=>{calls++;return Task.FromResult("1.0.10");};
         foreach(var name in new[]{"Fox","Orbit","Sky"})
@@ -594,6 +595,8 @@ internal class GuiTests {
         gui.Show(9);
         ((ScrollViewer)gui.w.FindName("Scroll")).ScrollToBottom();
         Shot(gui,"about-thanks");
+        Assert(Children<TextBlock>(area).Any(t=>t.Text==Mikohime.GuiLabel)&&
+            Children<Button>(area).Any(b=>b.Content as string=="Changelog"),"About shows the release label and changelog");
         Assert(Children<TextBlock>(area).Last().Text=="~ Gaius Cassius"&&Children<TextBlock>(area).Any(x=>x.Text.Contains("Yue")&&x.Text.Contains("Wow, you really suck.")),"signed thank-you ends the About page");
     }
     static async Task TestDdsCreator(Mikohime gui){
@@ -1181,7 +1184,8 @@ internal class GuiTests {
         Func<TextBox> editor=()=>Children<TextBox>(area).Single(c=>AutomationProperties.GetName(c)=="Custom JVM flags");
         Action flip=()=>{var box=toggle();box.IsChecked=box.IsChecked!=true;box.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));};
         string original=File.ReadAllText(path);
-        var edited=original.Replace(main,custom+" "+prop+" # -XX:+Ignored\r\n-XX:FreqInlineSize=500\r\n-javaagent:extra.jar\r\n"+main+"\r\n-Dafter=game");
+        const string gcLog="-Xlog:gc=info:file=miko-heap.log:uptime:filecount=";
+        var edited=original.Replace(gcLog+"2,",gcLog+"1,").Replace(main,custom+" "+prop+" # -XX:+Ignored\r\n-XX:FreqInlineSize=500\r\n-javaagent:extra.jar\r\n"+main+"\r\n-Dafter=game");
         File.WriteAllText(path,edited);
         await gui.LoadGame(root,"");
         gui.Show(2);
@@ -1197,6 +1201,8 @@ internal class GuiTests {
         await gui.BuildReview();
         gui.Show(Mikohime.ReviewStep);
         Shot(gui,"custom-flags-review");
+        Assert(edited.Contains(gcLog+"1,")&&gui.args.Contains(gcLog+"2,")&&!gui.args.Contains(gcLog+"1,"),
+            "older GC log rotation is upgraded once when custom flags are kept");
         Assert(File.ReadAllText(path)==edited&&gui.args.EndsWith(start+"\n"+custom+"\n"+prop+"\n"+end+"\n"+main),
             "review migrates quoted and numeric JVM flags before the game class without changing the saved file");
         Assert(gui.args.Contains("-Xmx5120m")&&!gui.args.Contains("-Xmx4096m")&&!gui.args.Contains("UseG1GC")&&
@@ -2101,12 +2107,32 @@ internal class GuiTests {
         File.Delete(brokenJar);
         Assert(first.Java.Count==1&&first.Get("JavaVersion")=="28","native offline scan finds selected JDK without a CMD or helper script");
         Assert(!first.Yes("AFAPFilesPresent")&&!first.Yes("PrepatcherFilesPresent")&&!first.Yes("VramOptimizerFilesPresent"),"only the root ID counts as an installed component");
-        Assert(first.Get("HeapEvidence").Contains("mods 2 matched 1, assets 1 MiB, prior GC peak 4096 MiB, demand 5120 MiB"),"native heap demand excludes caches and rotated logs and deduplicates IDs");
+        Assert(first.Get("HeapEvidence").Contains("mods 2 matched 1, assets 1 MiB, demand 3136 MiB")&&first.Get("HeapHistory").Contains("4096 MiB"),"native heap demand excludes caches and GC peaks and deduplicates IDs");
+        var heapMods=new ModAssets("{\"enabledMods\":[\"example\"]}");
+        var highFree=new Fields();var lowFree=new Fields();
+        Hardware.RecommendJava28(highFree,16384,14336,"dedicated",heapMods);
+        Hardware.RecommendJava28(lowFree,16384,1024,"dedicated",heapMods);
+        Assert(highFree.Number("RecommendedHeapMiB")==3328&&lowFree.Get("RecommendedHeapMiB")==highFree.Get("RecommendedHeapMiB")&&
+            Mikohime.AvailableMemoryWarning(highFree,3328)==""&&Mikohime.AvailableMemoryWarning(lowFree,3328).Contains("1024 MiB"),"free RAM changes only the warning");
+        heapMods.Bytes=3072L<<20;
+        Hardware.RecommendJava28(lowFree,16384,1024,"dedicated",heapMods);
+        Assert(lowFree.Number("RecommendedHeapMiB")==4352,"mod asset changes recalculate the baseline");
+        Hardware.RecommendJava28(lowFree,4096,1024,"integrated",heapMods);
+        Assert(lowFree.Number("RecommendedHeapMiB")==1024,"small systems reserve space for integrated graphics");
         var hardware=Hardware.Session.Value;
-        File.WriteAllText(Path.Combine(core,"miko-heap.log"),"");
+        var log=Path.Combine(core,"miko-heap.log");
+        File.WriteAllText(log+".0","[0.01s] Using G1\n1G->10M");
+        File.SetLastWriteTimeUtc(log+".0",DateTime.UtcNow.AddDays(-1));
+        File.WriteAllText(log+".1","[0.02s] Using G1\n2G->10M");
+        File.WriteAllText(log,"[0.01s] Using Shenandoah\n6G->1G");
+        var history=new Snapshot(await Engine.Run(folder,"scan",args));
+        Assert(history.Get("RecommendedHeapMiB")==first.Get("RecommendedHeapMiB")&&history.Get("HeapHistory").Contains("3072 MiB across 3"),"recent session peaks are informational");
+        File.WriteAllText(log,"[720s] GC(8) 8G->1G");
+        Assert(Hardware.RecentPeaks(log).SequenceEqual(new long[]{1024,8192}),"size rotation does not double count a session");
+        File.Delete(log+".0");File.Delete(log+".1");File.WriteAllText(log,"");
         File.WriteAllBytes(Path.Combine(dep,"asset"),new byte[2097152]);
         var second=new Snapshot(await Engine.Run(folder,"scan",args));
-        Assert(Object.ReferenceEquals(hardware,Hardware.Session.Value)&&second.Get("HeapEvidence").Contains("assets 2 MiB, prior GC peak 0 MiB"),"rescans refresh files while reusing stable hardware data");
+        Assert(Object.ReferenceEquals(hardware,Hardware.Session.Value)&&second.Get("HeapEvidence").Contains("assets 2 MiB")&&second.Get("HeapHistory")==""&&second.Get("RecommendedHeapMiB")==first.Get("RecommendedHeapMiB"),"rescans refresh files and retain the same baseline without GC history");
         Assert(!File.Exists(Path.Combine(folder,"Miko_Simple.txt"))&&!Directory.Exists(Path.Combine(folder,"mikohime")),"scans do not provision anything");
         Directory.CreateDirectory(Path.Combine(folder,".configure_me.lock"));
         try{await Engine.Run(folder,"scan",args);throw new Exception("ignored active writer");}

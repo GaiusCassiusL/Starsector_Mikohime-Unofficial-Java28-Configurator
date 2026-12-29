@@ -1,26 +1,20 @@
 MIKOHIME  /  WINDOWS x64
 GUI v1.1.0 - Gaius Cassius
 
-PERFORMANCE TEST BUILD  /  ISOLATED PREVIEW
+INSTALLATION AND UPGRADES
 
-This preview stores its preferences and profiling history separately in
-%LOCALAPPDATA%\Mikohime-1.1.0-Test\Mikohime. It asks for internet permission
-on first use. The console installed by this preview shares that choice.
-It does not import approvals from other Mikohime builds.
+Close Starsector and copy Mikohime.exe into the folder containing
+starsector.exe. Replace the previous EXE if prompted. Open Mikohime.exe
+and confirm the setup file update. Keep your existing mikohime folder
+and Miko_Simple.txt. Mikohime loads your saved settings automatically.
 
-Use a spare Starsector folder to keep the test completely separate.
-Choosing a game and confirming installation updates that game's Mikohime
-files. Preview and Perf Test do not require saving launcher settings.
+If you are upgrading, review and apply your settings once to regenerate
+the launchers. Enable Keep custom flags under Performance first if you
+want to preserve additional JVM arguments.
 
-Keep your previous Mikohime.exe. You can run Perf Test without applying
-any settings. Before applying experimental changes, keep a copy of the
-current Miko_Simple.txt and Miko_Info.txt outside the game folder.
-Use Reset JVM flags to defaults under Performance to clear the draft
-overrides. Review and apply to save. To return to your exact previous
-settings, restore the two copies together and reopen the previous EXE.
-
-Double-click Mikohime.exe. Everything needed for setup is embedded.
-Preview uses sample values and does not write to your game.
+The GUI and its bundled console share your internet choice. Preferences
+and profiling history are stored in %LOCALAPPDATA%\Mikohime. Preview
+mode uses sample values and does not write to your game.
 
 APPEARANCE
 
@@ -50,7 +44,7 @@ stays offline and asks again.
 
 SETTING UP YOUR GAME
 
-1. Close Starsector. For a first test, use a spare copy of your installation.
+1. Close Starsector. Open Mikohime.exe.
 2. Use Choose game file or Change game. Select starsector.exe in the game
    folder, or select fr.bat or fr.exe inside starsector-core. Mikohime uses
    the file to locate the installation. Your launch settings stay the same.
@@ -155,6 +149,17 @@ indefinitely outside this history before installing.
 Scanning and reviewing settings leave the history alone. A successful
 change rotates only the affected category. Folders ending in .pending
 may contain files from interrupted operations and are left for recovery.
+
+RECOMMENDED RAM (JAVA HEAP)
+
+The Java heap uses system RAM. With Java 28 the recommended maximum
+depends on installed RAM, graphics hardware, enabled mods and their
+files. A busy PC can trigger a low-memory warning without changing that
+number. Close other apps and rescan to refresh the warning.
+
+Diagnostics shows the average peak before garbage collection across up
+to three recent sessions. This reading does not change your recommendation.
+Your saved maximum stays in effect until you apply a different value.
 
 CHOOSING JAVA
 
@@ -360,7 +365,7 @@ and collector information. Give setups clear names when comparing
 changes. A default loader alone does not prove a game was unmodded.
 
 Summaries and filenames are saved for this Windows account in
-%LOCALAPPDATA%\Mikohime-1.1.0-Test\Mikohime\load-history.csv. Saving the same recording
+%LOCALAPPDATA%\Mikohime\load-history.csv. Saving the same recording
 again in that list updates its summary. The original .jfr is unchanged.
 History & comparisons supports CSV export and import, including the
 original LoadProfile history.csv format.
@@ -416,7 +421,7 @@ For a local repair of the other mods, use Import ZIP.
 
 For AFAP 0.5.0 and later, choose the ZIP ending in -Windows.zip when
 importing manually. Downloads selects the Windows archive automatically.
-This preview can verify the official AFAP 0.5.1 Windows ZIP offline.
+Mikohime can verify the official AFAP 0.5.1 Windows ZIP offline.
 
 Mikohime detects installed AFAP and Starsector Prepatcher agents locally,
 including release candidates. Use agents from sources you trust. If a
@@ -462,9 +467,9 @@ your enabled mods.
 
 Downloads, audio repairs and AFAP option changes take effect on confirmation.
 Online, external release pages open in your browser. Rescan after manual changes.
-Use trusted runtimes and mods. The RC1 Java 28 profile disables bytecode
-verification. The GUI uses the existing RC1 scripts in the background.
+Use trusted runtimes and mods. The Java 28 preset disables bytecode
+verification.
 
 Requires Windows x64 with .NET Framework 4.8 and Windows PowerShell.
-This local test executable is unsigned. No game or JDK is bundled.
+The executable is unsigned. No game or JDK is bundled.
 See About inside the application for licenses, credits and notices.

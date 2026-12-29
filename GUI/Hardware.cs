@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 
 // The CPU, display adapters and process token are stable for this session.
-// Read available memory, enabled mods, assets and the latest GC log on every scan.
+// Only stable hardware and mod inputs determine the suggested Java heap.
 internal sealed class Hardware {
     public static readonly Lazy<Hardware> Session=new Lazy<Hardware>(()=>new Hardware());
     const long MiB=1048576;
@@ -89,21 +89,46 @@ internal sealed class Hardware {
             data["RecommendedHeapMiB"]=choice.ToString();
             return;
         }
-        long peak=0;
-        foreach(Match hit in Regex.Matches(NativeScan.Read(Path.Combine(root,@"starsector-core\miko-heap.log")),@"(\d{1,7})([KMG])->")){
-            long n=long.Parse(hit.Groups[1].Value);var unit=hit.Groups[2].Value;
-            peak=Math.Max(peak,unit=="K"?n/1024:unit=="G"?n*1024:n);
+        if(!ok){
+            data["RecommendedHeapMiB"]="2048";
+            data["HeapEvidence"]="RAM detection unavailable. Using a 2048 MiB fallback.";
+            return;
         }
-        // Keep the same budget, demand and rounding rules as shared/java28/Heap.java.
-        bool pressure=available<ram/5;
+        RecommendJava28(data,ram,available,gpu,mods);
+        var peaks=RecentPeaks(Path.Combine(root,@"starsector-core\miko-heap.log"));
+        if(peaks.Count>0)data["HeapHistory"]=String.Format("Average peak before garbage collection    {0} MiB across {1} recent {2}.",
+            peaks.Sum()/peaks.Count,peaks.Count,peaks.Count==1?"session":"sessions");
+    }
+    internal static void RecommendJava28(Fields data,long ram,long available,string gpu,ModAssets mods){
+        // Keep these rules in sync with shared/java28/Heap.java. Live RAM only drives warnings.
         long reserve=Math.Max(1536,ram/10)+(gpu=="integrated"?1536:gpu=="dedicated"?0:768);
-        long budget=Math.Min(ram*3/5,Math.Min(available*(pressure?45:70)/100,available-reserve));
-        long demand=Math.Max(3072+32L*mods.Count+mods.Bytes/MiB/3,peak+peak/4);
-        long value=Math.Max(512,Math.Min(32768,Math.Min((demand+255)/256*256,budget/256*256)));
+        long limit=Math.Min(ram*3/5,ram-reserve);
+        long demand=3072+32L*mods.Count+mods.Bytes/MiB/3;
+        long value=Math.Max(512,Math.Min(32768,Math.Min((demand+255)/256*256,limit/256*256)));
         data["RecommendedHeapMiB"]=value.ToString();
-        data["HeapEvidence"]=String.Format("RAM {0} MiB, available {1}, GPU {2}, pressure {3}, mods {4} matched {5}, assets {6} MiB, prior GC peak {7} MiB, demand {8} MiB{9}",
-            ram,available,gpu,pressure?"high":"normal",mods.Count,mods.Matched,mods.Bytes/MiB,peak,demand,
-            budget<512?" - INSUFFICIENT RAM, free memory before launch":value<demand?" - limited by budget or cap":"");
+        data["HeapEvidence"]=String.Format("RAM {0} MiB, GPU {1}, mods {2} matched {3}, assets {4} MiB, demand {5} MiB{6}",
+            ram,gpu,mods.Count,mods.Matched,mods.Bytes/MiB,demand,value<demand?" - capped by RAM or the 32 GiB limit":"");
+        data["AvailableMemoryMiB"]=available.ToString();
+        long budget=Math.Min(available*(available<ram/5?45:70)/100,available-reserve);
+        data["AvailableHeapBudgetMiB"]=Math.Max(0,budget).ToString();
+    }
+    // A size rotation can split one session. Only a new JVM startup begins another sample.
+    internal static List<long> RecentPeaks(string log){
+        var peaks=new List<long>();
+        var backups=new[]{new FileInfo(log+".0"),new FileInfo(log+".1")}
+            .Where(f=>f.Exists&&(f.Attributes&FileAttributes.ReparsePoint)==0)
+            .OrderBy(f=>f.LastWriteTimeUtc).Select(f=>f.FullName);
+        long peak=0;
+        foreach(var path in backups.Concat(new[]{log})){
+            string text=NativeScan.Read(path);
+            if(peak>0&&Regex.IsMatch(text,@"(?m)^\[[^\r\n\]]+\] Using ")){peaks.Add(peak);peak=0;}
+            foreach(Match hit in Regex.Matches(text,@"(\d{1,7})([KMG])->")){
+                long n=long.Parse(hit.Groups[1].Value);var unit=hit.Groups[2].Value;
+                peak=Math.Max(peak,unit=="K"?n/1024:unit=="G"?n*1024:n);
+            }
+        }
+        if(peak>0)peaks.Add(peak);
+        return peaks;
     }
 }
 internal sealed class ModAssets {

@@ -103,6 +103,9 @@ function Merge-CustomFlags([string]$source,[string]$pending) {
         [void]$owned.Add($option)
     }
     $preset=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    # Earlier Java 28 launchers generated a single backup. Do not migrate that
+    # default as a loose override of the new rotation policy.
+    [void]$preset.Add('-Xlog:gc=info:file=miko-heap.log:uptime:filecount=1,filesize=1M')
     if($env:GUI_SAVED_PROFILE -in '17','27','28'){
         $path=Join-Path $PSScriptRoot "..\shared\jvm\java-$env:GUI_SAVED_PROFILE.args"
         foreach($line in [IO.File]::ReadAllLines($path)){[void]$preset.Add($line.Trim())}

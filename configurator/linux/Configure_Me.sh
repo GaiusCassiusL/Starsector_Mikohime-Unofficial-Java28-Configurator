@@ -1461,7 +1461,7 @@ prompt_line() {
 
 print_header() {
     printf '==============================================================================\n'
-    printf '                      Mikohime Java Configurator v1.0.0\n'
+    printf '                      Mikohime Java Configurator v1.1.0\n'
     printf '   Currently maintained by Yue - Unofficial Configure_Me.sh by Gaius Cassius\n'
     printf '==============================================================================\n'
 }

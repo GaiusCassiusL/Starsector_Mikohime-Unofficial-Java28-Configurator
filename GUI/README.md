@@ -1,4 +1,4 @@
-# Mikohime Windows GUI test build
+# Mikohime Windows GUI v1.1.0
 
 Extract the Windows GUI ZIP and run `Mikohime.exe`. [Player notes](Start%20here.txt) cover setup.
 
@@ -18,7 +18,7 @@ The GUI checks the selected runtime with a small heap, compact object headers, s
 
 ## Optional JVM flags
 
-Under **Performance → JVM flags**, check a row and enter a number or choose On or Off. The test build adds compiler limits, GC worker counts, Shenandoah thresholds, explicit GC and three experimental switches. All manual overrides start unchecked. **Reset JVM flags to defaults** clears only the overrides in the draft. It keeps the preset, collector, CPU mode, heap and other settings.
+Under **Performance → JVM flags**, check a row and enter a number or choose On or Off. The available settings include compiler limits, GC worker counts, Shenandoah thresholds, explicit GC and three experimental switches. All manual overrides start unchecked. **Reset JVM flags to defaults** clears only the overrides in the draft. It keeps the preset, collector, CPU mode, heap and other settings.
 
 `JvmFlags.cs` queries the selected local JVM with `-XX:+PrintFlagsFinal` on a background task. Values reflect the selected collector and a small test heap. The Java 27 preset supplies three flags of its own. Low-core mode takes precedence over a custom concurrent worker count. Only Shenandoah shows its dedicated controls. The compatibility profile unlocks experimental options only for explicit Shenandoah overrides. The PowerShell helper verifies the allowlist and probes the selected JVM during review and apply. Both launch paths share `Miko_Simple.txt`. The JVM flags entry in `Miko_Info.txt` distinguishes manual choices from preset values.
 
@@ -36,7 +36,7 @@ The full build uses JDK 21 with `javac --release 17`. For GUI development, Build
 
 **Diagnostics → Read recording** opens a detailed report. **Perf Test → Game recordings** compares up to eight local files. Both accept recordings from any local folder, independently of the launcher profile. With no selected runtime, the user can choose a trusted reader for that operation. Reading a file never changes the game configuration. Recording new Mikohime frame and audio events still requires the Java 28 preset.
 
-**Compare JVM flags** runs the same collector and CPU mode with no overrides, each checked override in isolation, and the combined draft. An empty draft offers two sample trials. **Use in draft** replaces the active overrides with the selected row. Perf Test starts one local VM per sample, with no game agents, inherited Java options or game classpath. MikoPerf.java uses a 256–512 MiB heap, a 1.25 second warm-up and 3.5 seconds of fixed-work steps. This test build adds local arrays that the compiler can eliminate alongside retained buffers. Compare results within this build. The workload excludes game assets, the launcher's full heap and pre-touch settings. Use game recordings to assess frame timing.
+**Compare JVM flags** runs the same collector and CPU mode with no overrides, each checked override in isolation, and the combined draft. An empty draft offers two sample trials. **Use in draft** replaces the active overrides with the selected row. Perf Test starts one local VM per sample, with no game agents, inherited Java options or game classpath. MikoPerf.java uses a 256–512 MiB heap, a 1.25 second warm-up and 3.5 seconds of fixed-work steps. The workload includes local arrays that the compiler can eliminate alongside retained buffers. Compare results within this build. The workload excludes game assets, the launcher's full heap and pre-touch settings. Use game recordings to assess frame timing.
 
 Results include throughput, P99 and P99.9 step times, sampled heap peak, distinct logged GC IDs per second, and peak and total logged pauses. JVM management counters provide benchmark-thread allocation rate and compilation time when available. Repeat rotates the first profile across three passes and reports medians. Unsupported profiles are excluded. Cancellation and timeouts stop only the test process. The saved launcher stays unchanged until Apply.
 

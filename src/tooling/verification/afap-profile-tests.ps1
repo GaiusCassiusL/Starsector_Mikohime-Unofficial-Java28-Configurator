@@ -41,9 +41,10 @@ function Generate($mode){
     $lines=Get-Content Miko_Simple.txt
     $rotation=if($mode -eq '0'){1}else{0}
     if(@($lines -match 'AFAPAgent.jar').Count -ne (1-$rotation)){throw 'AFAP selection'}
-    $script:logArg="-Xlog:gc=info:file=miko-heap.log:uptime:filecount=1,filesize=1M"
+    $script:logArg="-Xlog:gc=info:file=miko-heap.log:uptime:filecount=2,filesize=1M"
     if($script:logArg -notin $lines){throw 'Rotation policy'}
-    if('-XX:+AllowUnverifiedAgentClasses' -notin $lines){throw 'Miko suffix'}
+    $expected=[int]($Jdk -match 'Miko[\\/]*$')
+    if(@($lines -ceq '-XX:+AllowUnverifiedAgentClasses').Count -ne $expected){throw 'Incorrect agent flag for selected JDK'}
     "PASS mode $mode $script:logArg"
 }
 function Get-ProfileKey {
@@ -60,7 +61,7 @@ if(!(Select-String -SimpleMatch 'AFAP-0.4.2/agent/AFAPAgent.jar' Miko_Simple.txt
 $first=Get-ProfileKey
 $second=Get-ProfileKey
 $third=Get-ProfileKey
-if($first -ne $second -or $first -ne $third -or !(Test-Path starsector-core/miko-heap.log.0)){throw 'Fingerprint changed or missing log rotation'}
-"PASS AFAP 0.4.2 path upgrade, three matching profiles with RC1 log rotation $first"
+if($first -ne $second -or $first -ne $third -or !(Test-Path starsector-core/miko-heap.log.0) -or !(Test-Path starsector-core/miko-heap.log.1)){throw 'Fingerprint changed or missing log rotation'}
+"PASS AFAP 0.4.2 path upgrade, three matching profiles and two rotated logs $first"
 Generate 0
 'PASS disabled'

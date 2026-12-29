@@ -75,7 +75,7 @@ internal partial class Mikohime {
             var detected=Card("Scan results",data.Java.Count==0?"No supported Java found. Load the results to access Downloads.":
                 "Java "+data.Get("JavaVersion")+"    /    "+data.Get("JavaPath"));
             if(data.Number("RecommendedHeapMiB")>0)
-                Text(detected,"Suggested heap    "+data.Get("RecommendedHeapMiB")+" MiB",14,soft,false,8);
+                Text(detected,"Recommended RAM (Java heap)    "+data.Get("RecommendedHeapMiB")+" MiB",14,soft,false,8);
             var mods=Card("Mods & agents","Detected in this installation");
             var found=optionalMods.Where(m=>m.Detected(data)).Select(m=>m.Name).ToArray();
             Text(mods,found.Length==0?"None detected":String.Join("    /    ",found),14,mint,false,8);
@@ -104,7 +104,7 @@ internal partial class Mikohime {
                     return;
                 }
                 var existing=changes.Count(k=>File.Exists(Path.Combine(root,k)));
-                if(!Confirm("Install GUI test build","Install "+changes.Count+" Mikohime files in\n"+root+"?\n\n"+
+                if(!Confirm("Install Mikohime "+VersionLabel,"Install "+changes.Count+" Mikohime files in\n"+root+"?\n\n"+
                     existing+" existing files will be backed up. Mikohime will move older backups into mikohime\\backups and keep the newest three in each category (GUI, settings and components). Older copies will be deleted.\n\nYour bundled Java, saves and mods stay in place. Close Starsector first. Only continue with a trusted game folder.")){
                     ClearScan();return;
                 }

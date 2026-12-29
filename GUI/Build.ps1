@@ -40,7 +40,7 @@ foreach($f in 'LICENSE','THIRD_PARTY_NOTICES.md','CHANGELOG.md','README.md'){
 function Read-Source($file){[IO.File]::ReadAllText($file).Replace("`r`n","`n")}
 function Save-Source($file,$data){[IO.File]::WriteAllText($file,($data -replace "\r?\n","`r`n"),[Text.UTF8Encoding]::new($false))}
 function Update-Text($s,$from,$to){
-    if(!$s.Contains($from)){throw "RC1 source has changed at $from"}
+    if(!$s.Contains($from)){throw "Configurator source has changed at $from"}
     $s.Replace($from,$to)
 }
 $cmd=Read-Source "$root\Configure_Me.cmd"

@@ -1,21 +1,21 @@
-# Mikohime GUI 1.1.0 performance test
+# Mikohime v1.1.0 testing notes
 
-This is an isolated Windows x64 preview. The original repository and the installed game are separate. The Windows and Linux command-line packages retain version 1.0.0.
+The Windows GUI and both standalone configurators are version 1.1.0. Measurements below describe the earlier performance previews.
 
 ## Trying the build
 
 Home and Downloads now check [cyrrp's Fast Rendering releases](https://github.com/cyrrp/starsector-render/releases/latest) when internet access is enabled. To test an upgrade from 1.0.10, choose **Update** and check that your `starsector-core\fr.vmparams` stays unchanged. For an offline install, import the original 1.1.1, 1.1.0 or 1.0.10 ZIP.
 
-Run Mikohime.exe from the test folder. Choose **No, stay offline** for a local test. This preview stores its own consent, theme, launch preferences, Java approvals and profile history under `%LOCALAPPDATA%\Mikohime-1.1.0-Test\Mikohime`.
+Run Mikohime.exe and choose **No, stay offline** for a local test. The release uses the standard `%LOCALAPPDATA%\Mikohime` folder for preferences and profile history. It shares the internet choice with the bundled console. Earlier preview profiles are left alone.
 
-Choose a **spare copy of Starsector**. Confirming installation updates the Mikohime files in the game folder you select. Review and Apply writes launcher settings there. The preview does not create a private copy of a game you select. Keep your regular installation separate.
+For isolated testing, choose a **spare copy of Starsector**. Confirming installation updates the Mikohime files in the game folder you select. Review and Apply writes launcher settings there.
 
 1. Start once with your saved configuration. Compare the detected Java, heap, collector, installed agents, OpenAL state and custom arguments with your usual setup.
-2. After changing an installed component, choose Rescan. The new scan should reflect current files and current memory pressure. Review the draft before saving.
+2. With Java 28, compare the recommended RAM before and after opening other apps or playing a session. Available RAM, warnings and the average peak in Diagnostics can change. The recommendation should stay the same for the same hardware and mod files. Rescan after changing mods and review the draft before saving.
 3. Launch, reopen the configurator and try the Downloads and Performance pages. Installing components still requires the game to be closed. Editing settings and launching another instance remain available.
 4. If you record a session, exit the game normally before inspecting the JFR. Use a comparable save, mod list and scene for in-game comparisons.
 
-To stop testing, close the preview and return to your regular game and launcher. If you deliberately applied the test to your regular game, restore the corresponding GUI and Settings backups before using your previous build. A launcher-only change cannot undo an installation in that game folder.
+To return to an earlier installation, restore the corresponding GUI and Settings backups before using your previous build.
 
 ## Latest fixes
 
@@ -43,7 +43,7 @@ To stop testing, close the preview and return to your regular game and launcher.
 ## What changed
 
 - The GUI reads saved settings before choosing Java, so a different saved JDK no longer forces another full scan. External JDKs still need local approval. The scanner probes Java versions, reads Windows hardware information, checks installed components and calculates the heap recommendation in the background.
-- Stable CPU, GPU and privilege information is reused within a session. Available memory, installed files, enabled mods, asset sizes and the active GC log are read again. One pass through mod folders supplies both component detection and heap inputs. Package validation reuses hashes for the embedded files and checks disk contents every time.
+- Stable CPU, GPU and privilege information is reused within a session. Rescans refresh available memory, installed files, enabled mods, asset sizes and recent GC logs. Only hardware and enabled mod files affect the Java 28 heap recommendation. Package validation reuses hashes for the embedded files and checks disk contents every time.
 - External game detection runs off the UI thread. Locally launched instances are tracked immediately. Component writes still check for an active game before modifying files.
 - AFAP and Prepatcher share file safety, external-edit detection, atomic writes and bounded log reads. Each editor keeps its existing file format and backup layout. Installed agents are inspected without executing their JARs.
 - The Performance controls and the backend use one JVM flag catalog. Component installers share the pinned releases, transfer checks and archive verification. The GUI-only CMD scan and redundant AFAP editor script have been retired.

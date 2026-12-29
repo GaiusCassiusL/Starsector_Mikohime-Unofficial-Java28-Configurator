@@ -1,34 +1,43 @@
 # Changelog
 
-## Fast Rendering
+## v1.1.0
 
-- Windows checks for updates and downloads Fast Rendering from
-  [cyrrp's releases](https://github.com/cyrrp/starsector-render/releases/latest).
-  The GUI installs the Windows files and keeps your existing `fr.vmparams`.
-- Linux prefers `fr-linux.jar` and still recognizes older `fr.jar` installations.
-- Fixed Home repeatedly offering the same Fast Rendering update when the
-  installed version includes a qualifier such as `1.0.10-cyrrp-rc1`.
+### Added
 
-## Prepatcher settings
+- **Prepatcher settings** lets you search settings, preview Safe, Aggressive and Debug profiles, read the log and restore up to three backups per installation.
+- **Performance** includes 20 optional JVM controls and a custom flag editor. Turn on **Keep custom flags** to retain additional arguments in `Miko_Simple.txt`.
+- **Perf Test** compares individual JVM flags and combinations. Results now include P99.9 step time, allocation rate, heap usage, compilation time and total GC pauses.
+- **Loading analysis**, built with help from TIDAL, examines startup phases, mod plugins and Java events. Compare saved summaries by mod list and configuration, or import and export CSV history.
+- **Diagnostics** reports average pre-GC peaks from up to three recent sessions. Newly generated Java 28 launchers keep two rotated 1 MiB logs.
+- **Repair agent** replaces a damaged FR Resource Cache agent and preserves the generated cache.
 
-- Search and edit the installed mod's settings in the Windows GUI. Preview
-  Safe, Aggressive or Debug profiles, view the log and restore backups.
-- Keep three configuration backups per installation. Saving checks for
-  outside edits and leaves the launcher selection unchanged.
+### Changed
 
-## Performance tools
+- **Launch Starsector** opens the game launcher through `Miko_Silent.bat` by default. Select **Direct launch** to skip it. Mikohime remembers your choice.
+- The Java 28 heap recommendation uses installed RAM, graphics hardware, enabled mods and asset sizes. Low available RAM triggers a separate warning.
+- Startup scans reuse hardware information. Game detection runs in the background.
+- Fast Rendering downloads and updates now use [cyrrp's releases](https://github.com/cyrrp/starsector-render/releases/latest). Windows installs the Windows files from the combined ZIP and preserves `fr.vmparams`. Linux prefers `fr-linux.jar` and supports older `fr.jar` installations.
+- The GUI recognizes local AFAP and Prepatcher builds, including release candidates. It can follow a renamed folder when there is one matching installation.
+- AFAP settings retain a draft for each installation when you switch tabs.
+- You can open Flight Recorder files from any local folder using a Java 17 or newer runtime with Flight Recorder support.
 
-- Edit custom JVM flags under Performance in the Windows GUI. Enable
-  Keep custom flags to preserve them in Miko_Simple.txt across saves.
-  Long lines scroll horizontally in both themes.
-- Set a custom Flight Recorder filename with `-XX:StartFlightRecording`.
-  Apply creates `starsector-core\profiles` for recordings saved there.
-- Analyze Starsector startup phases, mod plugins, script compilation, CPU samples,
-  memory, blocked threads and file reads from local flight recordings in Perf Test.
-- Compare saved startup measurements by mod list and build. Loading a recording
-  leaves the file unchanged. Save summaries to history or export CSV explicitly.
-- Retire Tuned G1. The GUI maps existing selections to standard G1 when reapplied.
-  For standalone automation, replace MIKO_GC=tuned with MIKO_GC=g1.
+### Removed
+
+- Removed Tuned G1. Existing GUI selections load as standard G1. For standalone automation, replace `MIKO_GC=tuned` with `MIKO_GC=g1`.
+
+### Fixed
+
+- Fixed repeated Fast Rendering update prompts for versions such as `1.0.10-cyrrp-rc1`. AFAP downloads now select the Windows ZIP for 0.5.0 and newer.
+- Setup preserves existing OpenAL libraries. VRAM Optimizer checks for both JARs and DDSCreator before reporting a complete installation.
+- Component installation checks for running game instances again before replacing files. Apply checks for outside edits, and setup offers recovery after interrupted writes.
+- Long custom arguments scroll horizontally. Custom `-XX:StartFlightRecording` options work alongside frame and audio recording. Apply creates `starsector-core\profiles` when needed.
+- Startup reports exclude pre-launch activity. Saving an existing recording again updates its history entry.
+
+### Compatibility
+
+- The GUI requires Windows x64, .NET Framework 4.8 and Windows PowerShell. It accepts local x64 Java 17 or newer. The standalone configurators support Java 17, 27 and 28.
+- Review and apply once to regenerate launchers. Enable **Keep custom flags** first if you need to preserve extra arguments. The standalone tools do not preserve the GUI custom section.
+- AFAP requires the Windows Java 28 preset and compatible Fast Rendering.
 
 ## Standalone configurators v1.0.0
 
