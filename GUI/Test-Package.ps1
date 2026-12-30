@@ -50,6 +50,20 @@ try{
         }finally{$zip.Dispose()}
     }
     'PASS removing a distribution file removes it from the next package'
+
+    # Building a preview after a regular compile must leave the previous outputs intact.
+    $outputs=@("$gui\obj\payload.zip","$gui\obj\MikoProbes.jar","$gui\bin\GuiTests.exe")
+    $original=Get-FileHash -LiteralPath $outputs
+    $preview='1.2.3-test.4'
+    & "$gui\Build.ps1" -PreviewVersion $preview -Distribution $source | Out-Null
+    $image=[Diagnostics.FileVersionInfo]::GetVersionInfo("$gui\bin\$preview\Mikohime.exe")
+    if($image.ProductVersion -cne $preview -or (Test-Path -LiteralPath "$gui\bin\Mikohime.exe")){
+        throw 'Preview must be clearly identified and outside the release path.'
+    }
+    foreach($file in $original){
+        if($file.Hash -ne (Get-FileHash -LiteralPath $file.Path).Hash){throw "Preview replaced $($file.Path)"}
+    }
+    'PASS preview version and output isolation'
 }finally{
     Pop-Location
     if((Resolve-Path -LiteralPath $trial).Path -cne $trial -or [IO.Path]::GetDirectoryName($trial) -cne $obj -or

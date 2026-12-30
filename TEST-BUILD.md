@@ -1,6 +1,12 @@
-# Mikohime v1.1.0 testing notes
+# Mikohime testing notes
 
-The Windows GUI and both standalone configurators are version 1.1.0. Measurements below describe the earlier performance previews.
+## Local GUI refactor preview
+
+The `1.1.1-test.1` GUI uses the same launcher scripts and settings as v1.1.0. Both standalone configurators keep their v1.1.0 version. See [the GUI build notes](GUI/README.md#building-a-local-preview) for the preview command.
+
+Use a spare game folder. Compare saved settings and the review screen with v1.1.0 before applying. Switch between Classic and Orbital while a draft is open. Confirm that changes survive a switch, that both launch choices still use the saved configuration, and that a Fast Rendering 1.0.10 update offers the maintainer notice from both Home and Downloads. Cancel to leave the mod untouched.
+
+The measurements below describe earlier performance previews.
 
 ## Trying the build
 

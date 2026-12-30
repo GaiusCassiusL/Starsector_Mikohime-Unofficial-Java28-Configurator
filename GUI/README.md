@@ -56,7 +56,7 @@ The Windows build adds seven JPEGs from `GUI/mikohime/bg` to the five original l
 
 Classic, the original blue and teal interface, is the default for new profiles and unreadable or unknown choices. Use **Orbital theme** beside Internet to change it and **Classic theme** to switch back. An existing selection of either theme takes precedence. The choice is stored separately from internet consent in `%LOCALAPPDATA%\Mikohime\theme.txt` and applies to this Windows account across installations.
 
-`Theme.cs` loads the embedded `Classic.xaml` or `Orbital.xaml` resource dictionary into the existing window. Both themes share the page logic in `Shell.xaml`, `App.cs` and `Pages.cs`. Switching keeps the active form, review state and pending version checks. The game’s own launcher artwork remains a separate setting under Background.
+`Theme.cs` loads the embedded `Classic.xaml` or `Orbital.xaml` resource dictionary into the existing window. Both themes use the same `Shell.xaml`, `App.cs` and page classes. Switching keeps the active form, review state and pending version checks. The game’s own launcher artwork remains a separate setting under Background.
 
 ## Internet permission
 
@@ -70,17 +70,26 @@ After a test build, run `bin/GuiTests.exe --consent` to check the first prompt, 
 
 Run [Build-Windows.ps1](../Build-Windows.ps1) from the repository root to build, test and package a release. See [build prerequisites](../README.md#building). For a development build only, run `./Build.ps1` in this directory. It assembles the Windows runtime from this checkout before compiling the GUI. The release coordinator and package tests pass an explicit freshly assembled distribution to avoid a redundant Gradle invocation.
 
-- `Shell.xaml`, `App.cs` and `Pages.cs` define the WPF window, shared selections and pages.
+### Building a local preview
+
+Run `./Build.ps1 -PreviewVersion 1.1.1-test.1` from the GUI folder. Add `-Offline` if Gradle already has its dependencies. The version appears in the window title, sidebar, About page and EXE metadata. The preview uses its own `bin/1.1.1-test.1` and `obj/1.1.1-test.1` folders. Regular builds take the release version from `Version.cs`. The preview still shares the player's Windows preferences and can change the selected game, so use a spare installation.
+
+`-TestBuild` compiles the developer harness, `bin/GuiTests.exe`, including `Tests.cs` and the `Tests.*.cs` suites. Use a fresh copy of the GUI folder for each harness run, as `Test-Release.ps1` does. Pass `-PreviewVersion` with `-TestBuild` to check the preview label. The harness writes its logs, screenshots and temporary games to `obj`.
+
+### Where to make changes
+
+- `Shell.xaml` defines the window. `App.cs` owns navigation and the shared draft. Start with the corresponding `*Page.cs` file for a screen, or `PerfTest.cs` for performance comparisons. Register new production source files in the explicit list in `Build.ps1`.
 - The build embeds the orbital chart (Orbit.png) and pixel-art crest (Fox.png) as WPF resources. In Orbital, the page header and the internet permission prompt share the chart. Icon.ps1 uses the same fox for the executable. These are independent of the player's launcher background. To regenerate both images, run `node Orbit.cjs` with Node 22 or later. Normal builds use the included PNGs directly.
-- After a test build, `bin/GuiTests.exe --theme` checks both themes, persistence, unsaved edits, the five Home shortcuts and the layout of all ten pages at the minimum window size. It also renders a wide preview. See the resulting PNGs under obj.
-- `Backend.cs` reads and verifies the embedded distribution, installs the package and dispatches jobs. `NativeScan.cs` handles local Java probes, agent identity and component metadata. `Hardware.cs` reads Windows hardware and computes the heap recommendation. See [the test build notes](../TEST-BUILD.md) for measurements and limitations.
+- After a test build, `bin/GuiTests.exe --theme` checks both themes, persistence, unsaved edits, the five Home shortcuts and the layout of all twelve pages at the minimum window size. It also renders a wide preview. See the resulting PNGs under obj.
+- `Backend.cs` reads and verifies the embedded distribution, installs the package and dispatches jobs. `NativeScan.cs` handles local Java probes, agent identity and component metadata. `Hardware.cs` reads Windows hardware and computes the heap recommendation. `HeapCases.tsv` checks the GUI and the Java 28 configurator against the same RAM, graphics and mod inputs. The native scan avoids starting a JVM just to estimate memory. See [the test build notes](../TEST-BUILD.md) for measurements and limitations.
 - `JvmOptions.cs` handles JVM option values independently of the WPF controls. `JvmFlags.psv` supplies both the GUI and the argument validator. `AgentSettings.cs` handles AFAP options, recent logs and the file operations shared by both agent editors.
-- `InstallAll.cs` builds the Home download queue from a fresh scan. If the only detected runtime is Java 17 in the bundled jre, the verified Java 28+29-ea installer runs first. Bridge.cmd rechecks that condition under the install lock. A successful install selects Java 28 for review and leaves the saved profile and bundled runtime intact.
+- `ComponentPlan.cs` defines the supported components and the checks shared by individual installs and the Home queue. `DownloadConfirmation.cs` asks before switching Fast Rendering sources. Keep that approval tied to the selected game and the current request. The installer checks the version again before downloading.
+- `ComponentActions.cs` handles individual operations. `InstallAll.cs` builds the Home download queue from a fresh scan. If the only detected runtime is Java 17 in the bundled jre, the verified Java 28+29-ea installer runs first. Bridge.cmd rechecks that condition under the install lock. A successful install selects Java 28 for review and leaves the saved profile and bundled runtime intact.
 - `ComponentPresence.ps1` identifies existing files separately from launcher compatibility. New installations set GUI_MISSING_ONLY so a late installation is left alone. Updates pass GUI_UPDATE_FROM and GUI_UPDATE_TO to check the versions approved by the player. CacheCommit.ps1 adds atomic replacement and a backup to the verified FR Resource Cache download.
 - `SavedConfig.cs` imports recognized JVM flags from Miko_Simple.txt, resolves the launcher runtime, checks installed agents and restores the logging and artwork selections. It reads the latest applied files each time a game is selected. A rescan preserves draft edits.
-- `Proof.ps1` records explicit Java 28 heap and pre-touch overrides, AFAP preference and the option to keep existing artwork in Miko_Info.txt. Review and Apply compare each file being replaced with its state when loaded. Apply also checks that the generated files match the preview. Changed configurations with an existing Miko_Simple.txt receive a dated backup in mikohime\backups\Settings before the RC1 commit.
+- `Proof.ps1` records explicit Java 28 heap and pre-touch overrides, AFAP preference and the option to keep existing artwork in Miko_Info.txt. Review and Apply compare each file being replaced with its state when loaded. Apply also checks that the generated files match the preview. Changed configurations with an existing Miko_Simple.txt receive a dated backup in mikohime\backups\Settings before the launcher files are replaced.
 - Backups.cs generates a unique pending folder name for each writer. BackupPath.ps1 checks the script destinations for links. After a successful write, the GUI finalizes the folder and retains the three newest recognized backups per category. Package installation also migrates the previous top-level histories, including versioned FR cache JARs. Pending copies, linked trees and the configurator recovery journal are excluded. Run bin/GuiTests.exe --backups to test migration and retention offline.
-- `Build.ps1` stages the private package in a new directory per build and adds the GUI entry points. It checks the RC1 source text at integration points. Run `./Test-Package.ps1` to test file removal across two builds.
+- `Build.ps1` stages a fresh copy of the Windows package. `Compose-Windows.ps1` reads the named blocks from `WindowsBlocks.ps1`. A standalone script uses a comment with `@gui Name` to insert code in the GUI copy or `@gui-replace Name` and `@endgui` around code that the GUI replaces. Each named block must appear exactly once. Run `./Test-Package.ps1` to check malformed blocks, stale files and preview isolation.
 - `Bridge.cmd` dispatches review, apply and component actions. `Proof.ps1` compares the generated files to the reviewed draft before committing. `Transfer.ps1` handles transfer progress and cancellation, and `Release.ps1` holds the common release catalog and archive checks.
 - `Icon.ps1` builds the Windows application icon.
 
@@ -114,7 +123,7 @@ Run `Test.ps1` then `Test-Launch.ps1`. The tests use a Java stand-in, a separate
 
 Set `MIKO_JDK28` to a full Windows JDK 28 and run `./Test.ps1` for the settings tests. They exercise offscreen WPF controls and use isolated directories with empty placeholder game executables. They generate launchers but never start Starsector. See `obj/test.log` and the PNGs under obj. The GUI test executable is for development only.
 
-The release script runs the standalone RC1 regression tests and the GUI checks in separate fixtures. See `../build/reports/` for the GUI logs. To include local mod archives, set `MIKO_TEST_RELEASES` as described below.
+The release script runs the standalone regression tests and the GUI checks in separate fixtures. See `../build/reports/` for the GUI logs. To include local mod archives, set `MIKO_TEST_RELEASES` as described below.
 
 ## Prepatcher settings
 
