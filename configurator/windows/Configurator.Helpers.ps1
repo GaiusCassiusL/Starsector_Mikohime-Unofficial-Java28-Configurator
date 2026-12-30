@@ -132,7 +132,9 @@ function Test-SafeCustomBackgroundName {
     param([string]$Name)
 
     if ([string]::IsNullOrWhiteSpace($Name) -or
+        # @gui-replace AllowArtwork
         $Name -notmatch '^[A-Za-z0-9 _.-]+\.jpg$' -or
+        # @endgui
         [IO.Path]::GetFileName($Name) -cne $Name -or
         $Name -in @('.', '..')) {
         return $false
@@ -266,6 +268,7 @@ function Get-LatestReleaseVersion {
         'User-Agent' = 'Mikohime-Java-Configurator'
         'X-GitHub-Api-Version' = '2022-11-28'
     }
+    # @gui RequireInternet
     $release = Invoke-RestMethod -Uri $ApiUrl -Headers $headers -TimeoutSec 15
     $version = ConvertTo-Version ([string]$release.tag_name)
     if ($null -eq $version) {
@@ -342,6 +345,7 @@ function Get-VramOptimizer {
     }
 }
 
+# @gui TransferHelpers
 function Install-Jdk {
     $url = Get-RequiredEnvironmentValue 'JDK_INSTALL_URL'
     $expectedHash = Get-RequiredEnvironmentValue 'JDK_INSTALL_HASH'
@@ -351,7 +355,9 @@ function Install-Jdk {
     $major = Get-RequiredEnvironmentValue 'JDK_INSTALL_MAJOR'
 
     $ProgressPreference = 'SilentlyContinue'
+    # @gui-replace JavaTransfer
     Invoke-WebRequest -Uri $url -OutFile $archivePath
+    # @endgui
     if ($major -eq '28') {
         # Embedded PowerShell environments may not expose Get-FileHash.
         $sha = [Security.Cryptography.SHA256]::Create()
@@ -362,7 +368,7 @@ function Install-Jdk {
             } finally { $stream.Dispose() }
         } finally { $sha.Dispose() }
     } else {
-        $actualHash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash
+        $actualHash = (Get-ContentDigest $archivePath)
     }
     if ($actualHash -ne $expectedHash) {
         throw 'The downloaded JDK checksum does not match.'
@@ -382,6 +388,7 @@ function Install-Jdk {
     $startInfo = [Diagnostics.ProcessStartInfo]::new()
     $startInfo.FileName = $java.FullName
     $startInfo.Arguments = '-version'
+    # @gui HideJavaProbe
     $startInfo.UseShellExecute = $false
     $startInfo.RedirectStandardError = $true
     $startInfo.RedirectStandardOutput = $true
@@ -397,9 +404,11 @@ function Install-Jdk {
     if (Test-Path -LiteralPath $destination) {
         throw 'The JDK destination was created while the download was running.'
     }
+    # @gui BeforeJavaCommit
     [IO.Directory]::Move($jdkHome, $destination)
 }
 
+# @gui CacheHelpers
 function Install-ResourceCache {
     $api = Get-RequiredEnvironmentValue 'RESOURCE_CACHE_API'
     $assetPrefix = Get-RequiredEnvironmentValue 'RESOURCE_CACHE_ASSET_PREFIX'
@@ -414,7 +423,9 @@ function Install-ResourceCache {
         'User-Agent' = 'Mikohime-Java-Configurator'
         'X-GitHub-Api-Version' = '2022-11-28'
     }
+    # @gui-replace CacheRelease
     $release = Invoke-RestMethod -Uri $api -Headers $headers
+    # @endgui
     $assets = @($release.assets | Where-Object { $_.name -like '*.zip' })
     if ($assets.Count -ne 1) {
         throw 'The latest release must contain exactly one ZIP asset.'
@@ -431,8 +442,10 @@ function Install-ResourceCache {
         throw 'The release asset size is invalid.'
     }
 
+    # @gui-replace CacheTransfer
     Invoke-WebRequest -UseBasicParsing -Uri $asset.browser_download_url -OutFile $archivePath
-    if ((Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash -ne $digestMatch.Groups[1].Value) {
+    # @endgui
+    if ((Get-ContentDigest $archivePath) -ne $digestMatch.Groups[1].Value) {
         throw 'The downloaded release checksum does not match GitHub digest.'
     }
 
@@ -484,10 +497,12 @@ function Install-ResourceCache {
         $jar.Dispose()
     }
 
+    # @gui-replace CacheCommit
     if (Test-Path -LiteralPath $destination) {
         throw 'The destination file was created while the download was running.'
     }
     [IO.File]::Move($stagedJar, $destination)
+    # @endgui
 }
 
 function Resolve-ContainedPath {
@@ -574,10 +589,12 @@ function Download-OpenAlAddon {
     try {
         $ProgressPreference = 'SilentlyContinue'
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        # @gui-replace AudioTransfer
         Invoke-WebRequest -UseBasicParsing -Uri $url.AbsoluteUri -OutFile $archivePath
+        # @endgui
         if ((Get-Item -LiteralPath $archivePath).Length -le 0 -or
             (Get-Item -LiteralPath $archivePath).Length -gt 25MB -or
-            (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash -ne $expectedHash) {
+            (Get-ContentDigest $archivePath) -ne $expectedHash) {
             throw 'The downloaded OpenAL add-on archive failed validation.'
         }
 
@@ -611,7 +628,7 @@ function Download-OpenAlAddon {
                 [pscustomobject]@{
                     source = [string]$mapping.source
                     destination = [string]$mapping.destination
-                    sha256 = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash
+                    sha256 = (Get-ContentDigest $destination)
                 }
             }
         }
@@ -637,6 +654,7 @@ function Download-OpenAlAddon {
             [Text.UTF8Encoding]::new($false)
         )
 
+        # @gui BeforeAudioSetup
         [void](New-Item -ItemType Directory -Path $root.AddonRoot -Force)
         $payloadPath = Join-Path $root.AddonRoot 'payload'
         if (Test-Path -LiteralPath $payloadPath) {
@@ -691,7 +709,7 @@ function Get-OpenAlContext {
         }
         if (-not (Test-Path -LiteralPath $source -PathType Leaf) -or
             ($VerifyPayload -and
-                (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -ne [string]$file.sha256)) {
+                (Get-ContentDigest $source) -ne [string]$file.sha256)) {
             throw "OpenAL payload validation failed: $($file.source)"
         }
     }
@@ -736,7 +754,7 @@ function Read-OpenAlState {
             $backup = Resolve-ContainedPath $Context.BackupRoot ([string]$entry.destination)
             if (-not (Test-Path -LiteralPath $backup -PathType Leaf) -or
                 ($VerifyBackups -and
-                    (Get-FileHash -LiteralPath $backup -Algorithm SHA256).Hash -ne [string]$entry.originalSha256)) {
+                    (Get-ContentDigest $backup) -ne [string]$entry.originalSha256)) {
                 throw "The OpenAL backup is missing or damaged: $($entry.destination)"
             }
         }
@@ -815,7 +833,7 @@ function Install-OpenAlAddon {
                 $existed = Test-Path -LiteralPath $destination -PathType Leaf
                 $originalHash = $null
                 if ($existed) {
-                    $originalHash = (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash
+                    $originalHash = (Get-ContentDigest $destination)
                     $backup = Resolve-ContainedPath $context.BackupRoot ([string]$file.destination)
                     Copy-FileWithParent $destination $backup
                 }
@@ -842,6 +860,7 @@ function Install-OpenAlAddon {
     $transactionRoot = Join-Path $context.AddonRoot ('.openal-transaction-' + [guid]::NewGuid().ToString('N'))
     $snapshotRoot = Join-Path $transactionRoot 'current'
     [void](New-Item -ItemType Directory -Path $snapshotRoot -Force)
+    # @gui BeforeAudioUpdate
     $snapshot = @()
     try {
         foreach ($file in @($context.Manifest.files)) {
@@ -861,7 +880,7 @@ function Install-OpenAlAddon {
             $source = Resolve-ContainedPath (Join-Path $context.AddonRoot 'payload') ([string]$file.source)
             $destination = Resolve-ContainedPath $context.GameRoot ([string]$file.destination)
             Copy-FileWithParent $source $destination
-            if ((Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash -ne [string]$file.sha256) {
+            if ((Get-ContentDigest $destination) -ne [string]$file.sha256) {
                 throw "OpenAL installation verification failed: $($file.destination)"
             }
         }
@@ -900,6 +919,7 @@ function Uninstall-OpenAlAddon {
     $transactionRoot = Join-Path $context.AddonRoot ('.openal-transaction-' + [guid]::NewGuid().ToString('N'))
     $snapshotRoot = Join-Path $transactionRoot 'current'
     [void](New-Item -ItemType Directory -Path $snapshotRoot -Force)
+    # @gui BeforeAudioRestore
     $snapshot = @()
     try {
         foreach ($entry in @($state.files)) {
@@ -924,7 +944,7 @@ function Uninstall-OpenAlAddon {
                 Copy-FileWithParent $backup $destination
             }
             elseif (Test-Path -LiteralPath $destination -PathType Leaf) {
-                if ((Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash -eq [string]$entry.sha256) {
+                if ((Get-ContentDigest $destination) -eq [string]$entry.sha256) {
                     Remove-Item -LiteralPath $destination -Force
                 }
                 else {
@@ -972,6 +992,7 @@ function Recover-OpenAlAddon {
     $transactionRoot = Join-Path $context.AddonRoot ('.openal-transaction-' + [guid]::NewGuid().ToString('N'))
     $snapshotRoot = Join-Path $transactionRoot 'current'
     [void](New-Item -ItemType Directory -Path $snapshotRoot -Force)
+    # @gui BeforeAudioRecovery
     $snapshot = @()
     try {
         foreach ($file in @($context.Manifest.files)) {
@@ -994,7 +1015,7 @@ function Recover-OpenAlAddon {
                 Copy-FileWithParent $backup $destination
             }
             elseif ((Test-Path -LiteralPath $destination -PathType Leaf) -and
-                (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash -eq [string]$file.sha256) {
+                (Get-ContentDigest $destination) -eq [string]$file.sha256) {
                 Remove-Item -LiteralPath $destination -Force
             }
         }
@@ -1047,7 +1068,7 @@ function Get-OpenAlAddonStatus {
         foreach ($entry in @($state.files)) {
             $destination = Resolve-ContainedPath $context.GameRoot ([string]$entry.destination)
             if (-not (Test-Path -LiteralPath $destination -PathType Leaf) -or
-                (Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash -ne [string]$entry.sha256) {
+                (Get-ContentDigest $destination) -ne [string]$entry.sha256) {
                 Write-Output "Modified|$($context.Manifest.version)"
                 return
             }
@@ -1089,10 +1110,12 @@ function Open-AudioConfigurator {
     [Diagnostics.Process]::Start($startInfo) | Out-Null
 }
 
+# @gui JvmHelpers
 function Render-Profile {
     $profile = Get-RequiredEnvironmentValue 'JVM_PROFILE_PATH'
     $output = Get-RequiredEnvironmentValue 'JVM_PROFILE_OUTPUT'
     $text = [IO.File]::ReadAllText($profile)
+    # @gui RenderGuiProfile
     # All profiles already unlock diagnostic options. Match only the chosen JDK directory.
     if ($env:JavaPath -match 'Miko[\\/]*$') {
         $text = $text.Replace('-XX:+UnlockDiagnosticVMOptions', "-XX:+UnlockDiagnosticVMOptions`n-XX:+AllowUnverifiedAgentClasses")
@@ -1126,6 +1149,7 @@ function Validate-Args {
             throw "Expected exactly one generated argument matching $pattern"
         }
     }
+    # @gui ValidateGuiFlags
     if ($major -eq '28') {
         foreach ($line in @(
             '-XX:-BytecodeVerificationLocal',
@@ -1182,13 +1206,17 @@ function Close-Journal {
     }
     [IO.Directory]::Delete($archive)
 }
+# @gui-replace RecoveryHelpers
 function Restore-Configuration {
+# @endgui
     if (![IO.Directory]::Exists($journal)) { return }
     if ((Get-Item -Force -LiteralPath $journal).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected recovery link' }
     if ([IO.File]::Exists("$journal\ready")) {
         $rows = [IO.File]::ReadAllLines("$journal\ready")
         if ($rows.Count -notin 5,6) { throw 'Incomplete journal. Backups retained.' }
+        # @gui-replace LimitRecovery
         for ($i=0;$i -lt $rows.Count;$i++) {
+        # @endgui
             $dest = Join-Path $PWD $targets[$i]
             $old,$new = $rows[$i].Split(' ')
             $current = if ([IO.File]::Exists($dest)) { Get-ContentDigest $dest } else { '-' }
@@ -1205,6 +1233,7 @@ function Restore-Configuration {
     Close-Journal
 }
 function Install-Configuration {
+    # @gui CommitReview
     Restore-Configuration
     $pending = @($env:SimpleOutputFile,$env:LauncherOutputFile,$env:LoggingOutputFile,$env:InfoOutputFile,$env:SilentLauncherOutputFile)
     if ($env:BackgroundSource) { $pending += $env:BackgroundOutputFile }
@@ -1233,7 +1262,9 @@ function Install-Configuration {
 
 function Register-Owner {
     $owner=Join-Path $PWD '.configure_me.lock\owner.pid'
+    # @gui-replace GetWriter
     $process=Get-CimInstance Win32_Process -Filter "ProcessId=$PID"
+    # @endgui
     [IO.File]::WriteAllText($owner,[string]$process.ParentProcessId)
 }
 function Clear-StaleLock {
@@ -1263,16 +1294,20 @@ function Get-DetectionSnapshot {
         $env:HELPER_MEMORY_MIB=$entry.Split('|')[0]
         "Memory|$(Read-Probe GetMemorySummary)"
     }
+    # @gui-replace DetectPrepatchers
     $env:HELPER_MINIMUM_VERSION=$env:MinimumPrepatcherVersion
     foreach($folder in (Read-Probe ListPrepatcherFolders)){
         $env:HELPER_METADATA_PATH=Join-Path $PWD "mods\$folder\mod_info.json"
         "Patch|$folder|$(Read-Probe GetPrepatcherVersion)"
     }
+    # @endgui
     foreach($jar in 'fr.jar','fr.agent.jar','fr-resource-cache-agent.jar'){
         $env:HELPER_JAR_PATH=Join-Path $PWD "starsector-core\$jar"
         if(!(Test-Path -LiteralPath $env:HELPER_JAR_PATH -PathType Leaf)){continue}
         $env:HELPER_JAR_VERSION_STRICT=if($jar -eq 'fr-resource-cache-agent.jar'){'Strict'}else{''}
+        # @gui VerifyCache
         $version=Read-Probe GetJarVersion
+        # @gui UnknownCacheVersion
         if(!$version){continue}
         if($jar -eq 'fr-resource-cache-agent.jar'){
             $env:ResourceCacheVersion=$version
@@ -1414,7 +1449,9 @@ function Invoke-ConfiguratorAction([string]$Action) {
             Install-ResourceCache
         }
         'ListJavaFolders' {
+            # @gui-replace CustomJdks
             Get-SafeComponentDirectories -Patterns @('jdk-27*', 'jdk-28*') |
+            # @endgui
                 Select-Object -ExpandProperty Name -Unique
         }
         'ListPrepatcherFolders' {
@@ -1424,6 +1461,7 @@ function Invoke-ConfiguratorAction([string]$Action) {
             }
         }
         'OpenUrl' {
+            # @gui BeforeBrowser
             $url = [Uri](Get-RequiredEnvironmentValue 'HELPER_OPEN_URL')
             if ($url.Scheme -notin @('http', 'https')) {
                 throw 'Only HTTP and HTTPS URLs may be opened.'

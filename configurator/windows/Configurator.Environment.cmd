@@ -22,7 +22,9 @@ set "SafeHeapMiB="
 set "PhysicalCoreCount="
 set "LogicalProcessorCount=%NUMBER_OF_PROCESSORS%"
 set "SnapshotComplete="
+rem @gui-replace InvalidCache
 set "CacheDefault="
+rem @endgui
 for /f "tokens=1-4 delims=|" %%A in ('powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "!HelperScript!" -Action Snapshot') do (
     if "%%A"=="Unsafe" set "UnsafeComponentNamesFound=Yes"
     if "%%A"=="Java" if exist "%%B\bin\java.exe" call :ProbeJavaFolder "%%B" "Java installation"
@@ -73,6 +75,7 @@ if exist "jre\bin\java.exe" call :ProbeJavaFolder "jre" "Starsector bundled Java
 exit /b 0
 
 :ProbeJavaFolder
+rem @gui SkipDuplicateJava
 call :GetJavaMajor "%~1" ProbedJavaMajor
 if errorlevel 1 exit /b 0
 call :IsSupportedJavaMajor "!ProbedJavaMajor!"
@@ -111,10 +114,12 @@ set "%~2="
 exit /b 1
 
 :IsSupportedJavaMajor
+rem @gui-replace CompatibleJava
 if "%~1"=="17" exit /b 0
 if "%~1"=="27" exit /b 0
 if "%~1"=="28" exit /b 0
 exit /b 1
+rem @endgui
 
 :DetectOptionalComponents
 set "FastRenderingAvailable=No"
@@ -136,7 +141,9 @@ if exist "starsector-core\fr.jar" (
 set "ResourceCacheAvailable=No"
 set "ResourceCacheAgent=!ResourceCacheAgentLegacy!"
 if exist "starsector-core\fr-resource-cache-agent.jar" (
+    rem @gui-replace CheckCache
     for %%F in ("starsector-core\fr-resource-cache-agent.jar") do if %%~zF GTR 0 (
+    rem @endgui
         set "ResourceCacheAvailable=Yes"
         if "!CacheDefault!"=="Yes" set "ResourceCacheAgent=!ResourceCacheAgentPrefix!!ResourceCacheAgentSuffix!"
     )

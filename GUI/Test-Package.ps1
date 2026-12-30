@@ -11,6 +11,29 @@ try{
     Get-ChildItem -LiteralPath $PSScriptRoot -File | Copy-Item -Destination $gui
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'mikohime') -Destination $gui -Recurse
     Get-ChildItem -LiteralPath (Join-Path (Split-Path $PSScriptRoot) $dist) | Copy-Item -Destination $source -Recurse
+    . "$gui\Compose-Windows.ps1"
+    $fixture=Join-Path $trial 'template.cmd'
+    function Test-Expansion([string[]]$Lines, [string]$ExpectedError){
+        [IO.File]::WriteAllLines($fixture, $Lines)
+        try{
+            $null=Expand-GuiSource $fixture @{Insert='echo example'}
+        }catch{
+            if($_.Exception.Message.Contains($ExpectedError)){ return }
+            throw
+        }
+        throw "Accepted malformed input, expected $ExpectedError"
+    }
+    Test-Expansion @('rem @gui Insert','rem @gui Insert') 'duplicate'
+    Test-Expansion @('# @gui Unknown') 'unknown'
+    Test-Expansion @('# @endgui') 'Unmatched'
+    Test-Expansion @('# @gui-replace Insert','original') 'Missing @endgui'
+    Test-Expansion @('# @gui-replace Insert','# @gui Insert') 'Nested'
+    [IO.File]::WriteAllLines($fixture,[string[]]@('first','rem @gui-replace Insert','standalone','rem @endgui','last'))
+    $blocks=@{Insert='gui'}
+    if((Expand-GuiSource $fixture $blocks).Trim() -cne (@('first','gui','last') -join [Environment]::NewLine) -or $blocks.Count){
+        throw 'Expected just the GUI section between the original lines'
+    }
+    'PASS named GUI blocks reject malformed input and preserve unrelated lines'
     $marker=Join-Path $source 'mikohime\retired.txt'
     Set-Content -LiteralPath $marker -Value 'Test file removed between builds'
     foreach($first in $true,$false){

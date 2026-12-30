@@ -116,8 +116,11 @@ call :ValidatePositiveInteger "!SelectedHeapMiB!"
 if errorlevel 1 exit /b 1
 if !SelectedHeapMiB! LSS 512 exit /b 1
 if !SelectedHeapMiB! GTR 1048576 exit /b 1
+rem @gui-replace SelectProfile
+set "JavaProfile=!JavaVersion!"
+rem @endgui
 set "InitialHeap=!SelectedHeapMiB!"
-if "!JavaVersion!"=="28" (
+if "!JavaProfile!"=="28" (
     call :ResolveJava28
     if errorlevel 1 exit /b 1
 )
@@ -143,19 +146,21 @@ exit /b 1
 :WriteInfoPending
 type nul >"!InfoOutputFile!"
 >>"!InfoOutputFile!" echo Memory allocation    : !SelectedHeapDescription!
-if "!JavaVersion!"=="28" (
+if "!JavaProfile!"=="28" (
     >>"!InfoOutputFile!" echo Garbage collector    : !CollectorMode!
     >>"!InfoOutputFile!" echo Heap mode            : !HeapMode!, initial !InitialHeap! MiB, pre-touch !Touch!
     if "!MIKO_ASYNC!"=="0" (>>"!InfoOutputFile!" echo Logger request       : Synchronous) else >>"!InfoOutputFile!" echo Logger request       : Asynchronous
     if "!MIKO_DIAGNOSTICS!"=="1" >>"!InfoOutputFile!" echo Diagnostics          : JFR frame and OpenAL recording
 )
 >>"!InfoOutputFile!" echo Java installation    : !JavaPath! ^(Java !JavaVersion!^)
-if "!JavaVersion!"=="28" (
+if "!JavaProfile!"=="28" (
     >>"!InfoOutputFile!" echo VM tuning            : Java 28 !CollectorMode! preset
     >>"!InfoOutputFile!" echo AFAP startup cache   : !AfapMessage!
     if "!AfapState!"=="On" >>"!InfoOutputFile!" echo AFAP installation    : !AfapFolder!
     >>"!InfoOutputFile!" echo Compact headers      : Enabled
+rem @gui-replace CompatibilitySummary
 ) else if "!JavaVersion!"=="17" (
+rem @endgui
     >>"!InfoOutputFile!" echo VM tuning            : Java 17 safe G1 preset
 ) else (
     >>"!InfoOutputFile!" echo VM tuning            : Mikohime Java 27 preset
@@ -196,13 +201,15 @@ call :ValidatePendingFile "!InfoOutputFile!"
 exit /b %errorlevel%
 
 :WriteJvmArguments
-call :LoadJvmProfile "!JavaVersion!"
+call :LoadJvmProfile "!JavaProfile!"
 if errorlevel 1 exit /b 1
-if "!JavaVersion!"=="27" (
+if "!JavaProfile!"=="27" (
     >>"!SimpleOutputFile!" echo -XX:ThreadPriorityPolicy=1
     >>"!SimpleOutputFile!" echo #-XX:MaxGCPauseMillis=100
 )
+rem @gui-replace DiagnosticOptions
 call :AppendJvmDiagnosticLoggingOptions
+rem @endgui
 if /I "!OldCpuMode!"=="Yes" (
     >>"!SimpleOutputFile!" echo -XX:UseAVX=0
 )
@@ -210,7 +217,9 @@ if /I "!LowCoreMode!"=="Yes" (
     >>"!SimpleOutputFile!" echo -XX:ConcGCThreads=1
 )
 if /I "!LargePagesEnabled!"=="Yes" >>"!SimpleOutputFile!" echo !LargePagesArgument!
+rem @gui-replace LoggerOptions
 call :AppendJvmLoggerOptions
+rem @endgui
 call :AppendPlatformSystemProperties
 >>"!SimpleOutputFile!" echo !ThreadStackSize!
 >>"!SimpleOutputFile!" echo !MinHeapPrefix!!InitialHeap!m
@@ -235,21 +244,21 @@ exit /b 0
 :AppendJvmDiagnosticLoggingOptions
 set "JvmLoggingPrefix="
 if /I "!LoggingMode!"=="Minimal" set "JvmLoggingPrefix=#"
-if "!JavaVersion!"=="28" if not "!MIKO_DIAGNOSTICS!"=="1" set "JvmLoggingPrefix=#"
+if "!JavaProfile!"=="28" if not "!MIKO_DIAGNOSTICS!"=="1" set "JvmLoggingPrefix=#"
 >>"!SimpleOutputFile!" echo !JvmLoggingPrefix!-XX:+ShowCodeDetailsInExceptionMessages
 >>"!SimpleOutputFile!" echo !JvmLoggingPrefix!-XX:+ExtensiveErrorReports
-if "!JavaVersion!"=="28" >>"!SimpleOutputFile!" echo !JvmLoggingPrefix!-XX:+ErrorLogSecondaryErrorDetails
+if "!JavaProfile!"=="28" >>"!SimpleOutputFile!" echo !JvmLoggingPrefix!-XX:+ErrorLogSecondaryErrorDetails
 >>"!SimpleOutputFile!" echo !JvmLoggingPrefix!-XX:+PrintCommandLineFlags
-if not "!JavaVersion!"=="28" >>"!SimpleOutputFile!" echo -Xlog:async
+if not "!JavaProfile!"=="28" >>"!SimpleOutputFile!" echo -Xlog:async
 >>"!SimpleOutputFile!" echo !JvmLoggingPrefix!-Xlog:gc+init
 exit /b 0
 
 :AppendJvmLoggerOptions
 set "JvmLoggingPrefix="
 if /I "!LoggingMode!"=="Minimal" set "JvmLoggingPrefix=#"
-if "!JavaVersion!"=="28" if not "!MIKO_DIAGNOSTICS!"=="1" set "JvmLoggingPrefix=#"
+if "!JavaProfile!"=="28" if not "!MIKO_DIAGNOSTICS!"=="1" set "JvmLoggingPrefix=#"
 set "BusySpinPrefix=!JvmLoggingPrefix!"
-if "!JavaVersion!"=="28" set "BusySpinPrefix=#"
+if "!JavaProfile!"=="28" set "BusySpinPrefix=#"
 >>"!SimpleOutputFile!" echo !BusySpinPrefix!-DAsyncLogger.WaitStrategy=busyspin
 >>"!SimpleOutputFile!" echo !JvmLoggingPrefix!-Dsun.java2d.renderer.useLogger=true
 exit /b 0
@@ -263,7 +272,7 @@ exit /b 0
 
 :AppendAgentsAndClasspath
 set "LaunchClasspath=!BaseClassPath!"
-if "!JavaVersion!"=="28" (
+if "!JavaProfile!"=="28" (
     >>"!SimpleOutputFile!" echo -XX:!Touch!AlwaysPreTouch
     >>"!SimpleOutputFile!" echo -XX:!Touch!AlwaysPreTouchStacks
     if not "!MIKO_ASYNC!"=="0" (
@@ -303,6 +312,7 @@ if errorlevel 1 exit /b 1
 call :ValidatePendingFile "!LoggingOutputFile!"
 exit /b %errorlevel%
 
+rem @gui-replace LauncherWriters
 :WriteLauncherPending
 set "JavaHomeLaunch=..\!JavaPath!"
 if "!JavaPath:~1,1!"==":" set "JavaHomeLaunch=!JavaPath!"
@@ -325,6 +335,7 @@ if errorlevel 1 exit /b 1
 >>"!SilentLauncherOutputFile!" echo exit /b
 call :ValidatePendingFile "!SilentLauncherOutputFile!"
 exit /b %errorlevel%
+rem @endgui
 
 :WriteBackgroundPending
 if not exist "!BackgroundSource!" exit /b 1
@@ -360,7 +371,7 @@ if "!AfapState!"=="On" (
     if not errorlevel 1 exit /b 1
 )
 set "JVM_ARGS_PATH=!CD!\!SimpleOutputFile!"
-set "JVM_ARGS_MAJOR=!JavaVersion!"
+set "JVM_ARGS_MAJOR=!JavaProfile!"
 powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "!HelperScript!" -Action ValidateArgs
 if errorlevel 1 exit /b 1
 
@@ -372,14 +383,20 @@ findstr /B /L /C:"-Xmx" "!SimpleOutputFile!" >nul
 if errorlevel 1 exit /b 1
 findstr /B /L /C:"-classpath" "!SimpleOutputFile!" >nul
 if errorlevel 1 exit /b 1
+rem @gui-replace CheckArgFile
 findstr /L /C:"@..\Miko_Simple.txt" "!LauncherOutputFile!" >nul
+rem @endgui
 if errorlevel 1 exit /b 1
 findstr /L /C:"start" "!SilentLauncherOutputFile!" >nul
 if errorlevel 1 exit /b 1
 rem FINDSTR can misread \_ in paths such as the GitHub runner's \_temp directory.
+rem @gui-replace CheckSilentJava
 find /I "!JavaHomeLaunch!\bin\javaw.exe" "!SilentLauncherOutputFile!" >nul
+rem @endgui
 if errorlevel 1 exit /b 1
+rem @gui-replace CheckSilentArgFile
 findstr /L /C:"@..\Miko_Simple.txt" "!SilentLauncherOutputFile!" >nul
+rem @endgui
 if errorlevel 1 exit /b 1
 findstr /L /X /C:"exit /b" "!SilentLauncherOutputFile!" >nul
 if errorlevel 1 exit /b 1
@@ -427,6 +444,7 @@ REM Installation and input validation
 REM ============================================================================
 
 :AcquireConfiguratorLock
+rem @gui RespectGuiInstall
 if exist "!LockDirectory!\owner.pid" powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "!HelperScript!" -Action ClearStaleLock >nul
 if exist "!LockDirectory!\." goto :ConfiguratorLockExists
 mkdir "!LockDirectory!" >nul 2>&1
@@ -435,6 +453,7 @@ if errorlevel 1 (
     goto :WriteAccessFailed
 )
 powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "!HelperScript!" -Action RegisterOwner >nul 2>&1
+rem @gui RecoverWriter
 if exist ".miko-recovery\." (
     powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "!HelperScript!" -Action RestoreConfiguration
     if errorlevel 1 (

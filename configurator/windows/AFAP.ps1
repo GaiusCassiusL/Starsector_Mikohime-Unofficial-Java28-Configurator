@@ -16,7 +16,9 @@ $trusted=@('E75EA5F755DF9BF4688F48D390B4BA78D810E3BCA542B5468B2AC66FB70E19DA','E
 # Only stable numeric releases from this repository are eligible for automatic trust.
 $versionPattern='^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$'
 $releaseCache=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Mikohime\AFAP\verified-v1'
+# @gui SharedReleaseChecks
 function Get-OfficialRelease([string]$version){
+    # @gui-replace OfficialRelease
     if($version -and $version -notmatch $versionPattern){throw 'Invalid AFAP release version'}
     $endpoint=if($version){"tags/v$version"}else{'latest'}
     [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
@@ -34,7 +36,8 @@ function Get-OfficialRelease([string]$version){
 }
 function Save-OfficialZip($releaseInfo,$file){
     Invoke-WebRequest -UseBasicParsing -Uri $releaseInfo.Url -OutFile $file -TimeoutSec 45
-    if((Get-Item -LiteralPath $file).Length -ne $releaseInfo.Size -or (Get-AfapHash $file) -ne $releaseInfo.Hash){throw 'AFAP download checksum mismatch'}
+    if((Get-Item -LiteralPath $file).Length -ne $releaseInfo.Size -or (Get-Digest $file) -ne $releaseInfo.Hash){throw 'AFAP download checksum mismatch'}
+    # @endgui
 }
 function Get-ZipVersion($zip){
     $entry=@($zip.Entries|Where-Object {$_.FullName -cmatch '^[^/]+/mod_info\.json$'})
@@ -45,7 +48,7 @@ function Get-ZipVersion($zip){
     return $metadata.version
 }
 function Register-VerifiedZip($file,$releaseInfo){
-    if((Get-AfapHash $file) -ne $releaseInfo.Hash){throw 'ZIP does not match the official AFAP release'}
+    if((Get-Digest $file) -ne $releaseInfo.Hash){throw 'ZIP does not match the official AFAP release'}
     $zip=[IO.Compression.ZipFile]::OpenRead($file)
     try{
         $number=Get-ZipVersion $zip
@@ -59,6 +62,7 @@ function Register-VerifiedZip($file,$releaseInfo){
     }finally{$zip.Dispose()}
     if($knownAgents.ContainsKey($number) -and $knownAgents[$number] -ne $digest){throw 'Agent changed for a previously verified release'}
     $knownAgents[$number]=$digest
+    # @gui UseKnownAgent
     try{
         $null=[IO.Directory]::CreateDirectory($releaseCache)
         Assert-Regular $releaseCache
@@ -97,7 +101,8 @@ function Confirm-AgentRelease([string]$number){
         Register-VerifiedZip $tempFile $releaseInfo
     }finally{if([IO.File]::Exists($tempFile)){[IO.File]::Delete($tempFile)}}
 }
-function Get-AfapHash($path){
+# @gui-replace ImportArchive
+function Get-Digest($path){
     $hash=[Security.Cryptography.SHA256]::Create()
     try{
         $stream=[IO.File]::OpenRead($path)
@@ -105,6 +110,7 @@ function Get-AfapHash($path){
         finally{$stream.Dispose()}
     }finally{$hash.Dispose()}
 }
+# @endgui
 function Assert-Regular($path){
     $f=Get-Item -LiteralPath $path -Force
     if($f.Attributes -band [IO.FileAttributes]::ReparsePoint){throw "Linked path is unsupported: $path"}
@@ -114,15 +120,21 @@ function Get-Option($text,$name,$default){
     if(!$hits.Count){return $default}
     $hits[$hits.Count-1].Groups[1].Value.Trim()
 }
+# @gui-replace CandidateMode
 function Read-Candidate($path){
+# @endgui
     $folder=Split-Path $path -Leaf
     if($folder -notmatch '^[a-zA-Z0-9_.() +,-]+$'){throw 'Use a simple ASCII folder name'}
     foreach($f in $path,"$path/mod_info.json","$path/agent","$path/agent/AFAPAgent.jar"){Assert-Regular $f}
     $meta=[IO.File]::ReadAllText("$path/mod_info.json")|ConvertFrom-Json
+    # @gui-replace CandidateIdentity
     if($meta.id -cne 'afap' -or $meta.version -isnot [string] -or $meta.version -notmatch $versionPattern){throw 'Invalid AFAP mod identity or release version'}
     Confirm-AgentRelease $meta.version
+    # @endgui
     $jar="$path/agent/AFAPAgent.jar"
-    if((Get-AfapHash $jar) -ne $knownAgents[[string]$meta.version]){throw 'Unrecognized agent hash'}
+    # @gui-replace CandidateDigest
+    if((Get-Digest $jar) -ne $knownAgents[[string]$meta.version]){throw 'Unrecognized agent hash'}
+    # @endgui
     $zip=[IO.Compression.ZipFile]::OpenRead($jar)
     try{
         $reader=[IO.StreamReader]::new($zip.GetEntry('META-INF/MANIFEST.MF').Open())
@@ -149,7 +161,9 @@ function Resolve-Choice {
     if($requested -eq '0'){return 'Off|Disabled'}
     $skip=if($requested -eq '1'){'Error'}else{'Off'}
     if(!$items.Count){
+        # @gui-replace InvalidAgentMessage
         if($invalid){return 'Error|Cannot verify AFAP. Use Manage AFAP or disable it in Advanced setup.'}
+        # @endgui
         return "$skip|Not installed"
     }
     if($env:JavaVersion -ne '28' -or ![Environment]::Is64BitOperatingSystem){return "$skip|Requires Windows x64 and Java 28 in Mikohime"}
@@ -173,6 +187,7 @@ function Validate-Agent {
     if(!($lines -match '^-Djava.xml.config.file=') -or ($lines -match '^-Djdk.xml.maxElementDepth=')){throw 'Unexpected XML settings'}
 }
 function Install-Afap([string]$file){
+    # @gui SkipExisting
     if(![Environment]::Is64BitOperatingSystem){throw 'Windows x64 is required'}
     if(!(Test-Path -LiteralPath $mods)){[void][IO.Directory]::CreateDirectory($mods)}
     Assert-Regular $mods
@@ -188,7 +203,7 @@ function Install-Afap([string]$file){
             $source=(Resolve-Path -LiteralPath $file).Path
             if((Get-Item -LiteralPath $source).Length -gt 32MB){throw 'AFAP archive exceeds 32 MiB'}
             [IO.File]::Copy($source,$stagedZip)
-            $hash=Get-AfapHash $stagedZip
+            $hash=Get-Digest $stagedZip
             if($hash -notin $trusted){
                 $inspect=[IO.Compression.ZipFile]::OpenRead($stagedZip)
                 try{$number=Get-ZipVersion $inspect}finally{$inspect.Dispose()}
@@ -208,18 +223,25 @@ function Install-Afap([string]$file){
             }
         }finally{$zip.Dispose()}
         if(Test-Path "$stage/download.zip"){[IO.File]::Delete("$stage/download.zip")}
+        # @gui-replace CheckIncoming
         $incoming=Read-Candidate $stage
+        # @endgui
         $existing=@(Get-ChildItem -LiteralPath $mods -Directory|Where-Object {Test-Path -LiteralPath "$($_.FullName)/agent/AFAPAgent.jar"})
         if($existing.Count -gt 1){throw 'Move duplicate AFAP installations outside mods before upgrading.'}
         if(!$existing.Count){
+            # @gui CheckMissing
             $dest=Join-Path $mods 'AFAP'
             if(Test-Path -LiteralPath $dest){throw 'mods/AFAP already exists. Review it before installing.'}
+            # @gui BeforeAgentInstall
             [IO.Directory]::Move($stage,$dest)
         }else{
             $dest=$existing[0].FullName
+            # @gui ProtectExisting
             $old=Read-Candidate $dest
+            # @gui-replace UpdateAgent
             if([version]$old.Version -gt [version]$incoming.Version){throw 'Downgrades are not supported'}
             $backup=Join-Path $root ('afap-backup-'+[guid]::NewGuid().ToString('N'))
+            # @endgui
             [void][IO.Directory]::CreateDirectory("$backup/agent")
             $done=@()
             try{
