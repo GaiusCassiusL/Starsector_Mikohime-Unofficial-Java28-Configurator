@@ -383,6 +383,8 @@ internal partial class Mikohime
         UpdateLaunch();
     }
 
+    // Commands that can write files take over from background discovery. A pending game
+    // choice must be resolved first so a command cannot target the previous folder.
     async Task Work(string title, string hint, Func<Task> action)
     {
         if (busy)
@@ -455,6 +457,7 @@ internal partial class Mikohime
         await Connect(root);
     }
 
+    // Rebuild the draft from the current scan. Saved launcher files change only on Apply.
     internal void Reset()
     {
         fromDisk = false;
@@ -496,6 +499,7 @@ internal partial class Mikohime
     async Task<Snapshot> ProbeJava(string root, string selected, string folder)
     {
         var data = await CheckSnapshot(selected ?? Tx("JAVA"), folder, root);
+        // Automatic detection can fall back to another runtime. An explicit choice must match.
         if (selected != null && !String.Equals(data.Get("JavaPath"), selected, StringComparison.OrdinalIgnoreCase))
             throw new IOException("Could not start that Java runtime or read its version. Choose bin\\java.exe from a Windows x64 JDK. Starsector requires Java 17 or newer.");
         return data;
@@ -507,6 +511,7 @@ internal partial class Mikohime
         UseSnapshot(await ProbeJava(game, selected, folder), folder);
     }
 
+    // Inventory refreshes can reorder AFAP folders. Follow the selected folder across scans.
     void UseInventory(Snapshot data)
     {
         string viewed = afapIndex >= 0 && afapIndex < scan.Afap.Count ? scan.Afap[afapIndex][1] : "";
@@ -516,6 +521,7 @@ internal partial class Mikohime
 
     void UseSnapshot(Snapshot data, string folder)
     {
+        // Refresh a suggested heap with the runtime, but keep a number the player entered.
         bool automatic = Tx("HEAP_MIB") == scan.Get("RecommendedHeapMiB");
         bool first = Tx("JAVA") == "" || Tx("JAVA") != data.Get("JavaPath");
         UseInventory(data);

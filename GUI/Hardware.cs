@@ -235,8 +235,11 @@ internal sealed class ModAssets
 
     public void Include(string id, string path)
     {
+        // Consume each enabled ID once, even when several mod versions are on disk.
         if (!ids.Remove(id))
             return;
+        // AFAP stores generated cache data beside the agent. Counting that data would
+        // make the recommended heap depend on previous launches.
         if (id == "afap")
             path = Path.Combine(path, "agent");
         int remaining = 50000;

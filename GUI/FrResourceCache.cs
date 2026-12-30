@@ -100,6 +100,7 @@ internal static class FrResourceCache
             }
         }
 
+        // Count a removed stale lock only when it existed before this reset acquired its own lock.
         return paths.Count + (hadLock ? 1 : 0);
     }
 }

@@ -13,6 +13,7 @@ internal partial class GuiTests
         string folder = fixture == null ? "Prepatcher test" : "StarsectorPrepatcher-0.25.0-rc1";
         string mod = Path.Combine(game, "mods", folder), path = Path.Combine(mod, "prepatcher.properties");
         Directory.CreateDirectory(Path.Combine(mod, "profiles"));
+        // Include mixed line endings, indentation and inline comments to catch edits that reformat the entire file.
         string baseText = "# user settings\r\nenabled=true\r\n  patch.followDefaultAudioDevice = true   # audio\npatch.zstdSaveCompression=true\r\nsaveLoad.progressHz=15\r\npatch.marketScheduler=true\r\n";
         if (fixture == null)
         {

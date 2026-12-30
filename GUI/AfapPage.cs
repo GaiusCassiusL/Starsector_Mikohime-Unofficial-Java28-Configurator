@@ -10,6 +10,7 @@ internal partial class Mikohime
 {
     Button afapDownload;
     readonly Dictionary<string, string[]> afapEdits = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+    // Two games can have identically named AFAP folders with different unsaved edits.
     string AfapKey(string folder)
     {
         return Path.Combine(game ?? "", "mods", folder);

@@ -202,8 +202,11 @@ internal partial class Mikohime
 
     internal async Task BuildReview()
     {
+        // Discard the last approval before generating anything. A failed review must leave Apply unavailable.
         proof = "";
         var output = await RunSettings("review", Prepare());
+        // The bridge prints warnings before the proof and raw arguments after the summary.
+        // Reject an incomplete response before enabling Apply.
         int p = output.IndexOf("@PROOF|", StringComparison.Ordinal), i = output.IndexOf("@INFO\n", StringComparison.Ordinal), a = output.IndexOf("@ARGS\n", StringComparison.Ordinal);
         if (p < 0 || i <= p || a <= i)
             throw new IOException("Could not read the generated launcher preview.");
@@ -260,6 +263,7 @@ internal partial class Mikohime
         var result = await RunSettings("apply", values);
         var backup = result.Split('\n').FirstOrDefault(line => line.StartsWith("@BACKUP|"));
         settingsBackup = backup == null ? "" : Path.Combine(BackupHistory.Folder(game, "Settings"), Path.GetFileName(backup.Substring(8)));
+        // Use the committed files as the next baseline so a second edit compares against what was saved.
         baseline = await Task.Run(() => SavedConfig.Read(game));
         Set("CUSTOM_TEXT", baseline.CustomFlags);
         loadNotes = String.Join("\n", baseline.Notes);

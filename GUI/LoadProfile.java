@@ -30,6 +30,8 @@ public class LoadProfile {
     public static void main(String[] args) throws Exception {
         Locale.setDefault(Locale.ROOT);
         Run run = new Run(Path.of(args[0]));
+        // Find phase boundaries before attributing samples. Events from different threads
+        // can appear in file order after the milestone they precede.
         run.findMilestones();
         if (run.gameStart == null) {
             field("error", "No Starsector startup markers. Open this recording in Diagnostics for a general JFR report.");
@@ -669,6 +671,8 @@ class Run {
         return Double.isNaN(value) ? "" : String.format(java.util.Locale.ROOT, "%.3f", value);
     }
 
+    // Estimate background CPU from the gap between machine and JVM load. A missing
+    // sample is unknown and must not make a session look idle.
     double otherCpuPercent() {
         if (cpuEvents == 0) return Double.NaN;
         return Math.max(0, (cpuMachine - cpuJvm) / cpuEvents) * 100;

@@ -11,6 +11,8 @@ try{
     $graphics.PixelOffsetMode=[Drawing.Drawing2D.PixelOffsetMode]::Half
     $graphics.DrawImage($fox,0,0,256,256)
     $canvas.Save($stream,[Drawing.Imaging.ImageFormat]::Png)
+    # One ICO directory entry follows the six-byte header. Its PNG begins at offset 22.
+    # Zero in the one-byte width and height fields represents 256 pixels.
     $writer.Write([byte[]](0,0,1,0,1,0,0,0,0,0,1,0,32,0))
     $writer.Write([int]$stream.Length)
     $writer.Write([int]22)

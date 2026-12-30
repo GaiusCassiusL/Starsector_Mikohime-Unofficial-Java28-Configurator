@@ -34,6 +34,8 @@ class Runtime28Test {
             var display=Class.forName("org.lwjgl.opengl.Display",false,Runtime28Test.class.getClassLoader());
             check(display.getProtectionDomain().getCodeSource().getLocation().toString().contains("diagnostics.jar"),"overlay");
             var frame=Class.forName("mikohime.diagnostics.Telemetry").getMethod("frame");
+            // Include one slow interval and a second thread so the report has a visible outlier
+            // and can detect accidental mixing of independent frame clocks.
             for(int i=0;i<30;i++) { Thread.sleep(i==14 ? 55 : 5); frame.invoke(null); }
             var worker=new Thread(()->{
                 try { for(int i=0;i<4;i++) frame.invoke(null); }

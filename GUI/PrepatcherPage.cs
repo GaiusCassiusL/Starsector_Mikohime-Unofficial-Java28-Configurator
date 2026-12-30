@@ -245,6 +245,7 @@ internal partial class Mikohime
 
     void SavePrepatcher(PrepatcherConfig doc)
     {
+        // Ignore a save from a stale editor if the player has switched games or mod folders.
         if (!doc.Dirty || busy || game != doc.Root || patchFolder != doc.Folder)
             return;
         string note = "Back up and replace " + doc.Folder + "\\prepatcher.properties? This only changes the selected mod. Restart Starsector to use the new settings.";

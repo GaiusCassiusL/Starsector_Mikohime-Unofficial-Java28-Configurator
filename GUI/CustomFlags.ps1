@@ -23,6 +23,8 @@ function Read-FlagTokens([string]$text,[switch]$InBlock) {
     }
 }
 
+# Positive and negative forms of a VM switch share a key. Otherwise an older custom
+# entry could override a checkbox the player just changed.
 function Get-FlagKey([string]$arg) {
     if($arg -cmatch '^-XX:[+-]?([A-Za-z][A-Za-z0-9_]*)(?:=|$)'){return "-XX:$($Matches[1])"}
     if($arg -cmatch '^(-D[^=\s]+)(?:=|$)'){return $Matches[1]}
@@ -56,6 +58,7 @@ function Merge-CustomFlags([string]$source,[string]$pending) {
         $saved=[IO.File]::ReadAllText($source,$utf8)
     }
     $generated=[IO.File]::ReadAllText($pending,$utf8)
+    # The JVM treats everything after the main class as application arguments.
     $insert=$generated.LastIndexOf($main,[StringComparison]::Ordinal)
     if($insert -lt 0 -or $generated.Substring($insert).TrimEnd() -cne $main){throw 'Missing Starsector launcher class.'}
 

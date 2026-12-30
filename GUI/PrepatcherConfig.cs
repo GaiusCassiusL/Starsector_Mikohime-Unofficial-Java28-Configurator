@@ -106,6 +106,7 @@ internal sealed class PatchDocument
 
     internal byte[] Render(Dictionary<string, string> values)
     {
+        // Patch the original lines so unrecognized properties and surrounding comments survive an edit.
         var output = (string[])lines.Clone();
         var written = new HashSet<string>(StringComparer.Ordinal);
         foreach (var pos in positions)
@@ -340,6 +341,7 @@ internal sealed class PrepatcherConfig
             if (!Valid(key))
                 throw new IOException("Check the value for " + key + ".");
         var next = basis.Render(Values);
+        // Reparse before committing. An escape or delimiter can change how the next load reads a value.
         if (next.Length > 1024 * 1024 || !Same(new PatchDocument(next).Values, Values))
             throw new IOException("Cannot save these values without changing how the properties file is read.");
         var history = new BackupHistory(Root, Path.Combine("Prepatcher", Folder));

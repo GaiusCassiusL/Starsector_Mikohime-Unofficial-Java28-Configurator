@@ -31,6 +31,7 @@ foreach($case in 'empty','populated'){
                 Copy-Item -LiteralPath "$Game\mods\$mod" -Destination "$gameCopy\mods" -Recurse
             }
             Copy-Item -LiteralPath "$Game\starsector-core\fr.jar" -Destination "$gameCopy\starsector-core"
+            # Use the same synthetic inventory for each image so file count and mod sizes stay comparable.
             $ids=foreach($i in 1..150){
                 $id="fixture_$i"
                 $dir=[IO.Directory]::CreateDirectory("$gameCopy\mods\$id").FullName

@@ -161,6 +161,7 @@ internal partial class GuiTests
             GameActivity.Track(fixture, false);
         }
 
+        // Record actual calls separately from the plan so a cancelled or skipped item cannot count as installed.
         var requested = new List<string>();
         if (live)
         {

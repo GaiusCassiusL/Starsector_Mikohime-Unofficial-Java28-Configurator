@@ -370,6 +370,7 @@ function Install-Jdk {
     } else {
         $actualHash = (Get-ContentDigest $archivePath)
     }
+    # Do not expand the JDK until its bytes match the pinned archive for this platform.
     if ($actualHash -ne $expectedHash) {
         throw 'The downloaded JDK checksum does not match.'
     }
@@ -944,6 +945,8 @@ function Uninstall-OpenAlAddon {
                 Copy-FileWithParent $backup $destination
             }
             elseif (Test-Path -LiteralPath $destination -PathType Leaf) {
+                # A file that the add-on introduced may have been replaced manually since installation.
+                # Only remove it when it still matches the installed copy.
                 if ((Get-ContentDigest $destination) -eq [string]$entry.sha256) {
                     Remove-Item -LiteralPath $destination -Force
                 }
@@ -1137,6 +1140,7 @@ function Render-Profile {
     [IO.File]::WriteAllText($output, "$normalized`r`n", [Text.UTF8Encoding]::new($false))
 }
 
+# Check the generated text before launching Java. A leftover template token is a build error.
 function Validate-Args {
     $path = Get-RequiredEnvironmentValue 'JVM_ARGS_PATH'
     $major = Get-RequiredEnvironmentValue 'JVM_ARGS_MAJOR'
@@ -1235,6 +1239,8 @@ function Restore-Configuration {
 function Install-Configuration {
     # @gui CommitReview
     Restore-Configuration
+    # The recovery journal stores row numbers. Keep this sequence aligned with the targets
+    # and append optional artwork last so older five-file journals remain usable.
     $pending = @($env:SimpleOutputFile,$env:LauncherOutputFile,$env:LoggingOutputFile,$env:InfoOutputFile,$env:SilentLauncherOutputFile)
     if ($env:BackgroundSource) { $pending += $env:BackgroundOutputFile }
     [IO.Directory]::CreateDirectory($journal) | Out-Null
@@ -1249,6 +1255,7 @@ function Install-Configuration {
             "$old $(Get-ContentDigest (Join-Path $PWD $pending[$i]))"
         }
         [IO.File]::WriteAllLines("$journal\draft",[string[]]$rows)
+        # A ready journal means all originals can be recovered, even if the next move fails.
         [IO.File]::Move("$journal\draft","$journal\ready")
         for ($i=0;$i -lt $pending.Count;$i++) {
             $dest = Join-Path $PWD $targets[$i]
@@ -1260,6 +1267,7 @@ function Install-Configuration {
     Close-Journal
 }
 
+# The parent CMD process outlives this helper and owns the lock until commit or cleanup.
 function Register-Owner {
     $owner=Join-Path $PWD '.configure_me.lock\owner.pid'
     # @gui-replace GetWriter
@@ -1284,6 +1292,8 @@ function Read-Probe([string]$Name) {
     catch { [Console]::Error.WriteLine("Skipped $Name - $($_.Exception.Message)") }
 }
 
+# Configurator.Environment.cmd parses these records by tag and column position.
+# Keep status messages off the data stream.
 function Get-DetectionSnapshot {
     if(Read-Probe DetectUnsafeNames){'Unsafe|Yes'}
     foreach($folder in (Read-Probe ListJavaFolders)){"Java|$folder"}

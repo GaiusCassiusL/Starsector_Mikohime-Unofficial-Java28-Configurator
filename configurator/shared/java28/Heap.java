@@ -108,6 +108,7 @@ class Heap {
     // A JVM restart begins a new sample. A size rotation continues the previous one.
     static List<Long> recentPeaks(Path log) {
         var peaks=new ArrayList<Long>();
+        // Rotation filenames can alternate between sessions. Process the older file first.
         Path first=Path.of(log+".0"),second=Path.of(log+".1");
         if(first.toFile().lastModified()>second.toFile().lastModified()){
             Path tmp=first;first=second;second=tmp;
@@ -129,6 +130,8 @@ class Heap {
         long reserve=Math.max(1536,ram/10)+switch(gpu){case "integrated" -> 1536;case "dedicated" -> 0;default -> 768;};
         long limit=Math.min(ram*3/5,ram-reserve);
         long demand=3072+32L*mods.count+mods.size/3;
+        // Round demand up but the RAM ceiling down. Hardware.RecommendJava28 uses the
+        // same policy, checked against the cases in GUI/HeapCases.tsv.
         long heap=Math.max(512,Math.min(32768,Math.min((demand+255)/256*256,limit/256*256)));
         long budget=Math.max(0,Math.min(avail*(pressure?45:70)/100,avail-reserve));
         return new Advice(heap,demand,limit,budget,pressure);

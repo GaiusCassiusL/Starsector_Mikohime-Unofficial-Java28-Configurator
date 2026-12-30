@@ -10,6 +10,8 @@ import static org.objectweb.asm.Opcodes.*;
 public final class DiagnosticOverlay {
     public static void main(String[] args) throws Exception {
         try (var jar = new JarFile(args[0])) {
+            // Keep the hook set narrow. Only these classes feed audio, display and platform
+            // window events into the optional diagnostic variant of LWJGL.
             for (String path : new String[]{"org/lwjgl/openal/AL10.class","org/lwjgl/opengl/Display.class",
                     "org/lwjgl/opengl/WindowsDisplay.class","org/lwjgl/opengl/LinuxDisplay.class"}) {
                 var type = new ClassNode();

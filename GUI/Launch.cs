@@ -604,6 +604,8 @@ internal partial class Mikohime
         bool tracked = false;
         try
         {
+            // Concurrent game sessions are allowed. An unfinished setup can leave the launcher
+            // and its argument file at different revisions, so wait for that writer instead.
             if (Directory.Exists(Path.Combine(root, ".configure_me.lock")) || Directory.Exists(Path.Combine(root, ".miko-recovery")) ||
                 File.Exists(Path.Combine(root, ".miko-gui-install")))
                 throw new IOException("Setup is still in progress. Finish configuration before launching.");
@@ -612,6 +614,8 @@ internal partial class Mikohime
             {
                 if (child == null)
                     throw new IOException("Windows could not start Starsector.");
+                // Track the process while it runs so file operations see it immediately.
+                // Other launch requests remain independent.
                 GameActivity.Track(root, true);
                 tracked = true;
                 UpdateLaunch();

@@ -14,6 +14,7 @@ internal partial class GuiTests
         Directory.CreateDirectory(Path.Combine(folder, "mods"));
         File.WriteAllText(Path.Combine(folder, "starsector.exe"), "");
         Package.Install(folder, Package.Changes(folder));
+        // Begin editing before the scan finishes to exercise the race between Browse and automatic selection.
         var opening = gui.Connect(folder);
         gui.Show(1);
         var preview = (StackPanel)gui.w.FindName("Page");

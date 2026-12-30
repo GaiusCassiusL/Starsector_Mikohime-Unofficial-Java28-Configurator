@@ -21,6 +21,7 @@ internal partial class GuiTests
     static async Task TestPerf(Mikohime gui, string session)
     {
         var folder = Path.Combine(output, "Perf Test");
+        // Each invocation creates a fresh recording folder. Older sessions must not change the comparison set.
         var core = Path.Combine(folder, "starsector-core", session);
         Assert(new FileInfo(Path.Combine(folder, "starsector.exe")).Length == 0, "isolated perf fixture");
         var area = (StackPanel)gui.w.FindName("Page");

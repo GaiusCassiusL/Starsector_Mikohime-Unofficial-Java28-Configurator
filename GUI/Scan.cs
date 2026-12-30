@@ -48,6 +48,7 @@ internal partial class Mikohime
 
     void ClearScan(bool restorePage = true)
     {
+        // An outstanding probe may still complete. Its generation must no longer be allowed to publish results.
         scanGeneration++;
         bool opening = pendingRoot != null;
         pendingRoot = null;
@@ -140,6 +141,7 @@ internal partial class Mikohime
                 return;
             }
 
+            // Only ask to close the game for actual file replacements. A read-only scan can run during play.
             var changes = await Task.Run(() => Package.Changes(root));
             string backup = "";
             if (changes.Count > 0)
@@ -197,6 +199,7 @@ internal partial class Mikohime
     {
         if (!await Task.Run(() => Recovery.Needed(root)))
             return true;
+        // Discovery can find an unfinished transaction. Restoring its backups requires a separate decision.
         if (!Confirm("Recover interrupted setup", "A previous setup did not finish in\n" + root +
             "\n\nClose other setup windows first. Clear the abandoned lock and restore any interrupted save? Locks without a process ID are moved aside. Recovery stops if it finds conflicting edits."))
             return false;

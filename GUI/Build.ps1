@@ -50,6 +50,7 @@ try {
     foreach($f in 'LICENSE','THIRD_PARTY_NOTICES.md','CHANGELOG.md','README.md'){
         Copy-Item "$root\$f" "$dir\mikohime\$f" -Force
     }
+    # Normalize on read for template processing. CMD needs CRLF and no UTF-8 byte order mark.
     function Read-Source($file){[IO.File]::ReadAllText($file).Replace("`r`n","`n")}
     function Save-Source($file,$data){[IO.File]::WriteAllText($file,($data -replace "\r?\n","`r`n"),[Text.UTF8Encoding]::new($false))}
     . "$PSScriptRoot\WindowsBlocks.ps1"

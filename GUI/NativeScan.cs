@@ -158,6 +158,8 @@ internal sealed class NativeScan
             data["UnsafeComponentNamesFound"] = "Yes";
         foreach (var j in list)
             rows.AppendLine("@JAVA|" + j.Home + "|" + j.Major + "|" + j.Label);
+        // Prefer the saved folder, then its Java major. The pinned download and other
+        // supported installations are fallbacks when that runtime has moved or disappeared.
         var selected = list.FirstOrDefault(j => j.Home.Equals(input.Get("GUI_SELECTED"), StringComparison.OrdinalIgnoreCase))
             ?? list.FirstOrDefault(j => j.Major == input.Get("GUI_MAJOR"))
             ?? list.FirstOrDefault(j => j.Label == settings["Jdk28Version"])
@@ -291,6 +293,7 @@ internal sealed class NativeScan
         return "";
     }
 
+    // An incomplete installation still occupies its destination. Keep it out of the missing-only queue.
     void Present(string component)
     {
         data[component + "FilesPresent"] = "Yes";
@@ -452,6 +455,8 @@ internal sealed class NativeScan
             // Some mods use relaxed JSON. Ignore those for agent identity but count their assets.
             if (assets.Count != assets.Matched)
                 assets.Include(id != "" ? id : Regex.Match(raw, "\"id\"\\s*:\\s*\"([^\"\\r\\n]+)\"").Groups[1].Value, dir);
+            // Only the root mod ID identifies the installation. Other mods can name the
+            // same component inside their dependencies.
             if (id.Equals("VramOptimizer", StringComparison.OrdinalIgnoreCase))
                 Vram(name, dir);
             if (File.Exists(Path.Combine(dir, "VOpt.version")) || (DirectoryOk(Path.Combine(dir, "jars")) && File.Exists(Path.Combine(dir, @"jars\VOpt.jar"))))

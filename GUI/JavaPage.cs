@@ -109,6 +109,7 @@ internal partial class Mikohime
 
     internal async Task UseJavaFile(string path)
     {
+        // Resolve the in-flight game choice before associating an external Java path with a draft.
         if (pendingRoot != null && scanning)
             await connecting;
         if (!demo)
@@ -184,6 +185,7 @@ internal partial class Mikohime
         return folder;
     }
 
+    // Low free RAM should prompt a warning without silently changing the selected heap.
     internal static string AvailableMemoryWarning(Fields data, int heap)
     {
         if (!data.ContainsKey("AvailableHeapBudgetMiB") || heap <= data.Number("AvailableHeapBudgetMiB"))

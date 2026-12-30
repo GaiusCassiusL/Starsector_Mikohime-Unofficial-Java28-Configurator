@@ -3,6 +3,7 @@ $ErrorActionPreference='Stop'
 # The batch controller owns the lock. One unique, short-lived mailbox per menu.
 $base=Join-Path $PWD ('.miko-home.'+$env:TransactionId)
 function Send-MenuData($suffix,$value){
+    # Publish by rename so the menu cannot read a partial result while setup is scanning.
     [IO.File]::WriteAllText("$base.$suffix.tmp",$value)
     [IO.File]::Move("$base.$suffix.tmp","$base.$suffix")
 }

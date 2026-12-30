@@ -91,6 +91,8 @@ public final class Telemetry {
         long now=System.nanoTime();
         long cpu=threads.isCurrentThreadCpuTimeSupported()?threads.getCurrentThreadCpuTime():-1;
         String before=clock.phase;
+        // Phase detection consults the game API. Sample it less often than frame timing
+        // and mark a change as a transition so neither phase inherits the whole interval.
         if(clock.previous==0||now-clock.nextCheck>=0) {
             clock.phase=phase(clock);
             clock.nextCheck=now+200_000_000L;
@@ -125,6 +127,7 @@ public final class Telemetry {
     public static void alBufferData(int b,Buffer data,int scale) {
         audio("upload",0,b,(long)data.remaining()*scale);
     }
+    // Absolute reads leave the caller's buffer position intact for the OpenAL operation.
     private static void each(IntBuffer ids, java.util.function.IntConsumer fn) {
         if(!sounds.isEnabled()) return;
         for(int i=ids.position(); i<ids.limit(); i++) fn.accept(ids.get(i));

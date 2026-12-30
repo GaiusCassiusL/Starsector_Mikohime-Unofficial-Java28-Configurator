@@ -232,6 +232,7 @@ internal static class Package
         "mikohime/windows/OpenAL32.dll",
         "mikohime/windows/OpenAL64.dll"
     };
+    // Build the list shown for approval without creating directories or writing defaults.
     public static List<string> Changes(string root)
     {
         if (!Game(root))
@@ -309,6 +310,7 @@ internal static class Package
             catch (Exception failure)
             {
                 var errors = new List<string>();
+                // The stack unwinds successful writes in reverse order. Entries without backups were new files.
                 foreach (var key in written)
                 {
                     var path = Path.Combine(root, key);
@@ -551,6 +553,7 @@ internal static class Engine
 
         if (action == "Options_AFAP" || action == "Log_AFAP" || action == "CacheFolder_AFAP")
             return await Task.Run(() => AfapSettings.Run(root, action, fields, online));
+        // Review and Apply prepare the next launch. Component installs can replace files in use.
         if (action != "review" && action != "apply")
             await Task.Run(() => GameActivity.RequireClosed(root));
         var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /q /c Configure_Me.cmd --gui");
@@ -559,6 +562,8 @@ internal static class Engine
         info.CreateNoWindow = true;
         info.RedirectStandardOutput = info.RedirectStandardError = info.RedirectStandardInput = true;
         info.StandardOutputEncoding = info.StandardErrorEncoding = Encoding.UTF8;
+        // Start the bridge with only the options supplied by this request. A parent shell may
+        // still have MIKO variables or JVM options set from another installation.
         foreach (string name in info.EnvironmentVariables.Keys.Cast<string>().ToArray())
             if (Regex.IsMatch(name, @"^(MIKO_|GUI_|HELPER_|OPENAL_ADDON_ROOT|JAVA_TOOL_OPTIONS|_JAVA_OPTIONS|JDK_JAVA_OPTIONS|UpdateStatusFile|RuntimeChecked|BackgroundSource|PendingHome)", RegexOptions.IgnoreCase))
                 info.EnvironmentVariables.Remove(name);

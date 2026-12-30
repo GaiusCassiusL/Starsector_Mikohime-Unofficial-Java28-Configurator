@@ -83,6 +83,7 @@ internal partial class Mikohime
     StackPanel homePanel;
     void Home()
     {
+        // The setup summary can refresh independently while the download list is waiting for versions.
         homePanel = new StackPanel();
         body.Children.Add(homePanel);
         HomeSetup();

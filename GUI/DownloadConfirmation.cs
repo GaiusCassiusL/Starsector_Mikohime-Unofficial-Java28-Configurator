@@ -11,6 +11,7 @@ internal partial class Mikohime
         return action == "Download_FastRendering" && (installed ?? "").Trim().TrimStart('v', 'V') == "1.0.10";
     }
 
+    // The maintainer notice replaces the normal confirmation. Closing it grants no approval.
     bool ConfirmDownload(string title, string question, bool switchSource)
     {
         if (!switchSource)

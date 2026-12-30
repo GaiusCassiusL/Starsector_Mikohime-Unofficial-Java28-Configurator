@@ -15,6 +15,7 @@ if(!(Test-Path -LiteralPath "$runtime\bin\javaw.exe")){
     & "$jdk\bin\jlink.exe" --add-modules java.base --output $runtime
     if($LASTEXITCODE){throw 'Test runtime build failed.'}
 }
+# Give the stand-in the real main class name so process detection sees the same launch target.
 $src=Join-Path $test 'StarfarerLauncher.java'
 @'
 package com.fs.starfarer;

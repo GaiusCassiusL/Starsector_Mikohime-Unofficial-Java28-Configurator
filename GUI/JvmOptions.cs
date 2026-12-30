@@ -126,6 +126,7 @@ internal static class JvmOptions
                 parallel = Int32.Parse(option.Value(draft), CultureInfo.InvariantCulture);
         }
 
+        // A zero here means the flag was omitted. Compare thread counts only when both are explicit.
         if (parallel > 0 && concurrent > parallel)
         {
             error = "Concurrent GC threads cannot exceed parallel GC threads.";

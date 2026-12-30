@@ -34,6 +34,7 @@ internal partial class GuiTests
         {
             var label = (TextBlock)gui.w.FindName(style + "Version");
             var side = (Border)gui.w.FindName("Sidebar");
+            // Use the compiled product version as the reference. Preview builds wrap the author below the version.
             string version = System.Diagnostics.FileVersionInfo.GetVersionInfo(typeof(Mikohime).Assembly.Location).ProductVersion;
             Assert(label.Text.Replace("\n", " - ") == "GUI v" + version + " - Gaius Cassius" && label.ActualWidth > 0 &&
                 label.TranslatePoint(new Point(label.ActualWidth, 0), side).X <= side.ActualWidth,

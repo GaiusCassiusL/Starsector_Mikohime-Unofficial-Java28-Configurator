@@ -23,6 +23,7 @@ internal partial class Mikohime
         Show(PerfPage);
     }
 
+    // Keep the comparison while navigating tabs, then clear its baseline when the game changes.
     void CheckProfileContext()
     {
         string context = game ?? "";
@@ -103,6 +104,7 @@ internal partial class Mikohime
                 try
                 {
                     var row = await Task.Run(() => PerfProbe.AnalyzeLoading(java, path, stop));
+                    // Count a session once, even if the selection includes copies of the same recording.
                     if (!keys.Add(row.Get("key")))
                         continue;
                     if (row.Get("collector") != "")

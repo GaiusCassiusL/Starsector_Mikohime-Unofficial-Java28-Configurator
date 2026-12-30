@@ -26,6 +26,7 @@ class Startup {
                 var controller=Activator.CreateInstance(ui,new object[]{Path.Combine(game,"test-preferences")});
                 long shell=sw.ElapsedMilliseconds;
                 var read=ui.GetMethod("ReadGame",BindingFlags.NonPublic|BindingFlags.Instance);
+                // The first total includes window construction. Later totals reuse the process and measure a rescan.
                 for(int i=0;i<3;i++){
                     if(i>0)sw.Restart();
                     long start=sw.ElapsedMilliseconds;

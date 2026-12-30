@@ -51,6 +51,7 @@ internal static class PerfProbe
     {
         internal string Diagnostic;
         internal double Rate, P99, Worst, Pause;
+        // Optional counters use NaN so the table can distinguish an unavailable event from a measured zero.
         internal double P999 = Double.NaN, Allocation = Double.NaN, PeakHeap = Double.NaN, Compilation = Double.NaN,
             PauseTotal = Double.NaN, Cycles = Double.NaN;
     }
@@ -69,6 +70,8 @@ internal static class PerfProbe
         // Only full sets of one or three runs have a score.
         internal double Median(Func<Sample, double> metric)
         {
+            // Each metric has its own median. A missing pause sample cannot be replaced
+            // with a zero or borrowed from another pass.
             var values = Runs.Select(metric).OrderBy(n => n).ToArray();
             return values.Any(Double.IsNaN) ? Double.NaN : values[values.Length / 2];
         }
@@ -653,6 +656,8 @@ internal partial class Mikohime
                         "\nTest " + (index + 1) + " of " + (rows.Count * passes) + "    •    Warming up and measuring";
                     string collector = cpu || ComparingFlags ? ActiveCollector : row.Key;
                     bool low = (cpu ? row.Key : Tx("LOW_CORE")) == "1";
+                    // Freeze the effective overrides on the first pass so every sample in a row
+                    // measures the same configuration.
                     if (row.MeasuredFlags == null)
                     {
                         row.MeasuredFlags = ComparingFlags ? row.Key : ProfileOverrides(collector, low, out error);

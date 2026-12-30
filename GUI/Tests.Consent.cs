@@ -12,6 +12,7 @@ internal partial class GuiTests
         var profile = Directory.CreateDirectory(Path.Combine(output, "Profile " + Guid.NewGuid().ToString("N"))).FullName;
         var gui = new Mikohime(profile);
         var preference = Path.Combine(profile, @"Mikohime\internet-access.txt");
+        // Count requests at the release client. Offline controls can look disabled even if a background lookup runs.
         int calls = 0;
         gui.releases.Read = url =>
         {

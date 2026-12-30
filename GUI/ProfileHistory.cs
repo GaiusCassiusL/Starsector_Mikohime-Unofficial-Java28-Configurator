@@ -58,6 +58,7 @@ internal static class ProfileHistory
         return n == 0 ? Double.NaN : values[(n - 1) / 2] / 2 + values[n / 2] / 2;
     }
 
+    // Keep incomplete or noisy sessions in history so the player can see why they were excluded.
     internal static string Exclusion(Fields row, double limit)
     {
         if (row.Get("reachedTitle") != "true" || Double.IsNaN(Value(row, "total")))
@@ -196,6 +197,7 @@ internal static class ProfileHistory
     {
         string file = Location(root);
         Directory.CreateDirectory(Path.GetDirectoryName(file));
+        // Lock the entire read, merge and write. Two windows can finish profiling at the same time.
         using (var guard = new FileStream(LocalChoice.LocalFile(root, "load-history.lock"), FileMode.OpenOrCreate, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose))
         {
             Write(file, Unique(Read(file).Concat(incoming)));

@@ -16,6 +16,7 @@ $package=$app.GetType('Package')
 $changes=$package.GetMethod('Changes')
 $run=$app.GetType('Engine').GetMethod('Run')
 $read=$app.GetType('SavedConfig').GetMethod('Read')
+# Provision the fixture outside the timed process. Otherwise a first scan also measures installation.
 if($Initialize){
     $list=$changes.Invoke($null,@($game))
     $null=$package.GetMethod('Install').Invoke($null,@($game,$list))

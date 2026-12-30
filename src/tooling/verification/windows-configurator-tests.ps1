@@ -185,6 +185,7 @@ try {
         $rendered = Join-Path $work "java-$major.rendered.args"
         $env:JVM_PROFILE_PATH = Join-Path $profiles "java-$major.args"
         $env:JVM_PROFILE_OUTPUT = $rendered
+        # Render each preset independently to catch compiler directives returning through a shared template.
         Invoke-Helper RenderProfile | Out-Null
         $text = [IO.File]::ReadAllText($rendered)
         Assert-True ($text -notmatch '(?m)^-XX:.*(Compiler|Tiered|CodeCache)') "Java $major profile uses JVM compiler defaults"

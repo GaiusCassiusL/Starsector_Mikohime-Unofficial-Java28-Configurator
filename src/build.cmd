@@ -2,6 +2,7 @@
 setlocal
 cd /d "%~dp0"
 
+rem The build JDK compiles the libraries. Players choose the game runtime separately.
 if exist ".jdk\21\bin\javac.exe" (
   set "JAVA_HOME=%CD%\.jdk\21"
 )

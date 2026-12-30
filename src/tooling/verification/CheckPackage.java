@@ -71,6 +71,8 @@ class CheckPackage {
             if(!launcher.toFile().setExecutable(true)) throw new IllegalStateException("chmod");
             new JarOutputStream(Files.newOutputStream(game.resolve("fs.common_obf.jar"))).close();
         }
+        // Compile the copy that actually shipped. Both platforms consume the same fixture
+        // as the native GUI scan, even though this test never starts the GUI.
         var heapTests=Files.createDirectory(game.resolve("heap-tests"));
         if(javax.tools.ToolProvider.getSystemJavaCompiler().run(null,null,null,"-d",heapTests.toString(),
                 game.resolve("mikohime/configurator/shared/java28/Heap.java").toString(),

@@ -141,6 +141,8 @@ internal sealed class BackupHistory
         }).Select(d => d.Name).OrderByDescending(n => n, StringComparer.Ordinal).ToArray();
     }
 
+    // Migration and retention use the same checks for recognized backup folders.
+    // A name that merely resembles a backup does not establish ownership.
     static void Rotate(string root, string kind, bool migrate, string saved)
     {
         var folder = Folder(root, kind);

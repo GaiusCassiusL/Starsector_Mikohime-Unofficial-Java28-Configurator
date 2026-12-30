@@ -135,6 +135,7 @@ internal partial class GuiTests
 
     static async Task TestRendererNotice(Mikohime gui, Panel area)
     {
+        // The unqualified 1.0.10 build needs the handoff notice. A fork build can share its numeric version.
         const string action = "Download_FastRendering";
         Assert(Mikohime.SwitchesRendererSource(action, "v1.0.10") && Mikohime.SwitchesRendererSource(action, "1.0.10"), "legacy renderer detected");
         Assert(new[] { "", "1.0.9", "1.0.10-cyrrp-rc1", "v1.1.0", "1.0.100" }.All(v => !Mikohime.SwitchesRendererSource(action, v)) &&

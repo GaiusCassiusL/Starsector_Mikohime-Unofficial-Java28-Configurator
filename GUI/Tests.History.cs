@@ -275,6 +275,8 @@ internal partial class GuiTests
             Assert(Directory.Exists(dir), "recent lock without a PID retained");
         }
 
+        // Run this case separately from other configurator processes. The legacy recovery check
+        // consults running command shells because older locks have no recorded owner PID.
         Directory.SetLastWriteTimeUtc(dir, DateTime.UtcNow.AddMinutes(-5));
         Assert(Recovery.Needed(root), "old PID-less lock offers recovery");
         Recovery.Run(root);

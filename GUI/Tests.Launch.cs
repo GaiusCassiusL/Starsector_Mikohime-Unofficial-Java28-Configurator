@@ -10,6 +10,8 @@ internal partial class GuiTests
 {
     static async Task DuringModBuild(string runtime, Func<Task> run)
     {
+        // Deliberately use the game JVM and mention Starsector in an unrelated property.
+        // Only the launch target distinguishes this process from the game.
         var info = new System.Diagnostics.ProcessStartInfo(Path.Combine(runtime, "bin", "java.exe"),
             "-Dproject=Starsector -classpath . ModBuild")
         {

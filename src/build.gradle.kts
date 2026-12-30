@@ -10,6 +10,8 @@ plugins { base }
 
 version = "1.1.0"
 
+// This JAR ships in the repository, outside Gradle dependency resolution. Check it
+// before either distribution stages the Java 28 logging files.
 val verifyDisruptor28 = tasks.register("verifyDisruptor28") {
     val jar = file("../configurator/shared/java28/disruptor-3.4.4.jar")
     inputs.file(jar)
@@ -323,6 +325,8 @@ val writeArtifactReport by tasks.registering {
 
 
 // Hash the actual release artifacts, including the generated agent and overlay.
+// Hash the final runtime JARs so the launchers can detect a partial installation.
+// The release archive checksum covers a different boundary.
 val java28Checksums = tasks.register("java28Checksums") {
     dependsOn(":tooling:verification:logging28", ":tooling:verification:diagnostics28", verifyDisruptor28)
     val jars = listOf("logging.jar","diagnostics.jar").map { layout.buildDirectory.file("java28/$it").get().asFile } +

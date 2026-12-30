@@ -55,6 +55,7 @@ function Get-ProfileKey {
         $key
     }finally{Pop-Location}
 }
+# Start with a launcher that names the previous folder. The new folder must yield a stable cache key.
 '"-javaagent:../mods/AFAP-0.4.1/agent/AFAPAgent.jar"' |Set-Content Miko_Simple.txt
 Generate auto
 if(!(Select-String -SimpleMatch 'AFAP-0.4.2/agent/AFAPAgent.jar' Miko_Simple.txt)){throw 'Stale path'}

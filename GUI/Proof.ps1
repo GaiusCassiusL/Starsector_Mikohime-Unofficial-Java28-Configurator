@@ -51,6 +51,7 @@ try {
         }
         $pending=@($files|ForEach-Object {Get-SettingsHash $_})
         if($pending -contains '-'){throw 'One or more generated files are missing.'}
+        # Bind approval to both sets of bytes. The draft and the files it would replace can change independently.
         $digest=($pending+$prior) -join '.'
         if($env:GUI_ACTION -ne 'apply'){"@PROOF|$digest";return}
         if($digest -cne $env:GUI_PROOF){throw 'The settings files changed since review. Please review again before applying.'}

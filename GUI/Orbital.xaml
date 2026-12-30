@@ -87,6 +87,7 @@
     </ControlTemplate.Triggers>
    </ControlTemplate></Setter.Value></Setter>
   </Style>
+  <!-- Match Classic's horizontal track and page commands so long JVM flags remain reachable after a theme change. -->
   <Style TargetType="ScrollBar">
    <Setter Property="Width" Value="11"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">

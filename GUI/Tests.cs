@@ -58,6 +58,7 @@ internal partial class GuiTests
             ?? Directory.GetFiles(releases, "fast_rendering_v*.zip").Single();
     }
 
+    // These fixtures model archive identity and class headers only. The scanner must never load their classes.
     static void FixtureJar(string path, string version, string agent)
     {
         using (var zip = System.IO.Compression.ZipFile.Open(path, System.IO.Compression.ZipArchiveMode.Create))

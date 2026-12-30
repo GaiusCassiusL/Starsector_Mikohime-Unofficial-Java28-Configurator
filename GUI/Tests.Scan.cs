@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 
 internal partial class GuiTests
 {
+    // Use the same inputs as the Java helper, including the exact boundary for low available RAM.
     static void TestHeapPolicy()
     {
         using (var reader = new StreamReader(typeof(GuiTests).Assembly.GetManifestResourceStream("HeapCases")))

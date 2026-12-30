@@ -103,6 +103,8 @@ internal partial class Mikohime
         Btn(row, "Prepatcher settings", () => Show(PrepatcherPage));
         DdsCreatorControls(box, row);
         box = Card("FR Resource Cache");
+        // A damaged JAR needs a repair check against the scanned file. Treating it as
+        // missing would risk replacing a different file that appeared after the scan.
         bool cacheInstalled = scan.Yes("ResourceCacheAvailable");
         bool broken = !cacheInstalled && scan.Yes("ResourceCacheFilesPresent");
         string repair = scan.Get("ResourceCacheRepair");

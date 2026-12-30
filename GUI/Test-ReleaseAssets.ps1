@@ -32,6 +32,7 @@ try{
     $script:response=@{tag_name='v0.5.1';draft=$false;prerelease=$false}
     $windows=Asset 'AFAP-0.5.1-Windows.zip'
     $linux=Asset 'AFAP-0.5.1-Linux.zip'
+    # Put Linux first to catch code that picks the first ZIP instead of matching the Windows asset.
     $script:response.assets=@($linux,$windows)
     $release=Get-StableRelease $spec
     Check-Result ($release.Url -ceq $windows.browser_download_url -and $release.Size -eq 1053373 -and

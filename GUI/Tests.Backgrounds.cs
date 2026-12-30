@@ -25,6 +25,7 @@ internal partial class GuiTests
     static async Task TestInstalledArtwork(Mikohime gui)
     {
         string current = Path.Combine(root, "mikohime", "launcher_bg.jpg");
+        // Compare the actual bytes after reopening. A matching filename would miss an overwritten custom image.
         var before = File.ReadAllBytes(current);
         await gui.LoadGame(root, "");
         TestArtworkPicker(gui);

@@ -109,6 +109,7 @@ internal partial class GuiTests
     static void TestFlagScrolling(Mikohime gui, Panel area, string shot)
     {
         var editor = Children<TextBox>(area).Single(c => AutomationProperties.GetName(c) == "Custom JVM flags");
+        // Force overflow in both directions. A short example can pass even when the horizontal track is vertical.
         editor.Text = recordingFlag + "\r\n" + String.Join("\r\n", Enumerable.Range(1, 16).Select(i => "# " + i));
         ((ScrollViewer)gui.w.FindName("Scroll")).ScrollToBottom();
         Shot(gui, shot, 754, 493);

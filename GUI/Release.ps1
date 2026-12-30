@@ -60,6 +60,7 @@ function Get-StableRelease($spec,[string]$tagVersion=''){
     if([long]$files[0].size -le 0 -or [long]$files[0].size -gt $spec.Limit){throw "Invalid archive size for $name."}
     if($files[0].digest -notmatch '^sha256:[a-f0-9]{64}$'){throw "GitHub did not provide a valid SHA-256 digest for $name."}
     $hash=$files[0].digest.Substring(7)
+    # Metadata for a known tag must still match the digest shipped with this build.
     $pinned=if($version -eq $spec.Version){$spec.Hash}elseif($spec.PreviousHashes){$spec.PreviousHashes[$version]}
     if($pinned -and $hash -ne $pinned){throw 'The known release archive changed. Installation stopped.'}
     [pscustomobject]@{Version=$version;Url=$url;Hash=$hash;Size=[long]$files[0].size}

@@ -3,6 +3,8 @@ internal partial class Mikohime
     void Performance()
     {
         Header("Performance", "Tune CPU use and Java’s memory management.");
+        // The compatibility profile can use any supported runtime, including Java 28.
+        // Choose controls from the active profile rather than the version number alone.
         if (modern)
         {
             var box = Card("Garbage collector", "Shenandoah is the Java 28 default. If your runtime does not support it, choose G1.");

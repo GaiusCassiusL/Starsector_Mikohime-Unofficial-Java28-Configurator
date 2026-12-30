@@ -52,6 +52,8 @@ val runtime28 = tasks.register<JavaCompile>("compileRuntime28") {
     destinationDirectory.set(layout.buildDirectory.dir("runtime28"))
     options.release.set(21)
 }
+// Instrument the rebuilt LWJGL classes used by this distribution. Keep the overlay
+// in a separate output tree so the ordinary runtime remains uninstrumented.
 val overlay28 = tasks.register<JavaExec>("diagnosticOverlay") {
     val lwjgl = rootProject.layout.buildDirectory.file("staging/rebuilt/lwjgl.jar")
     val output = layout.buildDirectory.dir("overlay28")

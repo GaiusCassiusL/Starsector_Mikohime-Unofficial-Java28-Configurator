@@ -11,6 +11,7 @@ internal partial class Mikohime
     {
         Header("Launcher background", "Preview the artwork before applying your settings.");
         var choices = SavedConfig.Backgrounds(game).ToList();
+        // The empty artwork ID tells Apply to leave the existing image untouched.
         choices.Insert(0, new SavedConfig.Artwork(demo ? "default_bg.jpg" : "..\\launcher_bg.jpg", "Keep current background", ""));
         var box = Card("Artwork");
         int selected = choices.FindIndex(art => art.Id == Tx("BACKGROUND"));

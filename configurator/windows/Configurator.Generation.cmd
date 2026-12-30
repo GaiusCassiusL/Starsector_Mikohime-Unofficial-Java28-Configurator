@@ -8,6 +8,7 @@ REM Generation, transaction, installation, and runtime validation helpers.
 
 :BuildPendingFiles
 set "RuntimeChecked="
+rem Normalize once so the summary and the launcher describe the same effective options.
 call :NormalizeSelections
 if errorlevel 1 exit /b 1
 call :CleanupPendingFiles
@@ -116,6 +117,7 @@ call :ValidatePositiveInteger "!SelectedHeapMiB!"
 if errorlevel 1 exit /b 1
 if !SelectedHeapMiB! LSS 512 exit /b 1
 if !SelectedHeapMiB! GTR 1048576 exit /b 1
+rem The runtime version identifies Java. The profile selects the argument template and validation rules.
 rem @gui-replace SelectProfile
 set "JavaProfile=!JavaVersion!"
 rem @endgui
@@ -314,6 +316,7 @@ exit /b %errorlevel%
 
 rem @gui-replace LauncherWriters
 :WriteLauncherPending
+rem Relative Java paths are rooted at the game folder. The launcher runs one directory deeper.
 set "JavaHomeLaunch=..\!JavaPath!"
 if "!JavaPath:~1,1!"==":" set "JavaHomeLaunch=!JavaPath!"
 if "!JavaPath:~0,2!"=="\\" set "JavaHomeLaunch=!JavaPath!"
@@ -349,6 +352,7 @@ REM Validation and transactional commit
 REM ============================================================================
 
 :ValidateAllPendingFiles
+rem Validate the whole pending set before the first file can replace an active launcher.
 call :ValidatePendingFile "!SimpleOutputFile!"
 if errorlevel 1 exit /b 1
 call :ValidatePendingFile "!LauncherOutputFile!"
@@ -444,6 +448,7 @@ REM Installation and input validation
 REM ============================================================================
 
 :AcquireConfiguratorLock
+rem An owner may be starting up. Let the helper decide whether an existing lock can be reclaimed.
 rem @gui RespectGuiInstall
 if exist "!LockDirectory!\owner.pid" powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "!HelperScript!" -Action ClearStaleLock >nul
 if exist "!LockDirectory!\." goto :ConfiguratorLockExists

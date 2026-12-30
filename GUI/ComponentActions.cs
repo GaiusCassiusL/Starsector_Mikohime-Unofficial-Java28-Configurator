@@ -16,6 +16,8 @@ internal partial class Mikohime
             var bar = Find<ProgressBar>("Progress");
             var detail = Find<TextBlock>("BusyDetail");
             bool batch = cancelRemaining != null;
+            // Signal the active transfer and stop the queue separately. Killing the installer
+            // could interrupt a file replacement after its backup was taken.
             RoutedEventHandler stop = (s, e) =>
             {
                 if (batch)
@@ -109,6 +111,7 @@ internal partial class Mikohime
 
     internal async Task<string> RefreshInstalled(string action)
     {
+        // Remember the pre-install state before Refresh replaces the inventory.
         var component = ComponentFor(action);
         bool firstInstall = component != null && !component.Detected(scan);
         bool selectedAfap = Tx("AFAP") == "1";

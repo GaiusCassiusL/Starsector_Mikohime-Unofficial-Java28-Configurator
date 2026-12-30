@@ -60,6 +60,7 @@ public final class MikoPerf {
         Runtime runtime = Runtime.getRuntime();
         Counters.allocated();
         Counters.compilation();
+        // Warm up before taking counter baselines. The GUI uses MIKO_BEGIN to exclude startup pauses.
         long warmup = System.nanoTime();
         do { step(); } while (System.nanoTime() - warmup < 1_250_000_000L);
         long compiled = Counters.compilation(), allocated = Counters.allocated(), high = 0;

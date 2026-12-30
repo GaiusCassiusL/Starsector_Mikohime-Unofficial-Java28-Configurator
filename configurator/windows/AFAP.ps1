@@ -47,6 +47,7 @@ function Get-ZipVersion($zip){
     if($metadata.id -cne 'afap' -or $metadata.version -isnot [string] -or $metadata.version -notmatch $versionPattern){throw 'Invalid AFAP identity'}
     return $metadata.version
 }
+# Associate the agent digest with its version only after verifying the entire distribution ZIP.
 function Register-VerifiedZip($file,$releaseInfo){
     if((Get-Digest $file) -ne $releaseInfo.Hash){throw 'ZIP does not match the official AFAP release'}
     $zip=[IO.Compression.ZipFile]::OpenRead($file)
@@ -159,6 +160,7 @@ function Resolve-Choice {
     if(!$requested){$requested='auto'}
     if($requested -notin '0','1','auto'){return 'Error|Invalid MIKO_AFAP. Use auto, 0 or 1.'}
     if($requested -eq '0'){return 'Off|Disabled'}
+    # An explicit request must report a missing agent. Automatic mode can continue without it.
     $skip=if($requested -eq '1'){'Error'}else{'Off'}
     if(!$items.Count){
         # @gui-replace InvalidAgentMessage
@@ -249,6 +251,7 @@ function Install-Afap([string]$file){
                     $path="$dest/$name"
                     if(Test-Path -LiteralPath $path){
                         Assert-Regular $path
+                        # Preserve the player's compression and cache choices when updating an existing agent.
                         if($name -eq 'afap.properties'){continue}
                         [IO.File]::Replace("$stage/$name",$path,"$backup/$name")
                     }else{[IO.File]::Move("$stage/$name",$path)}

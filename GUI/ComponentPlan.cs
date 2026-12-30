@@ -38,6 +38,8 @@ internal partial class Mikohime
             return data.Yes(Key + "Available");
         }
 
+        // Home must skip a partial install even when the launcher cannot use it.
+        // Only a genuinely empty destination qualifies for a missing-only install.
         internal bool Present(Snapshot data)
         {
             return Detected(data) || data.Yes(Key + "FilesPresent") ||
@@ -45,6 +47,7 @@ internal partial class Mikohime
                 (Key == "AFAP" && data.Number("InvalidAfap") > 0);
         }
 
+        // An update is tied to one source version. Leave ambiguous folders for manual review.
         internal string LocalVersion(Snapshot data)
         {
             if (!Detected(data))

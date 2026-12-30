@@ -82,6 +82,7 @@ internal static class Recovery
             {
                 if (File.Exists(Path.Combine(dir, "owner.pid")))
                     throw new IOException("The setup lock changed. Retry.");
+                // A legacy lock has no PID to check again. Preserve it for inspection outside the active lock path.
                 Directory.Move(dir, Path.Combine(root, ".miko-abandoned-" + Guid.NewGuid().ToString("N")));
             }
             else if (stale > 0)

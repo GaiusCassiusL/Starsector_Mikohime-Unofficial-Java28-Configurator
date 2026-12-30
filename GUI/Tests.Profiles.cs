@@ -9,6 +9,7 @@ internal partial class GuiTests
 {
     static async Task TestProfiles(string session)
     {
+        // Keep history in a fresh profile. An imported recording must be deduplicated against this run alone.
         var prefs = Path.Combine(output, "Profile " + Guid.NewGuid().ToString("N"));
         string game = Path.Combine(output, "Perf Test");
         string dir = Path.Combine(game, "starsector-core", session);

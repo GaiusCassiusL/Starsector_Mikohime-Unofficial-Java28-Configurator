@@ -47,6 +47,8 @@ if($app.GetName().Name -ne 'Mikohime' -or $header[1] -cne $label -or
    (Select-String -LiteralPath $guide -Pattern 'Mikohime-.*-Test\\' -Quiet)){
     throw 'The player guide and release executable must identify the same GUI build.'
 }
+# Verify the release image against its own build outputs. The isolated harness
+# has a separate copy of the Java tools and can produce different ZIP timestamps.
 $resources=@{Shell='Shell.xaml';Classic='Classic.xaml';Orbital='Orbital.xaml';Orbit='Orbit.png';Fox='Fox.png'
     MikoProbes='obj\MikoProbes.jar';PrepatcherHelp='PrepatcherHelp.txt';JvmFlags='JvmFlags.psv'}
 foreach($key in $resources.Keys){

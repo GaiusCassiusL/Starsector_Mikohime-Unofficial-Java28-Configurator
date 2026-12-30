@@ -131,6 +131,7 @@ internal partial class GuiTests
                 "Downloads"
             }
         };
+        // Both entry points must resolve the tool against the same selected mod folder.
         foreach (var page in pages)
         {
             gui.Show(page.Key);

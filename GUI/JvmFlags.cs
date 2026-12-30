@@ -42,6 +42,7 @@ internal partial class Mikohime
 
     void RestoreJvmFlags(SavedConfig saved)
     {
+        // Only parse VM arguments. Tokens after the launcher class belong to Starsector.
         var args = saved.Options.TakeWhile(s => s != "com.fs.starfarer.StarfarerLauncher").ToArray();
         foreach (var option in jvmFlags)
         {

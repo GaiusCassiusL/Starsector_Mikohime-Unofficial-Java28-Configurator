@@ -6,6 +6,8 @@ $jar=(Resolve-Path "$lab\src\build\dist\windows\mikohime\configurator\shared\jav
 $area=(New-Item -ItemType Directory -Path "$lab\build\phase-test" -Force).FullName
 Push-Location $area
 try {
+    # The overlay reads these API names through reflection. Changing a stub name can silently
+    # test the missing-API fallback instead of the intended transition.
     @'
 package org.lwjgl.opengl;
 public class Display {

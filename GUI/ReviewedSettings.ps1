@@ -36,6 +36,8 @@ function Install-ReviewedSettings {
     $written=0
     $null=[IO.Directory]::CreateDirectory($journal)
     try{
+        # Check and back up the full set before publishing the journal. A conflict at this
+        # stage is still safe to report without rolling back any live file.
         $rows=for($i=0;$i -lt $pending.Count;$i++){
             $dest=Join-Path $PWD $targets[$i]
             $old=$proof[$order[$i]+$pending.Count]

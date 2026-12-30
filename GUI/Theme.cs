@@ -46,6 +46,7 @@ internal partial class Mikohime
 
     void ApplyTheme(bool useClassic)
     {
+        // Cache dictionaries per window. Controls with dynamic resources follow the new dictionary in place.
         if (useClassic && classicStyles == null)
             classicStyles = Styles("Classic");
         if (!useClassic && orbitalStyles == null)

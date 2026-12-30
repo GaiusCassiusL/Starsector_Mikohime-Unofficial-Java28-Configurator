@@ -29,6 +29,7 @@ internal partial class Mikohime
             Margin = new Thickness(0, 14, 0, 0),
             HorizontalAlignment = HorizontalAlignment.Right
         };
+        // Dock the close button first so a long report scrolls in the remaining space.
         DockPanel.SetDock(close, Dock.Bottom);
         panel.Children.Add(close);
         dialog.Resources = w.Resources;

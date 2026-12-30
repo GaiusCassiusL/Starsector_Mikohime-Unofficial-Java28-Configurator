@@ -246,6 +246,7 @@ internal partial class Mikohime
             var item = change.Component;
             if (cancelled)
                 break;
+            // A player can start the game between downloads. Leave completed installs in place.
             if (game != selectedRoot || await Task.Run(() => GameActivity.IsRunning(selectedRoot)))
             {
                 problems.Add("Starsector started. Close it before installing the remaining components.");
@@ -292,6 +293,7 @@ internal partial class Mikohime
             problems.Add("Rescan before applying settings.\n" + ex.GetBaseException().Message);
         }
 
+        // A successful installer exit alone cannot confirm which version the game will see.
         if (scanned)
         {
             foreach (var item in installed.Where(change => !change.Verified(scan)).ToArray())

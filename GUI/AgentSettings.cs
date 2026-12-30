@@ -47,6 +47,7 @@ internal static class AgentSettings
         {
             if (Directory.Exists(Path.Combine(root, ".configure_me.lock")) || Directory.Exists(Path.Combine(root, ".miko-recovery")))
                 throw new IOException("Finish the other Mikohime operation before saving.");
+            // Missing and empty are distinct revisions. A newly created file counts as an outside edit.
             Action check = () =>
             {
                 var bytes = Read(root, path, true);

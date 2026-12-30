@@ -29,6 +29,7 @@ function Expand-GuiSource {
 function Write-GuiScripts {
     param([string]$Package, [string]$Windows, [string]$Renderer)
 
+    # Share one block table across all scripts. Consuming an entry twice is an error even across files.
     $blocks = Get-GuiBlocks $Renderer
     $paths = @("$Package\Configure_Me.cmd", "$Windows\Configurator.Environment.cmd",
         "$Windows\Configurator.Generation.cmd", "$Windows\AFAP.ps1", "$Windows\Configurator.Helpers.ps1")

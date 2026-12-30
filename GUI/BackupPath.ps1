@@ -8,6 +8,7 @@ function Get-MikoBackupPath([string]$Root,[ValidateSet('Settings','Components')]
         throw 'Invalid backup name.'
     }
     $path=$Root
+    # Check every existing ancestor. A normal-looking destination can sit under a linked parent.
     foreach($part in 'mikohime','backups',$Category,$name){
         $path=[IO.Path]::Combine($path,$part)
         try{$attrs=[IO.File]::GetAttributes($path)}

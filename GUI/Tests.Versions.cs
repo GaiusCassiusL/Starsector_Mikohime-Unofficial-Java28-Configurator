@@ -38,6 +38,7 @@ internal partial class GuiTests
         };
         gui.Show(7);
         Assert(urls.Distinct().Count() == 5 && urls.Any(u => u.Contains("/cyrrp/AFAP/")), "five distinct endpoints, including AFAP");
+        // The lookup and the browser link must point to the same maintainer.
         Assert(urls.Contains("https://api.github.com/repos/cyrrp/starsector-render/releases/latest") &&
             Package.Settings()["FastRenderingReleasesUrl"] == "https://github.com/cyrrp/starsector-render/releases/latest" &&
             ReleaseChecks.Compare("v1.0.10", "1.1.1") == "Update", "Fast Rendering checks and links follow cyrrp releases");

@@ -15,6 +15,7 @@ function Assert-State($ok,$message){
     if(!$ok){throw "FAIL $message"}
     Write-Output "PASS $message"
 }
+# Exercise the packaged scripts in the Windows PowerShell host used by the launcher.
 function Invoke-Fixture([string]$Script,[string]$Action='',[int]$Expected=0){
     $flags=@('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',"$fixture\$Script")
     if($Action){$flags+=@('-Action',$Action)}

@@ -76,6 +76,7 @@ set "Jdk28DownloadUrl=!Jdk28WindowsUrl!"
 set "Jdk28RuntimeVersion=!Jdk28Version:28+=28-beta+!"
 set "Jdk28Sha256=!Jdk28WindowsSha256!"
 
+rem The launcher changes into starsector-core before resolving these game paths.
 set "SavesPathArgument=-Dcom.fs.starfarer.settings.paths.saves=..\\saves"
 set "ScreenshotsPathArgument=-Dcom.fs.starfarer.settings.paths.screenshots=..\\screenshots"
 set "ModsPathArgument=-Dcom.fs.starfarer.settings.paths.mods=..\\mods"
@@ -257,6 +258,7 @@ goto :MainMenu
 
 
 :SetHeapRecommendation
+rem Reuse a recommendation when revisiting the menu. RefreshEnvironment invalidates this cache.
 set "HeapEvidence="
 if "!JavaVersion!"=="28" (
     if defined CachedHeapMiB if /I "!CachedHeapPath!"=="!JavaPath!" (
@@ -559,6 +561,7 @@ goto :ApplyReviewedConfiguration
 
 
 :ApplyReviewedConfiguration
+rem Regenerate the complete pending set from the reviewed selections before replacing any files.
 call "!GenerationModule!" BuildPendingFiles
 if errorlevel 1 goto :ConfigurationBuildFailed
 call "!GenerationModule!" CommitGeneratedFiles
@@ -646,6 +649,7 @@ if /I "!MIKO_BACKGROUND:~0,7!"=="custom:" (
 if defined MIKO_BACKGROUND if not defined BackgroundSource goto :NonInteractiveFailed
 call "!GenerationModule!" BuildPendingFiles
 if errorlevel 1 goto :NonInteractiveFailed
+rem The GUI needs the same generation path for Review and Apply. Only Apply reaches the commit.
 rem @gui ReviewBeforeCommit
 call "!GenerationModule!" CommitGeneratedFiles
 if errorlevel 1 goto :NonInteractiveFailed

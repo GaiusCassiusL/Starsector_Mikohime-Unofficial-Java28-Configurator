@@ -30,6 +30,7 @@ internal partial class Mikohime
             Text(af, "Installed    /    " + scan.Afap[0][1], 13, mint, false, 6);
         else if (scan.Afap.Count > 1)
             Text(af, "Multiple installations found. Choose one folder or select Off.", 13, amber, false, 6);
+        // The first two choices are policies. Only the remaining choices pin a specific enabled folder.
         var entries = scan.Afap.Where(x => x[3] == "true").ToList();
         Select(af, new[] { "Off", "Automatic" }.Concat(entries.Select(x => x[1] + "   /   " + x[2])).ToArray(),
             !canAfap || Tx("AFAP") == "0" ? 0 : Tx("AFAP") == "auto" ? 1 : 2 + entries.FindIndex(x => x[1] == Tx("AFAP_FOLDER")),

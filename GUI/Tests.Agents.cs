@@ -9,6 +9,7 @@ internal partial class GuiTests
     static async Task TestLocalAgents(Mikohime gui)
     {
         string folder = Path.GetFullPath(Path.Combine(output, "Agent Game"));
+        // This test can rewrite agent settings. Accept only the marked copy prepared under the test output folder.
         var marker = new FileInfo(Path.Combine(folder, "starsector.exe"));
         Assert(marker.Exists && marker.Length == 0 && marker.DirectoryName == folder &&
             (marker.Directory.Attributes & FileAttributes.ReparsePoint) == 0, "isolated local agent fixture");

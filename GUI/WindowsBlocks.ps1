@@ -1,5 +1,7 @@
 # Named extensions for the packaged GUI. Keep the standalone scripts runnable without these entries.
 function Get-GuiBlocks([string]$renderer) {
+    # Both menu and unattended generation must honor the same explicit folder choice.
+    # A missing choice must not silently redirect the launcher to a different agent.
     $selectPrepatcher = @'
     set "PatchPick=!PrepatcherCandidate[1]!"
     if defined GUI_PATCH (

@@ -7,6 +7,7 @@ goto :%ConfiguratorEnvironmentAction%
 REM Environment and component detection. Shared mutations must persist in the launcher.
 
 :RefreshEnvironment
+rem A new scan invalidates both the cached recommendation and the previous list of agent folders.
 if defined UpdateStatusFile del /Q "!UpdateStatusFile!" 2>nul
 set "AfapViewKey="
 set "CachedHeapPath="
@@ -170,6 +171,7 @@ set "PrepatcherStatus=Disabled"
 exit /b 0
 
 :AddPrepatcherCandidate
+rem A matching folder name alone is insufficient. Require the launcher agent before adding a choice.
 if not exist "mods\%~1\agent\StarsectorPrepatcherAgent.jar" exit /b 0
 for %%F in ("mods\%~1\agent\StarsectorPrepatcherAgent.jar") do if %%~zF LEQ 0 exit /b 0
 set "PrepatcherVersionStatus=%~2"

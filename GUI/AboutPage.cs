@@ -9,6 +9,7 @@ internal partial class Mikohime
         Card(GuiLabel, "Original Mikohime work by Yue (Himemiko). This community project is independent of Fractal Softworks.");
         var box = Card("Runtime and licensing", "The Java 28 preset uses experimental options and disables Java bytecode verification. Use trusted runtimes, mods and agents.");
         var row = Row(box);
+        // Read notices from this EXE so they match its bundled files even before a game is selected.
         foreach (string file in new[] { "LICENSE", "THIRD_PARTY_NOTICES.md", "CHANGELOG.md" })
             Btn(row, file == "LICENSE" ? "License" : file.StartsWith("THIRD") ? "Third-party notices" : "Changelog", () =>
             {

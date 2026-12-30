@@ -98,6 +98,7 @@ internal sealed class ReleaseChecks
         if (!Allowed)
             return Task.FromResult<string>(null);
         Entry entry;
+        // Home and Downloads share a pending lookup as well as the cached answer.
         if (byUrl.TryGetValue(endpoint, out entry) && (!entry.Version.IsCompleted || entry.Expires > DateTime.UtcNow))
             return entry.Version;
         entry = new Entry();
@@ -143,6 +144,7 @@ internal sealed class ReleaseChecks
             return "Unknown";
         if (local > remote)
             return "Newer than release";
+        // At the same numeric version a prerelease can upgrade to stable. Build metadata alone does not count.
         string suffix = m.Groups[3].Value;
         if (local < remote || (suffix != "" && !suffix.StartsWith("+")))
             return "Update";

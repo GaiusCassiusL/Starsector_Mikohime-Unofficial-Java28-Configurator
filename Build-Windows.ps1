@@ -56,6 +56,8 @@ try{
     & "$gui\Build.ps1" -Distribution $dist
     Set-Location -LiteralPath $PSScriptRoot
     & "$gui\Test-Package.ps1"
+    # Run the harness in its own copy. Compiling it beside the release EXE would replace
+    # the intermediate JAR and ZIP that the package verifier compares with the EXE.
     & "$gui\Test-Release.ps1" -Work $work -Reports $reports -Java17 $Java17
     & "$gui\Publish-Package.ps1" -Work $work -Distribution $dist -Destination "$build\release"
 }finally{

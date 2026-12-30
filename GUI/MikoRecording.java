@@ -27,6 +27,7 @@ public final class MikoRecording {
     private static Instant earlier(Instant a, Instant b) {
         return a == null || b.isBefore(a) ? b : a;
     }
+    // With fewer than 100 intervals the nearest-rank P99 is just the maximum.
     private static String p99(List<Long> intervals) {
         if (intervals.size() < 100) return "—";
         Collections.sort(intervals);
@@ -63,6 +64,7 @@ public final class MikoRecording {
                             if (cls.endsWith("TitleScreenState")) title = earlier(title,time);
                         }
                     }
+                    // General JFR files may lack Mikohime events. Use only frames that identify their phase.
                     case "mikohime.Frame" -> {
                         if (!e.hasField("phase")) continue;
                         String phase = e.getString("phase");

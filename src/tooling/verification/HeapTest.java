@@ -3,6 +3,8 @@ class HeapTest {
         if(!value) throw new AssertionError(what);
     }
     public static void main(String[] args) throws Exception {
+        // Read the expected values shared with Tests.Scan.cs. Computing them here with
+        // the production formula would hide drift between the Java and Windows implementations.
         var cases=java.nio.file.Files.readAllLines(java.nio.file.Path.of(args[0]));
         check(cases.size()>1,"heap policy cases loaded");
         for(String line:cases.subList(1,cases.size())) {

@@ -277,6 +277,8 @@ internal sealed class SavedConfig
                 throw new IOException("Miko_Simple.txt is unexpectedly large.");
             var bytes = File.ReadAllBytes(path);
             var text = Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF');
+            // Tokenize to restore managed options but keep the editable block as text.
+            // Rebuilding it from tokens would discard comments and original quoting.
             Options = Arguments(text);
             CustomFlags = CustomSection(text);
             Usable = Heap("-Xmx") != 0 || Has("com.fs.starfarer.StarfarerLauncher") || Heap("-Xms") != 0;
@@ -413,6 +415,7 @@ internal partial class Mikohime
         string custom = "";
         if (saved.Usable)
         {
+            // The saved runtime guides selection. Probing an external executable also requires local approval.
             input["GUI_MAJOR"] = saved.Major;
             if (Engine.JavaHome(saved.Runtime))
                 input["GUI_SELECTED"] = saved.Runtime;
@@ -497,6 +500,7 @@ internal partial class Mikohime
         int max = saved.Heap("-Xmx"), initial = saved.Heap("-Xms");
         if (max != 0)
         {
+            // A saved limit is an explicit choice even when it matches the current recommendation.
             Set("HEAP_MIB", max.ToString());
             manualHeap = true;
         }

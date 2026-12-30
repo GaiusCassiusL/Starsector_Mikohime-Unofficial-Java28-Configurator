@@ -45,6 +45,7 @@
       <TextBlock Name="LaunchHint" TextWrapping="Wrap" HorizontalAlignment="Center" TextAlignment="Center" FontSize="12" Foreground="{DynamicResource Faint}" Margin="0,6,0,0"/>
      </StackPanel>
     </StackPanel>
+    <!-- Only the navigation list scrolls here. The selected game and launch controls stay reachable. -->
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel Name="Nav"/></ScrollViewer>
    </DockPanel>
   </Border>
@@ -104,6 +105,7 @@
       </StackPanel>
      </DockPanel>
     </Border>
+    <!-- Pages own horizontal scrolling for wide editors. The shared viewer handles vertical movement. -->
     <ScrollViewer Name="Scroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="29,0,27,8">
      <StackPanel Name="Page"/>
     </ScrollViewer>

@@ -83,6 +83,7 @@ class SampleSession {
 '@ | Set-Content -LiteralPath "$game\SampleSession.java" -Encoding ascii
 & "$jdk\bin\javac.exe" -d $core "$game\SampleSession.java" "$game\ExamplePlugin.java"
 if($LASTEXITCODE){throw 'Cannot build test event source'}
+# Keep complete, partial and corrupt recordings together so discovery and per-file errors are exercised.
 $session=New-Item -ItemType Directory -Path (Join-Path $core ('session-'+[guid]::NewGuid().ToString('N')))
 Push-Location $session.FullName
 try{

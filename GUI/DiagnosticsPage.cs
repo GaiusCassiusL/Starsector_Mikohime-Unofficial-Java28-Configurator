@@ -45,6 +45,7 @@ internal partial class Mikohime
             Multiselect = multiple,
             Filter = "Java Flight Recorder (*.jfr)|*.jfr"
         };
+        // Start in the usual output folder but allow recordings from any local session.
         if (!demo)
             pick.InitialDirectory = Path.Combine(game, "starsector-core");
         return pick;
