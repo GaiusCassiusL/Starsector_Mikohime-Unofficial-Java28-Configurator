@@ -28,6 +28,7 @@ internal partial class Mikohime {
             try{
                 return await RunSetup(game,action,values,line=>{
                     var part=line.Split('|');
+                    if(part.Length<2)return;
                     if(part[1]=="done"){
                         if(!batch)cancel.Visibility=Visibility.Collapsed;
                         bar.IsIndeterminate=true;
@@ -47,13 +48,11 @@ internal partial class Mikohime {
     async void Tool(string action,string question,Fields fields=null){
         if(demo||(!Online&&Engine.NeedsInternet(action)))return;
         bool write=question!="";
-        bool switchSource=hasFR&&SwitchesRendererSource(action,scan.Get("FastRenderingVersion"));
-        if((write||switchSource)&&!ConfirmDownload("Component manager",question,switchSource))return;
-        if(fields==null)fields=new Fields();
-        if(switchSource)fields["GUI_FR_SWITCH"]="1";
+        var request=new ComponentRequest(action,fields,hasFR?scan.Get("FastRenderingVersion"):"");
+        if((write||request.ChangesSource)&&!ConfirmRequests("Component manager",question,ConfirmDownload,request))return;
         await Work(write?"Updating components":"Checking components",write?"Downloading if required, verifying files and refreshing your installation. This may take a few minutes.":"Reading component information. Please keep this window open.",async()=>{
-            string result=await RunComponent(action,fields);
-            if(action=="Options_AFAP")afapEdits.Remove(AfapKey(fields.Get("GUI_FOLDER")));
+            string result=await RunComponent(request.Action,request.Options);
+            if(action=="Options_AFAP")afapEdits.Remove(AfapKey(request.Options.Get("GUI_FOLDER")));
             result=Regex.Replace(result,@"(?m)^Skipped GetSystemInfo.*\n?","").Trim();
             if(write){
                 string hint;
@@ -69,17 +68,18 @@ internal partial class Mikohime {
         });
     }
     internal async Task<string> RefreshInstalled(string action){
-        bool existingFR=hasFR,existingPatch=scan.Patch.Count>0;
+        var component=ComponentFor(action);
+        bool firstInstall=component!=null&&!component.Detected(scan);
         bool selectedAfap=Tx("AFAP")=="1";
         RefreshAfterInstall(action);
         await Refresh();
         if(selectedAfap&&Tx("AFAP")=="0")return afapNotice+" Review and apply to update your launcher.";
         if(action.EndsWith("_FastRendering")){
             if(!hasFR||scan.Get("FastRenderingAgent")!="-javaagent:fr.jar")throw new IOException("Modern Fast Rendering was not detected.");
-            if(!existingFR)Set("FAST_RENDERING","1");
+            if(firstInstall)EnableNewComponent(component.Key);
         }else if(action.EndsWith("_Prepatcher")){
             if(scan.Patch.Count!=1)throw new IOException("Expected one compatible Prepatcher installation.");
-            if(!existingPatch){Set("PREPATCHER","1");draft["GUI_PATCH"]=scan.Patch[0][1];}
+            if(firstInstall)EnableNewComponent(component.Key);
         }else if(action.EndsWith("_VramOptimizer")){
             if(!scan.Yes("VramOptimizerAvailable"))throw new IOException("VRAM Optimizer was not detected.");
             return "Select Open DDSCreator in Mods & agents or Downloads and choose ProcessMods to generate textures. Enable VRAM Optimizer in the Starsector launcher.";

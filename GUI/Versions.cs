@@ -153,8 +153,7 @@ internal partial class Mikohime {
     }
     void RefreshVersions(){releases.Clear();Show(7,true);}
     void RefreshAfterInstall(string action){
-        foreach(string key in new[]{"FastRendering","Prepatcher","VramOptimizer","AFAP"})
-            if(action=="Download_"+key || action=="Import_"+key)releases.Forget(Endpoint(key));
-        if(action=="cache")releases.Forget(Endpoint("ResourceCache"));
+        var component=ComponentFor(action);
+        if(component!=null)releases.Forget(Endpoint(component.Key));
     }
 }

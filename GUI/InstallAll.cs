@@ -8,63 +8,33 @@ using System.Windows.Controls;
 using System.Windows.Media;
 
 internal partial class Mikohime {
-    sealed class HomeComponent {
-        internal readonly string Key,Name,Action,JavaFolder;
-        internal bool IsJava {get{return JavaFolder!=null;}}
-        internal HomeComponent(string key,string name,string javaFolder=null){
-            Key=key;Name=name;JavaFolder=javaFolder;
-            Action=IsJava?"jdk28":key=="ResourceCache"?"cache":"Download_"+key;
-        }
-        internal bool Detected(Snapshot data){
-            if(IsJava)return data.Java.Any(j=>j[1].Equals(JavaFolder,StringComparison.OrdinalIgnoreCase)&&j[2]=="28");
-            if(Key=="Prepatcher")return data.Patch.Count>0;
-            if(Key=="AFAP")return data.Afap.Count>0;
-            return data.Yes(Key+"Available");
-        }
-        internal bool Present(Snapshot data){
-            return Detected(data)||data.Yes(Key+"FilesPresent")||
-                (Key=="Prepatcher"&&data.Number("IncompatiblePrepatcherCount")>0)||
-                (Key=="AFAP"&&data.Number("InvalidAfap")>0);
-        }
-        internal string LocalVersion(Snapshot data){
-            if(!Detected(data))return "";
-            if(Key=="VramOptimizer"&&data.Number("VramOptimizerCandidates")>1)return "";
-            string value;
-            if(Key=="AFAP"){
-                if(data.Afap.Count!=1||data.Number("InvalidAfap")>0)return "";
-                value=data.Afap[0][2];
-            }else if(Key=="Prepatcher"){
-                if(data.Patch.Count!=1||data.Number("IncompatiblePrepatcherCount")>0)return "";
-                value=data.Patch[0][2];
-            }else value=data.Get(Key+"Version");
-            return value.TrimStart('v','V');
-        }
-    }
-    static readonly HomeComponent[] optionalMods={
-        new HomeComponent("FastRendering","Fast Rendering"),
-        new HomeComponent("ResourceCache","FR Resource Cache"),
-        new HomeComponent("AFAP","AFAP startup cache"),
-        new HomeComponent("Prepatcher","Starsector Prepatcher"),
-        new HomeComponent("VramOptimizer","VRAM Optimizer")
-    };
     // Inspect every detected runtime, even if a saved launcher selects Java 17.
     internal static bool OnlyBundledJava17(Snapshot data){
         return data.Java.Count==1&&data.Java[0][1].Equals("jre",StringComparison.OrdinalIgnoreCase)&&data.Java[0][2]=="17";
     }
-    IEnumerable<HomeComponent> HomeItems(Snapshot data){
+    IEnumerable<ComponentDefinition> HomeItems(Snapshot data){
         if(OnlyBundledJava17(data))
-            yield return new HomeComponent("Jdk28","Java "+meta["Jdk28Version"],meta["Jdk28Folder"]);
+            yield return new ComponentDefinition("Jdk28","Java "+meta["Jdk28Version"],meta["Jdk28Folder"]);
         foreach(var item in optionalMods)yield return item;
     }
     sealed class ComponentStatus {
-        internal HomeComponent Component;
+        internal ComponentDefinition Component;
         internal string Status,Local,Latest;
+        internal ComponentRequest Request(){
+            if(Status=="Missing")return new ComponentRequest(Component.Action,new Fields{{"GUI_MISSING_ONLY","1"}},"");
+            if(Status!="Update")throw new InvalidOperationException("Only missing components and available updates may be installed.");
+            return new ComponentRequest(Component.Action,new Fields{{"GUI_UPDATE_FROM",Local},{"GUI_UPDATE_TO",Latest}},Local);
+        }
+
+        internal bool Verified(Snapshot inventory){
+            return Component.Detected(inventory) && (Status!="Update" || Component.LocalVersion(inventory)==Latest);
+        }
         internal bool Actionable {get{return Status=="Missing"||Status=="Update";}}
         internal string Versions {get{return "v"+Local+"  →  v"+Latest;}}
         internal string Description {get{return Component.Name+(Status=="Update"?"    "+Versions:"");}}
     }
     internal Task homeReady=Task.FromResult(0);
-    async Task<ComponentStatus> CheckComponent(HomeComponent component,Snapshot data){
+    async Task<ComponentStatus> CheckComponent(ComponentDefinition component,Snapshot data){
         var result=new ComponentStatus{Component=component,Status="Missing"};
         // The Java download is pinned in java-versions.properties. No release lookup.
         if(component.IsJava){
@@ -172,8 +142,8 @@ internal partial class Mikohime {
         if(plan.Any(x=>x.Component.IsJava))
             prompt+="\n\nJava 28 will be installed beside the bundled Java 17 and selected in your draft. Review and apply settings to use it at launch.";
         prompt+="\n\nUpdates back up replaced files. Your saved launcher and enabled mod list stay unchanged.";
-        bool switchSource=plan.Any(x=>x.Status=="Update"&&SwitchesRendererSource(x.Component.Action,x.Local));
-        if(!confirm("Download and install all",prompt,switchSource)||!Online||selectedRoot!=game)return "";
+        var requests=plan.Select(change=>change.Request()).ToArray();
+        if(!ConfirmRequests("Download and install all",prompt,confirm,requests)||!Online)return "";
 
         var installed=new List<ComponentStatus>();
         var skipped=status.Where(x=>!x.Actionable).Select(x=>x.Component.Name).ToList();
@@ -185,13 +155,10 @@ internal partial class Mikohime {
             var item=change.Component;
             if(cancelled)break;
             if(game!=selectedRoot||await Task.Run(()=>GameActivity.IsRunning(selectedRoot))){problems.Add("Starsector started. Close it before installing the remaining components.");break;}
-            attempted++;
+            var request=requests[attempted++];
             InstallStep(attempted+" of "+plan.Count+"   /   "+item.Name,"Checking the official release and download size…");
             try{
-                var fields=change.Status=="Missing"?new Fields{{"GUI_MISSING_ONLY","1"}}:
-                    new Fields{{"GUI_UPDATE_FROM",change.Local},{"GUI_UPDATE_TO",change.Latest}};
-                if(switchSource&&item.Key=="FastRendering")fields["GUI_FR_SWITCH"]="1";
-                var result=await install(item.Action,fields,()=>cancelled=true);
+                var result=await install(request.Action,request.Options,()=>cancelled=true);
                 if(item.IsJava&&result.Split('\n').Any(line=>line.Trim()=="@JAVA_SKIPPED"))javaSkipped=true;
                 else if(result.Split('\n').Any(line=>line.Trim()=="@PRESENT"))skipped.Add(item.Name);
                 else{
@@ -212,18 +179,13 @@ internal partial class Mikohime {
             scanned=true;
         }catch(Exception ex){problems.Add("Rescan before applying settings.\n"+ex.GetBaseException().Message);}
         if(scanned){
-            foreach(var item in installed.Where(m=>!m.Component.Detected(scan)||(m.Status=="Update"&&m.Component.LocalVersion(scan)!=m.Latest)).ToArray()){
+            foreach(var item in installed.Where(change=>!change.Verified(scan)).ToArray()){
                 installed.Remove(item);
                 problems.Add(item.Description+" could not be confirmed after installation. Check Downloads.");
             }
-            var added=installed.Where(m=>m.Status=="Missing").Select(m=>m.Component).ToArray();
-            // Mirror individual installs. Existing choices, including disabled agents,
-            // never change simply because their files were found.
-            if(added.Any(m=>m.Key=="FastRendering"))Set("FAST_RENDERING","1");
-            if(added.Any(m=>m.Key=="ResourceCache")&&hasFR&&Tx("FAST_RENDERING")=="1")Set("RESOURCE_CACHE","1");
-            if(added.Any(m=>m.Key=="Prepatcher")&&scan.Patch.Count==1){
-                Set("PREPATCHER","1");draft["GUI_PATCH"]=scan.Patch[0][1];
-            }
+            // The plan puts Fast Rendering before its optional resource cache.
+            foreach(var change in installed.Where(change=>change.Status=="Missing"))
+                EnableNewComponent(change.Component.Key);
         }
         Show(0,true);
         var report=new List<string>();
