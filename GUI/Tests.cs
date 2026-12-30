@@ -200,7 +200,7 @@ internal class GuiTests {
         gui.Reset();gui.Show(0);await gui.homeReady;
         Shot(gui,"offline-home");
         Assert(!find("Download and install all").IsEnabled&&!find("Refresh").IsEnabled,"offline Home shows local information only");
-        string result=await gui.InstallComponents((a,b)=>{throw new Exception("Attempted batch");},gui.RunComponent);
+        string result=await gui.InstallComponents((a,b,switchSource)=>{throw new Exception("Attempted batch");},gui.RunComponent);
         Assert(result=="","no offline batch requests");
         gui.Show(7);await gui.versionsReady;
         Shot(gui,"offline-downloads");
@@ -230,6 +230,15 @@ internal class GuiTests {
         // Scanning installed agents stays local even if online features are enabled.
         await Engine.Run(fixture,"scan",new Fields(),online:true);
         Assert(!File.Exists(marker),"installed AFAP discovery never requests release metadata");
+        // Simulate v1.0.10 appearing after the GUI prepared a fresh install.
+        FixtureJar(Path.Combine(fixture,@"starsector-core\fr.jar"),"1.0.10","com.genir.renderer.agent.Agent");
+        File.WriteAllText(Path.Combine(fixture,@"starsector-core\fr.version.txt"),"v1.0.10");
+        try{await Engine.Run(fixture,"Download_FastRendering",new Fields(),online:true);throw new Exception("Unapproved switch");}
+        catch(IOException ex){Assert(ex.Message.Contains("new download source")&&!File.Exists(marker),"installer rejects a stale renderer scan before contacting GitHub");}
+        try{await Engine.Run(fixture,"Download_FastRendering",new Fields{{"GUI_FR_SWITCH","1"}},online:true);}
+        catch(IOException){}
+        Assert(File.Exists(marker),"approved renderer update reaches the simulated release check");
+        File.Delete(marker);
         try{await Engine.Run(fixture,"Download_AFAP",new Fields(),online:true);}
         catch(IOException){}
         Assert(File.Exists(marker),"explicit AFAP downloads still reach the release verification sentinel");
@@ -358,8 +367,9 @@ internal class GuiTests {
         }
         gui.draft["MIKO_FAST_RENDERING"]="0";gui.draft["MIKO_PREPATCHER"]="0";gui.draft["MIKO_RESOURCE_CACHE"]="0";
         var calls=new List<string>();
-        var report=await gui.InstallComponents((title,prompt)=>{
+        var report=await gui.InstallComponents((title,prompt,switchSource)=>{
             Log(prompt);
+            Assert(!switchSource,"updates without an original 1.0.10 handoff use the usual confirmation");
             Assert(prompt.Contains("Update\n")&&prompt.Contains("v0.24.1  →  v0.24.2")&&(live||prompt.Contains("Install\n")),"confirmation distinguishes installs and versioned updates");
             return true;
         },(action,values,stop)=>{
@@ -376,6 +386,67 @@ internal class GuiTests {
             Assert(calls.Count==5&&!report.Contains("Needs attention")&&!install().IsEnabled&&labels().Contains("No updates available"),"all five actions verified and no updates remain");
             Assert(Directory.GetFiles(BackupHistory.Folder(fixture,"Components"),"fr-resource-cache-agent-*.jar",SearchOption.AllDirectories).Any(p=>File.ReadAllBytes(p).SequenceEqual(oldCache)),"old cache agent backed up intact");
         }else Assert(calls.SequenceEqual(new[]{"cache","Download_AFAP","Download_Prepatcher","Download_VramOptimizer"}),"mixed plan skips current Fast Rendering");
+        if(!live){
+            gui.releases.Clear();
+            gui.releases.Read=u=>Task.FromResult(u.Contains("/starsector-render/")?"1.1.1":"0.0.1");
+            calls.Clear();
+            int asked=0;
+            var cancelled=await gui.InstallComponents((title,message,switchSource)=>{
+                asked++;
+                Assert(switchSource&&message.Contains("v1.0.10  →  v1.1.1"),"Home includes the handoff before any downloads");
+                return false;
+            },(action,values,stop)=>{throw new Exception("Install after cancel");});
+            Assert(asked==1&&cancelled=="","cancelling the handoff stops the entire batch");
+            gui.Show(7);await gui.versionsReady;
+            await TestRendererNotice(gui,area);
+            await gui.InstallComponents((title,message,switchSource)=>switchSource,(action,values,stop)=>{
+                calls.Add(action);
+                Assert((values.Get("GUI_FR_SWITCH")=="1")==(action=="Download_FastRendering"),"approval scoped to renderer for "+action);
+                return Task.FromResult("@PRESENT");
+            });
+            Assert(calls.Contains("Download_FastRendering"),"approved source change proceeds with the update");
+        }
+    }
+    static async Task TestRendererNotice(Mikohime gui,Panel area){
+        const string action="Download_FastRendering";
+        Assert(Mikohime.SwitchesRendererSource(action,"v1.0.10")&&Mikohime.SwitchesRendererSource(action,"1.0.10"),"legacy renderer detected");
+        Assert(new[]{"","1.0.9","1.0.10-cyrrp-rc1","v1.1.0","1.0.100"}.All(v=>!Mikohime.SwitchesRendererSource(action,v))&&
+            !Mikohime.SwitchesRendererSource("Import_FastRendering","1.0.10")&&!Mikohime.SwitchesRendererSource("Download_AFAP","1.0.10"),
+            "fresh installs, imports, other components and fork versions keep normal confirmation");
+        string opened=null;bool? decision=null;
+        var content=gui.RendererNotice("Example update",url=>opened=url,yes=>decision=yes);
+        content.Resources=gui.w.Resources;
+        content.Measure(new Size(546,600));content.Arrange(new Rect(0,0,546,content.DesiredSize.Height));content.UpdateLayout();
+        var link=Children<TextBlock>(content).SelectMany(t=>t.Inlines.OfType<System.Windows.Documents.Hyperlink>()).Single();
+        link.RaiseEvent(new RoutedEventArgs(System.Windows.Documents.Hyperlink.ClickEvent));
+        Assert(opened=="https://github.com/cyrrp/starsector-render"&&decision==null,"review opens the repository without accepting");
+        Children<Button>(content).Single(b=>(string)b.Content=="Continue download").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert(decision==true,"explicit continue approves the download");
+
+        gui.w.WindowStartupLocation=WindowStartupLocation.Manual;
+        gui.w.ShowInTaskbar=false;gui.w.ShowActivated=false;
+        gui.w.Left=-30000;gui.w.Top=-30000;gui.w.Show();
+        await gui.w.Dispatcher.InvokeAsync(()=>{},System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        var update=Children<Button>(area).Single(b=>AutomationProperties.GetName(b)=="Update Fast Rendering");
+        bool shown=false;
+        var dismiss=gui.w.Dispatcher.InvokeAsync(()=>{
+            var dialog=gui.w.OwnedWindows.Cast<Window>().FirstOrDefault();
+            if(dialog==null)return;
+            try{
+                var text=String.Join(" ",Children<TextBlock>(dialog).Select(t=>t.Text));
+                shown=text.Contains("Genir")&&text.Contains("Kirril")&&text.Contains("Starsector Prepatcher")&&text.Contains("fr.vmparams");
+                var bmp=new RenderTargetBitmap((int)dialog.ActualWidth,(int)dialog.ActualHeight,96,96,PixelFormats.Pbgra32);
+                bmp.Render(dialog);
+                var image=new PngBitmapEncoder();image.Frames.Add(BitmapFrame.Create(bmp));
+                using(var file=File.Create(Path.Combine(output,"renderer-notice.png")))image.Save(file);
+                var cancel=Children<Button>(dialog).Single(b=>b.IsCancel);
+                cancel.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            }finally{if(dialog.IsVisible)dialog.Close();}
+        },System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        update.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await dismiss;
+        Assert(shown&&!gui.busy,"Downloads shows the themed handoff and Cancel leaves the installer idle");
+        gui.w.Hide();
     }
     static async Task TestJavaBatch(Mikohime gui,string fixture){
         Assert(Path.GetFullPath(fixture).StartsWith(output+@"\Java batch ",StringComparison.OrdinalIgnoreCase)&&
@@ -397,13 +468,13 @@ internal class GuiTests {
         Shot(gui,"java-batch-before");
         var before=gui.draft.ToArray();
         Func<string,Fields,Action,Task<string>> never=(a,f,c)=>{throw new Exception("Unexpected action "+a);};
-        var declined=await gui.InstallComponents((title,prompt)=>{
+        var declined=await gui.InstallComponents((title,prompt,switchSource)=>{
             Assert(prompt.Contains("Java 28+29-ea")&&prompt.Contains("Java 17")&&prompt.Contains("draft")&&prompt.Contains("AFAP"),"single confirmation explains the Java change");
             return false;
         },never);
         Assert(declined==""&&!Directory.Exists(target)&&before.SequenceEqual(gui.draft),"decline leaves Java files and draft unchanged");
         int calls=0;
-        var report=await gui.InstallComponents((title,prompt)=>true,async(action,fields,cancel)=>{
+        var report=await gui.InstallComponents((title,prompt,switchSource)=>true,async(action,fields,cancel)=>{
             Assert(++calls==1&&action=="jdk28"&&fields.Get("GUI_MISSING_ONLY")=="1","verified Java installer first in batch");
             var result=await gui.RunComponent(action,fields,cancel);
             cancel(); // Stop before any of the five live mod actions.
@@ -418,7 +489,7 @@ internal class GuiTests {
         Assert(late.Contains("@JAVA_SKIPPED"),"backend rechecks late runtime changes under the installer lock");
         await gui.LoadGame(fixture,"");
         Assert(gui.draft.Get("MIKO_JAVA")=="jre"&&!Mikohime.OnlyBundledJava17(gui.scan),"saved Java 17 can coexist with installed Java 28");
-        await gui.InstallComponents((title,prompt)=>{
+        await gui.InstallComponents((title,prompt,switchSource)=>{
             Assert(!prompt.Contains("Java 28"),"repeat run excludes installed Java even with Java 17 selected");
             return false;
         },never);
@@ -476,8 +547,9 @@ internal class GuiTests {
         Assert(Children<TextBox>(area).Single().Text=="1","AFAP drafts belong to individual installations");
         gui.afapIndex=1;gui.scan.Afap[1][8]="changed";gui.Show(4);
         Assert(Children<TextBox>(area).Single().Text=="17"&&!Children<Button>(area).Single(b=>(b.Content as string)=="Save AFAP settings").IsEnabled,"stale AFAP draft retained without accepting a new revision");
-        var text=await gui.InstallComponents((title,message)=>{
+        var text=await gui.InstallComponents((title,message,switchSource)=>{
             calls++;
+            Assert(!switchSource,"a fresh install does not show a maintainer change");
             Assert(message.Contains(fixture)&&new[]{"Fast Rendering","FR Resource Cache","AFAP","Prepatcher","VRAM Optimizer"}.All(message.Contains),"one confirmation covers five missing add-ons and ignores dependency ids");
             return false;
         },never);
@@ -490,12 +562,12 @@ internal class GuiTests {
         GameActivity.Track(fixture,true);
         try{
             gui.Show(0);Assert(!button().IsEnabled,"playing blocks the Home installer");
-            try{await gui.InstallComponents((a,b)=>true,never);throw new Exception("Running game accepted install all");}
+            try{await gui.InstallComponents((a,b,switchSource)=>true,never);throw new Exception("Running game accepted install all");}
             catch(IOException){Log("PASS running game blocked before scan");}
         }finally{GameActivity.Track(fixture,false);}
         var requested=new List<string>();
         if(live){
-            text=await gui.InstallComponents((a,b)=>true,(action,values,stop)=>{
+            text=await gui.InstallComponents((a,b,switchSource)=>true,(action,values,stop)=>{
                 requested.Add(action);
                 return gui.RunComponent(action,values,stop);
             });
@@ -504,7 +576,7 @@ internal class GuiTests {
             Assert(gui.scan.Yes("FastRenderingAvailable")&&gui.scan.Yes("ResourceCacheAvailable")&&gui.scan.Patch.Count==1&&gui.scan.Afap.Count==1&&gui.scan.DdsCreatorPath(fixture)!="","all live packages verified, installed and detected");
             Assert(gui.draft.Get("MIKO_FAST_RENDERING")=="1"&&gui.draft.Get("MIKO_PREPATCHER")=="1"&&gui.draft.Get("MIKO_RESOURCE_CACHE")=="1","new agents ready for review");
         }else{
-            text=await gui.InstallComponents((a,b)=>true,(action,values,stop)=>{
+            text=await gui.InstallComponents((a,b,switchSource)=>true,(action,values,stop)=>{
                 requested.Add(action);
                 Assert(values.Get("GUI_MISSING_ONLY")=="1","missing-only guard for "+action);
                 if(action=="Download_FastRendering")throw new IOException("test download error");
@@ -520,7 +592,7 @@ internal class GuiTests {
             File.WriteAllText(Path.Combine(core,"fr.jar"),"partial");
             File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(mods,"Renamed AFAP","agent")).FullName,"AFAPAgent.jar"),"unverified");
             File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(mods,"Old patch")).FullName,"mod_info.json"),"{\"id\":\"starsector_prepatcher\"}");
-            text=await gui.InstallComponents((a,b)=>{
+            text=await gui.InstallComponents((a,b,switchSource)=>{
                 Assert(b.Contains("VRAM Optimizer")&&!b.Contains("Fast Rendering")&&!b.Contains("Prepatcher")&&!b.Contains("AFAP")&&!b.Contains("FR Resource Cache"),"rescan excludes incomplete, incompatible and unverified installs");
                 File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(mods,"New VRAM")).FullName,"mod_info.json"),"{\"id\":\"VramOptimizer\"}");
                 return true;
@@ -530,7 +602,7 @@ internal class GuiTests {
         await gui.homeReady;Assert(!button().IsEnabled,"all present disables Home action");
         Shot(gui,"all-present");
         gui.draft["MIKO_FAST_RENDERING"]="0";
-        text=await gui.InstallComponents((a,b)=>{throw new Exception("Unexpected confirmation");},never);
+        text=await gui.InstallComponents((a,b,switchSource)=>{throw new Exception("Unexpected confirmation");},never);
         Assert(text.Contains("No missing")&&gui.draft.Get("MIKO_FAST_RENDERING")=="0","second run does not install or re-enable anything");
         foreach(var action in expected){
             string result=await Engine.Run(fixture,action,new Fields{{"GUI_MISSING_ONLY","1"}},online:true);

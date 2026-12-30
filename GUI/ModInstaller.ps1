@@ -237,6 +237,11 @@ function Install-Payload([string]$dir,[string]$target,[string[]]$names,[string]$
 try{
     if(![IO.File]::Exists("$game\starsector.exe") -or ![IO.Directory]::Exists("$game\starsector-core")){throw 'Choose a Starsector installation first.'}
     if(Test-MikoAlreadyPresent $Component){'@PRESENT';exit 0}
+    # The setup process redetects the renderer. A stale GUI scan must not bypass the handoff notice.
+    if($Component -eq 'FastRendering' -and $Mode -eq 'Download' -and
+       $env:FastRenderingVersion -match '^v?1\.0\.10$' -and $env:GUI_FR_SWITCH -ne '1'){
+        throw 'Fast Rendering v1.0.10 needs a new download source. Rescan and review the new maintainer before downloading.'
+    }
     $target=Get-Target
     $work=Join-Path $game ('.miko-component-'+[guid]::NewGuid().ToString('N'))
     [void][IO.Directory]::CreateDirectory($work)
