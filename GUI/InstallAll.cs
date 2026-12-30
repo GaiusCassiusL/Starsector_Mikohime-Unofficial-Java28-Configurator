@@ -139,7 +139,7 @@ internal partial class Mikohime {
         if(busy||demo||!Online)return;
         string summary=null;
         await Work("Checking installed components","Scanning the selected game before downloading anything.",async()=>{
-            summary=await InstallComponents(Confirm,RunComponent);
+            summary=await InstallComponents(ConfirmDownload,RunComponent);
         });
         if(!String.IsNullOrEmpty(summary))Results("Mikohime   /   Downloads",summary);
     }
@@ -150,7 +150,7 @@ internal partial class Mikohime {
     }
     // Re-evaluate the selected game before asking for one confirmation.
     // Only explicitly listed updates may replace an existing installation.
-    internal async Task<string> InstallComponents(Func<string,string,bool> confirm,Func<string,Fields,Action,Task<string>> install){
+    internal async Task<string> InstallComponents(Func<string,string,bool,bool> confirm,Func<string,Fields,Action,Task<string>> install){
         if(demo||!Online)return "";
         var selectedRoot=game;
         await Task.Run(()=>GameActivity.RequireClosed(selectedRoot));
@@ -172,7 +172,8 @@ internal partial class Mikohime {
         if(plan.Any(x=>x.Component.IsJava))
             prompt+="\n\nJava 28 will be installed beside the bundled Java 17 and selected in your draft. Review and apply settings to use it at launch.";
         prompt+="\n\nUpdates back up replaced files. Your saved launcher and enabled mod list stay unchanged.";
-        if(!confirm("Download and install all",prompt))return "";
+        bool switchSource=plan.Any(x=>x.Status=="Update"&&SwitchesRendererSource(x.Component.Action,x.Local));
+        if(!confirm("Download and install all",prompt,switchSource)||!Online||selectedRoot!=game)return "";
 
         var installed=new List<ComponentStatus>();
         var skipped=status.Where(x=>!x.Actionable).Select(x=>x.Component.Name).ToList();
@@ -189,6 +190,7 @@ internal partial class Mikohime {
             try{
                 var fields=change.Status=="Missing"?new Fields{{"GUI_MISSING_ONLY","1"}}:
                     new Fields{{"GUI_UPDATE_FROM",change.Local},{"GUI_UPDATE_TO",change.Latest}};
+                if(switchSource&&item.Key=="FastRendering")fields["GUI_FR_SWITCH"]="1";
                 var result=await install(item.Action,fields,()=>cancelled=true);
                 if(item.IsJava&&result.Split('\n').Any(line=>line.Trim()=="@JAVA_SKIPPED"))javaSkipped=true;
                 else if(result.Split('\n').Any(line=>line.Trim()=="@PRESENT"))skipped.Add(item.Name);
