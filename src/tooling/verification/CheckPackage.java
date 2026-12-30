@@ -75,7 +75,7 @@ class CheckPackage {
         if(javax.tools.ToolProvider.getSystemJavaCompiler().run(null,null,null,"-d",heapTests.toString(),
                 game.resolve("mikohime/configurator/shared/java28/Heap.java").toString(),
                 probe.resolveSibling("HeapTest.java").toString())!=0) throw new AssertionError("Heap test compile");
-        run(game,Map.of(),java.toString(),"-cp",heapTests.toString(),"HeapTest");
+        run(game,Map.of(),java.toString(),"-cp",heapTests.toString(),"HeapTest",root.resolve("GUI/HeapCases.tsv").toString());
         recovery(game);
         var mod=Files.createDirectories(game.resolve("mods/example"));
         Files.writeString(mod.resolve("mod_info.json"),"{\"id\":\"example\"}");

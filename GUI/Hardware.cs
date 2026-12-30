@@ -100,7 +100,7 @@ internal sealed class Hardware {
             peaks.Sum()/peaks.Count,peaks.Count,peaks.Count==1?"session":"sessions");
     }
     internal static void RecommendJava28(Fields data,long ram,long available,string gpu,ModAssets mods){
-        // Keep these rules in sync with shared/java28/Heap.java. Live RAM only drives warnings.
+        // HeapCases.tsv checks this fast scan against the Java heap policy. Free RAM affects warnings only.
         long reserve=Math.Max(1536,ram/10)+(gpu=="integrated"?1536:gpu=="dedicated"?0:768);
         long limit=Math.Min(ram*3/5,ram-reserve);
         long demand=3072+32L*mods.Count+mods.Bytes/MiB/3;

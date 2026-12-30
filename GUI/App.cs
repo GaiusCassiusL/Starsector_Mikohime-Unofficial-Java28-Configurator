@@ -13,12 +13,10 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using System.Diagnostics;
 [assembly:AssemblyTitle("Mikohime • Starsector setup")]
-[assembly:AssemblyVersion("1.1.0.0")]
 [assembly:AssemblyProduct("Mikohime")]
-[assembly:AssemblyInformationalVersion("1.1.0")]
 
 internal partial class Mikohime {
-    internal static readonly string VersionLabel="v"+typeof(Mikohime).Assembly.GetName().Version.ToString(3);
+    internal static readonly string VersionLabel="v"+typeof(Mikohime).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>().InformationalVersion;
     internal static readonly string GuiLabel="GUI "+VersionLabel+" - Gaius Cassius";
     [STAThread] public static void Main(){
         if(PrintLaunchOptions())return;
@@ -108,7 +106,9 @@ internal partial class Mikohime {
         silentMode=silentChoice.Read()??true;
         using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("Shell"))w=(Window)XamlReader.Load(stream);
         w.Title="Mikohime "+VersionLabel;
-        Find<TextBlock>("ClassicVersion").Text=Find<TextBlock>("OrbitalVersion").Text=GuiLabel;
+        // The extra preview suffix leaves too little room for a single line beside the Orbital crest.
+        var sidebarLabel=VersionLabel.Contains("-")?"GUI "+VersionLabel+"\nGaius Cassius":GuiLabel;
+        Find<TextBlock>("ClassicVersion").Text=Find<TextBlock>("OrbitalVersion").Text=sidebarLabel;
         Find<Image>("Fox").Source=Artwork("Fox");
         Find<Image>("Orbit").Source=Find<Image>("Sky").Source=Artwork("Orbit");
         w.MaxHeight=SystemParameters.WorkArea.Height;

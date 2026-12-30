@@ -11,7 +11,27 @@ using System.Threading.Tasks;
 using System.Collections.Generic;
 using System.Reflection;
 internal partial class GuiTests {
+    static void TestHeapPolicy(){
+        using(var reader=new StreamReader(typeof(GuiTests).Assembly.GetManifestResourceStream("HeapCases"))){
+            reader.ReadLine();
+            string line;
+            int count=0;
+            while((line=reader.ReadLine())!=null){
+                string[] c=line.Split('\t');
+                var ids=Enumerable.Range(0,int.Parse(c[3])).Select(i=>"\"mod"+i+"\"");
+                var mods=new ModAssets("{\"enabledMods\":["+string.Join(",",ids)+"]}");
+                mods.Bytes=long.Parse(c[4])<<20;
+                var result=new Fields();
+                Hardware.RecommendJava28(result,long.Parse(c[0]),long.Parse(c[1]),c[2],mods);
+                Assert(result.Get("RecommendedHeapMiB")==c[5] && result.Get("AvailableHeapBudgetMiB")==c[6],
+                    "shared Java 28 heap and warning budget " + line);
+                count++;
+            }
+            Assert(count>0,"heap policy cases loaded");
+        }
+    }
     static async Task TestNative(){
+        TestHeapPolicy();
         string folder=Directory.CreateDirectory(Path.Combine(output,"Native-"+Guid.NewGuid().ToString("N"))).FullName;
         File.WriteAllText(Path.Combine(folder,"starsector.exe"),"");
         string core=Directory.CreateDirectory(Path.Combine(folder,"starsector-core")).FullName;

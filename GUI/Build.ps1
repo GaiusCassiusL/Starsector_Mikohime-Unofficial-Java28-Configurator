@@ -1,5 +1,12 @@
 # Only the release coordinator and isolated package tests supply a staged distribution.
-param([switch]$TestBuild,[string]$Javac,[string]$Distribution,[switch]$Offline)
+param(
+    [switch]$TestBuild,
+    [string]$Javac,
+    [string]$Distribution,
+    [switch]$Offline,
+    [ValidatePattern('\A[0-9]+\.[0-9]+\.[0-9]+-test\.[1-9][0-9]*\z')]
+    [string]$PreviewVersion
+)
 $ErrorActionPreference='Stop'
 if(!$Distribution){
     Push-Location -LiteralPath "$PSScriptRoot\..\src"
@@ -20,6 +27,8 @@ $stage=Join-Path $obj ('payload-'+[Guid]::NewGuid().ToString('N'))
 $dir=Join-Path $stage 'payload'
 $out=Join-Path $PSScriptRoot 'bin'
 $windows="$dir\mikohime\configurator\windows"
+# Preview compiles must never replace the EXE used by Publish-Package.ps1.
+if($PreviewVersion -and !$TestBuild){$out=Join-Path $out $PreviewVersion}
 $null=New-Item -ItemType Directory -Path $out,$obj -Force
 if(!$Javac -and $env:JAVA_HOME){$Javac=Join-Path $env:JAVA_HOME 'bin\javac.exe'}
 if(!$Javac){$Javac=(Get-Command javac.exe -ErrorAction Stop).Source}
@@ -109,9 +118,20 @@ $files=@(
     '/r:System.Net.Http.dll','/r:System.Runtime.Serialization.dll','/r:System.Windows.Forms.dll','/r:System.Web.Extensions.dll'
     '/resource:JvmFlags.psv,JvmFlags','/resource:obj\MikoProbes.jar,MikoProbes','/resource:PrepatcherHelp.txt,PrepatcherHelp'
 )
+if($PreviewVersion){
+    $number=$PreviewVersion.Split('-')[0]
+    @(
+        'using System.Reflection;'
+        "[assembly: AssemblyVersion(""$number.0"")]"
+        "[assembly: AssemblyInformationalVersion(""$PreviewVersion"")]"
+    ) | Set-Content -LiteralPath "$obj\PreviewVersion.cs" -Encoding ascii
+    $files+='obj\PreviewVersion.cs'
+}else{
+    $files+='Version.cs'
+}
 $name='Mikohime'
 if($TestBuild){
-    $files+='Tests.cs'
+    $files+=@('Tests.cs','/resource:HeapCases.tsv,HeapCases')
     $files+=@(Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'Tests.*.cs' -File -Name | Sort-Object)
     $name='GuiTests'
 }

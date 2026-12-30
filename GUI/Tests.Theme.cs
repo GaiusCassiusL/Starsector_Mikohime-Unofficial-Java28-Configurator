@@ -13,7 +13,7 @@ using System.Reflection;
 internal partial class GuiTests {
     static async Task TestTheme(string data){
         var gui=new Mikohime(data);
-        Assert(gui.w.Title=="Mikohime v"+typeof(Mikohime).Assembly.GetName().Version.ToString(3),"window title uses the release version");
+        Assert(gui.w.Title=="Mikohime v"+System.Diagnostics.FileVersionInfo.GetVersionInfo(typeof(Mikohime).Assembly.Location).ProductVersion,"window title uses the release version");
         int calls=0;
         gui.releases.Read=url=>{calls++;return Task.FromResult("1.0.10");};
         foreach(var name in new[]{"Fox","Orbit","Sky"})
@@ -31,8 +31,8 @@ internal partial class GuiTests {
         Action<string> checkLabel=style=>{
             var label=(TextBlock)gui.w.FindName(style+"Version");
             var side=(Border)gui.w.FindName("Sidebar");
-            string version=typeof(Mikohime).Assembly.GetName().Version.ToString(3);
-            Assert(label.Text=="GUI v"+version+" - Gaius Cassius"&&label.ActualWidth>0&&
+            string version=System.Diagnostics.FileVersionInfo.GetVersionInfo(typeof(Mikohime).Assembly.Location).ProductVersion;
+            Assert(label.Text.Replace("\n"," - ")=="GUI v"+version+" - Gaius Cassius"&&label.ActualWidth>0&&
                 label.TranslatePoint(new Point(label.ActualWidth,0),side).X<=side.ActualWidth,
                 style+" version and author fit inside the sidebar");
         };

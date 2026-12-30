@@ -264,7 +264,7 @@ internal partial class Mikohime {
             string start="\nstart \"\" \""+(Path.IsPathRooted(home)?"":"..\\")+home+"\\bin\\"+Path.GetFileName(exe)+"\" ";
             string end=BatchArgs(home)+"\nexit /b";
             if(script==BatchHeader("DefaultPath")+start+end){
-                // RC1's CD /D %~dp0 is unquoted. Keep shell characters out of it.
+                // Older launchers use an unquoted CD /D %~dp0. Reject shell metacharacters in that path.
                 if(root.IndexOfAny("&^|<>".ToCharArray())<0)return BatchLaunch(root,"Miko_Silent.bat",true);
             }else if(script==BatchHeader("RougePath")+start+"%MIKO_START% "+end){
                 return BatchLaunch(root,"Miko_Silent.bat --launcher",true);
