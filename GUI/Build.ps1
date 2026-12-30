@@ -417,12 +417,23 @@ if(Test-Path $zip){[IO.File]::Delete($zip)}
 }
 $fx="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 $refs=@('PresentationCore','PresentationFramework','WindowsBase')|ForEach-Object {"/r:$fx\WPF\$_.dll"}
-$files=@('Backend.cs','App.cs','Theme.cs','Pages.cs','Versions.cs','Launch.cs','SavedConfig.cs','Scan.cs','FrResourceCache.cs','InstallAll.cs','/r:System.Net.Http.dll','/r:System.Runtime.Serialization.dll')
-$files+=@('Backups.cs','JvmOptions.cs','JvmFlags.cs','/resource:JvmFlags.psv,JvmFlags','PerfTest.cs','Profiles.cs','ProfileHistory.cs','/r:System.Windows.Forms.dll','/resource:obj\MikoProbes.jar,MikoProbes')
-$files+=@('NativeScan.cs','AgentSettings.cs','Hardware.cs','Recovery.cs','/r:System.Web.Extensions.dll')
-$files+=@('PrepatcherConfig.cs','PrepatcherPage.cs','/resource:PrepatcherHelp.txt,PrepatcherHelp')
+# Keep the release inputs explicit. Test suites are compiled only into GuiTests.exe.
+$files=@(
+    'App.cs','Backend.cs','Theme.cs','Scan.cs','NativeScan.cs','Hardware.cs','Recovery.cs'
+    'Versions.cs','Launch.cs','SavedConfig.cs','FrResourceCache.cs','InstallAll.cs','ComponentActions.cs'
+    'DownloadConfirmation.cs','ResultsDialog.cs','Backups.cs','JvmOptions.cs','JvmFlags.cs'
+    'PerfTest.cs','Profiles.cs','ProfileHistory.cs','AgentSettings.cs','PrepatcherConfig.cs'
+    'HomePage.cs','JavaPage.cs','PerformancePage.cs','ModsPage.cs','AfapPage.cs','PrepatcherPage.cs'
+    'LoggingPage.cs','BackgroundPage.cs','DownloadsPage.cs','DiagnosticsPage.cs','AboutPage.cs','ReviewPage.cs'
+    '/r:System.Net.Http.dll','/r:System.Runtime.Serialization.dll','/r:System.Windows.Forms.dll','/r:System.Web.Extensions.dll'
+    '/resource:JvmFlags.psv,JvmFlags','/resource:obj\MikoProbes.jar,MikoProbes','/resource:PrepatcherHelp.txt,PrepatcherHelp'
+)
 $name='Mikohime'
-if($TestBuild){$files+='Tests.cs';$name='GuiTests'}
+if($TestBuild){
+    $files+='Tests.cs'
+    $files+=@(Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'Tests.*.cs' -File -Name | Sort-Object)
+    $name='GuiTests'
+}
 & "$PSScriptRoot\Icon.ps1"
 & "$fx\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /utf8output /codepage:65001 /win32icon:obj\Mikohime.ico @refs /r:System.Xaml.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /resource:Shell.xaml,Shell /resource:Classic.xaml,Classic /resource:Orbital.xaml,Orbital /resource:Orbit.png,Orbit /resource:Fox.png,Fox /resource:obj\payload.zip,Payload "/out:$out\$name.exe" "/main:$name" @files
 if($LASTEXITCODE){throw 'Compilation failed'}
