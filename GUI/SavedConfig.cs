@@ -23,6 +23,13 @@ internal sealed class SavedConfig
     public readonly Fields Info = new Fields();
     public string[] Options = new string[0];
     public string CustomFlags = "";
+    // The marked block travels with Miko_Simple.txt even if the info file is lost.
+    // Loose arguments still require an explicit opt-in before migration.
+    internal bool KeepCustomFlags
+    {
+        get { return Info.Yes("Keep custom JVM flags") || !String.IsNullOrWhiteSpace(CustomFlags); }
+    }
+
     internal static string CustomSection(string text)
     {
         var body = Regex.Match(text, @"(?ims)^[ \t]*# ----- Custom JVM flags -----[ \t]*\r?\n(.*?)^[ \t]*# ----- End custom JVM flags -----[ \t]*\r?$").Groups[1].Value;
@@ -111,7 +118,9 @@ internal sealed class SavedConfig
         }
     }
 
-    static string Hash(byte[] data)
+    internal FrameSettings Frames;
+
+    internal static string Hash(byte[] data)
     {
         using (var sha = SHA256.Create())
             return BitConverter.ToString(sha.ComputeHash(data)).Replace("-", "");
@@ -258,7 +267,8 @@ internal sealed class SavedConfig
     {
         var s = new SavedConfig
         {
-            Digest = Fingerprint(game)
+            Digest = Fingerprint(game),
+            Frames = FrameSettings.Read(game)
         };
         s.ReadSettings(game);
         if (s.Digest != Fingerprint(game))

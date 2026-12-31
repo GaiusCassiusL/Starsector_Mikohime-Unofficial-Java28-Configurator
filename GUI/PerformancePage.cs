@@ -2,7 +2,7 @@ internal partial class Mikohime
 {
     void Performance()
     {
-        Header("Performance", "Tune CPU use and Java’s memory management.");
+        Header("Performance", "Set the game’s FPS limit and tune Java performance.");
         // The compatibility profile can use any supported runtime, including Java 28.
         // Choose controls from the active profile rather than the version number alone.
         if (modern)
@@ -17,6 +17,7 @@ internal partial class Mikohime
         }
         else
             Card("Java preset", "Enable the compatibility profile in Java & memory to choose a collector.");
+        FrameControls();
         var cpu = Card("CPU & system memory", scan.Get("LogicalProcessorCount", "Unknown") + " logical processors detected.");
         Toggle(cpu, "Low-core mode", "LOW_CORE", true, true);
         Toggle(cpu, "Older CPU compatibility   •   disable AVX", "OLD_CPU", Tx("LOW_CORE") == "1");

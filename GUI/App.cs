@@ -181,11 +181,6 @@ internal partial class Mikohime
         notice = "";
     }
 
-    static SolidColorBrush ColorOf(string hex)
-    {
-        return (SolidColorBrush)new BrushConverter().ConvertFromString(hex);
-    }
-
     readonly InternetPreference internet;
     readonly string preferenceRoot;
     // A downloaded game folder must not be able to redirect startup probes
@@ -237,7 +232,7 @@ internal partial class Mikohime
         localData = localData ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify);
         internet = new InternetPreference(localData);
         preferenceRoot = localData;
-        theme = new LocalChoice(localData, "theme.txt", "Classic", "Orbital");
+        theme = new LocalPreference(localData, "theme.txt");
         silentChoice = new LocalChoice(localData, "silent-mode.txt", "Yes", "No");
         silentMode = silentChoice.Read() ?? true;
         using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Shell"))
@@ -246,8 +241,7 @@ internal partial class Mikohime
         // The extra preview suffix leaves too little room for a single line beside the Orbital crest.
         var sidebarLabel = VersionLabel.Contains("-") ? "GUI " + VersionLabel + "\nGaius Cassius" : GuiLabel;
         Find<TextBlock>("ClassicVersion").Text = Find<TextBlock>("OrbitalVersion").Text = sidebarLabel;
-        Find<Image>("Fox").Source = Artwork("Fox");
-        Find<Image>("Orbit").Source = Find<Image>("Sky").Source = Artwork("Orbit");
+        Find<Image>("Orbit").Source = Artwork("Orbit");
         w.MaxHeight = SystemParameters.WorkArea.Height;
         w.Height = Math.Min(w.Height, w.MaxHeight);
         w.Width = Math.Min(w.Width, SystemParameters.WorkArea.Width);
@@ -260,7 +254,6 @@ internal partial class Mikohime
         WireLaunch();
         Find<Button>("AcceptScan").Click += (s, e) => AcceptScan();
         Find<Button>("DismissScan").Click += (s, e) => ClearScan();
-        Find<Button>("Theme").Click += (s, e) => SwitchTheme();
         Find<Button>("Internet").Click += async (s, e) => await AskInternet();
         Find<Button>("StayOffline").Click += (s, e) => AnswerInternet(false);
         Find<Button>("AllowInternet").Click += (s, e) => AnswerInternet(true);
@@ -273,7 +266,7 @@ internal partial class Mikohime
             }
         };
         w.Closed += (s, e) => releases.SetAccess(false);
-        ApplyTheme(theme.Read() ?? true);
+        InitializeTheme();
         w.Closing += (s, e) =>
         {
             if (busy)
@@ -465,7 +458,8 @@ internal partial class Mikohime
         loadNotes = "";
         changedArgs = "";
         draft = new Fields();
-        Set("KEEP_CUSTOM_FLAGS", baseline != null && baseline.Info.Yes("Keep custom JVM flags") ? "1" : "0");
+        ResetFrames();
+        Set("KEEP_CUSTOM_FLAGS", baseline != null && baseline.KeepCustomFlags ? "1" : "0");
         Set("CUSTOM_TEXT", baseline == null ? "" : baseline.CustomFlags);
         Set("JAVA", scan.Get("JavaPath"));
         Set("JAVA_VERSION", scan.Get("JavaVersion"));

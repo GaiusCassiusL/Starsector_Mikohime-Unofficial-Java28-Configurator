@@ -91,6 +91,20 @@ internal partial class GuiTests
 
         Assert(Package.Changes(game).Count == 0 && Directory.GetDirectories(gui).Select(p => File.ReadAllText(Path.Combine(p, "Configure_Me.cmd"))).OrderBy(v => v)
             .SequenceEqual(new[] { "previous 2", "previous 3", "previous 4" }), "rotation preserves the last three real package replacements");
+        string unrelated = Path.Combine(settings, @"20230101-121314-000-12345678\starsector-core\data\config\users.txt");
+        Directory.CreateDirectory(Path.GetDirectoryName(unrelated));
+        File.WriteAllText(unrelated, "keep");
+        for (int i = 0; i < 4; i++)
+        {
+            var copy = new BackupHistory(game, "Settings");
+            var file = Path.Combine(copy.Pending, FrameSettings.FileName);
+            Directory.CreateDirectory(Path.GetDirectoryName(file));
+            File.WriteAllText(file, "frame settings " + i);
+            copy.Complete();
+            await Task.Delay(10);
+        }
+        Assert(Directory.GetFiles(settings, "settings.json", SearchOption.AllDirectories).Length == 3 && File.Exists(unrelated),
+            "FPS history keeps the three newest game files and leaves unrelated folders alone");
         string releases = Environment.GetEnvironmentVariable("MIKO_TEST_RELEASES");
         if (String.IsNullOrEmpty(releases))
             return;

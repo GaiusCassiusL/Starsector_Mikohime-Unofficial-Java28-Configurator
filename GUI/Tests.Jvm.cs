@@ -169,12 +169,11 @@ internal partial class GuiTests
         Shot(gui, "jvm-flags", 1040, 790);
         Assert(scroll.ScrollableHeight > 0 && scroll.VerticalOffset == scroll.ScrollableHeight, "custom flags shortcut reaches the editor");
         TestFlagScrolling(gui, area, "custom-scroll-classic");
-        var theme = (Button)gui.w.FindName("Theme");
-        theme.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        ToggleClassicOrbital(gui);
         scroll.ScrollToBottom();
         Shot(gui, "jvm-flags-small", 754, 493);
         TestFlagScrolling(gui, area, "custom-scroll-orbital");
-        theme.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        ToggleClassicOrbital(gui);
         gui.Show(1);
         gui.Show(2);
         Assert(gui.Prepare()["GUI_JVM_FLAGS"] == values["GUI_JVM_FLAGS"], "JVM overrides survive theme and page changes");
@@ -263,6 +262,22 @@ internal partial class GuiTests
         await gui.LoadGame(root, "");
         gui.Show(2);
         Assert(toggle().IsChecked == true, "keep custom flags is remembered for this game");
+        string info = Path.Combine(root, "Miko_Info.txt");
+        byte[] savedInfo = File.ReadAllBytes(info);
+        File.Delete(info);
+        try
+        {
+            await gui.LoadGame(root, "");
+            gui.Show(2);
+            Assert(toggle().IsChecked == true && editor().Text.Contains(custom), "a marked section opts in without Miko_Info.txt");
+            await gui.BuildReview();
+            Assert(SavedConfig.Arguments(gui.args).Count(x => x == custom) == 1 && gui.args.Contains("# My settings"),
+                "review retains custom flags and comments without a saved preference");
+            flip();
+            Assert(gui.Prepare().Get("MIKO_KEEP_CUSTOM_FLAGS") == "0", "the recovered selection can still be turned off");
+        }
+        finally { File.WriteAllBytes(info, savedInfo); }
+        await gui.LoadGame(root, "");
         gui.draft["MIKO_HEAP_MIB"] = "4096";
         gui.draft["MIKO_GC"] = "g1";
         await gui.BuildReview();

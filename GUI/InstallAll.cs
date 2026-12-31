@@ -86,7 +86,7 @@ internal partial class Mikohime
             return result;
         result.Status = "Review";
         result.Local = component.LocalVersion(data);
-        if (!ReleaseChecks.LocalVersion.IsMatch(result.Local))
+        if (!ReleaseChecks.CanCompare(result.Local))
             return result;
         if (!Online)
         {
@@ -220,9 +220,16 @@ internal partial class Mikohime
         if (selectedRoot != game || !Online)
             return "";
         var plan = status.Where(x => x.Actionable).ToList();
-        var attention = status.Where(x => x.Status == "Review" || x.Status == "Unknown").Select(x => x.Component.Name).ToArray();
+        var problems = new List<string>();
+        foreach (var item in status)
+        {
+            if (item.Status == "Review")
+                problems.Add(item.Component.Name + "\nCheck the installed files in Downloads.");
+            else if (item.Status == "Unknown")
+                problems.Add(item.Component.Name + "\nCould not check the release. Try Refresh.");
+        }
         if (plan.Count == 0)
-            return "No missing components or confirmed updates." + (attention.Length == 0 ? "" : "\nCheck these components separately in Downloads\n" + String.Join(", ", attention));
+            return "No missing components or confirmed updates." + (problems.Count == 0 ? "" : "\n\nNeeds attention\n" + String.Join("\n\n", problems));
         string prompt = "Download, verify and install the following in this game folder?\n" + game;
         foreach (var group in plan.GroupBy(x => x.Status))
         {
@@ -236,8 +243,8 @@ internal partial class Mikohime
         if (!ConfirmRequests("Download and install all", prompt, confirm, requests) || !Online)
             return "";
         var installed = new List<ComponentStatus>();
-        var skipped = status.Where(x => !x.Actionable).Select(x => x.Component.Name).ToList();
-        var problems = new List<string>();
+        var skipped = status.Where(x => x.Status == "Latest" || x.Status == "Newer than release").Select(x => x.Component.Name).ToList();
+        var appeared = new List<ComponentDefinition>();
         bool cancelled = false, javaSkipped = false;
         string interrupted = "";
         int attempted = 0;
@@ -261,7 +268,7 @@ internal partial class Mikohime
                 if (item.IsJava && result.Split('\n').Any(line => line.Trim() == "@JAVA_SKIPPED"))
                     javaSkipped = true;
                 else if (result.Split('\n').Any(line => line.Trim() == "@PRESENT"))
-                    skipped.Add(item.Name);
+                    appeared.Add(item);
                 else
                 {
                     installed.Add(change);
@@ -291,6 +298,16 @@ internal partial class Mikohime
         catch (Exception ex)
         {
             problems.Add("Rescan before applying settings.\n" + ex.GetBaseException().Message);
+        }
+
+        // The write guard also reports partial folders as present. Check them
+        // against the fresh inventory before calling them installed.
+        foreach (var item in appeared)
+        {
+            if (scanned && ReleaseChecks.CanCompare(item.LocalVersion(scan)))
+                skipped.Add(item.Name);
+            else
+                problems.Add(item.Name + "\nFiles appeared during installation. Check Downloads before retrying.");
         }
 
         // A successful installer exit alone cannot confirm which version the game will see.

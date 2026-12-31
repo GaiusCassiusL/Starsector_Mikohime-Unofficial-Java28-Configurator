@@ -36,7 +36,7 @@ internal partial class GuiTests
         var scroll = (ScrollViewer)gui.w.FindName("Scroll");
         scroll.ScrollToVerticalOffset(scroll.VerticalOffset + heading.TranslatePoint(new Point(), scroll).Y - 20);
         Shot(gui, "compiler-warning", 1040, 790);
-        ((Button)gui.w.FindName("Theme")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        ToggleClassicOrbital(gui);
         await gui.flagReady;
         heading = Children<TextBlock>(area).First(t => t.Text == "Compiler   /   Advanced");
         Shot(gui, "local-agent-theme", 1040, 790);

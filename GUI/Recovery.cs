@@ -101,7 +101,7 @@ internal static class Recovery
             foreach (string path in Directory.GetFileSystemEntries(journal))
             {
                 Package.Check(root, path);
-                if (!File.Exists(path) || !Regex.IsMatch(Path.GetFileName(path), @"^(ready|draft|[0-5]\.(old|restore|replaced))\z"))
+                if (!File.Exists(path) || !Regex.IsMatch(Path.GetFileName(path), @"^(ready|draft|[0-6]\.(old|restore|replaced))\z"))
                     throw new IOException("Unrecognized recovery files. Check " + journal + " before continuing.");
             }
 

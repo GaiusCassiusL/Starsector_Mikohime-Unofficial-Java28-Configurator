@@ -120,11 +120,28 @@ internal sealed class BackupHistory
         if (kind == "Settings")
             return (children.Any(e => e is FileInfo && e.Name == "Miko_Simple.txt") ||
                 (!legacy && match.Groups["stamp"].Length == 19 && dir.EnumerateFiles("*", SearchOption.AllDirectories).Any())) &&
-                children.All(e => e is DirectoryInfo ? e.Name == "mikohime" && ((DirectoryInfo)e).GetFileSystemInfos().All(f =>
-                f is FileInfo && (f.Name == "launcher_bg.jpg" || f.Name == "mikohime.properties")) :
+                children.All(e => e is DirectoryInfo ? SettingsFolder((DirectoryInfo)e, legacy) :
                 Regex.IsMatch(e.Name, @"^Miko_(Simple\.txt|Info\.txt|Rouge\.bat|Silent\.bat)\z"));
         string expected = name.StartsWith("FastRendering-") || name.StartsWith("ResourceCache-") ? "starsector-core" : "mods";
         return children.Length == 1 && children[0] is DirectoryInfo && children[0].Name == expected;
+    }
+
+    static bool SettingsFolder(DirectoryInfo folder, bool legacy)
+    {
+        if (folder.Name == "mikohime")
+            return folder.GetFileSystemInfos().All(f => f is FileInfo && (f.Name == "launcher_bg.jpg" || f.Name == "mikohime.properties"));
+        // Never prune a broader game tree that happens to be inside a dated folder.
+        if (legacy || folder.Name != "starsector-core")
+            return false;
+        foreach (var name in new[] { "data", "config" })
+        {
+            var children = folder.GetFileSystemInfos();
+            if (children.Length != 1 || children[0].Name != name || !(children[0] is DirectoryInfo))
+                return false;
+            folder = (DirectoryInfo)children[0];
+        }
+        var files = folder.GetFileSystemInfos();
+        return files.Length == 1 && files[0] is FileInfo && files[0].Name == "settings.json";
     }
 
     internal static string[] PrepatcherCopies(string root, string mod)

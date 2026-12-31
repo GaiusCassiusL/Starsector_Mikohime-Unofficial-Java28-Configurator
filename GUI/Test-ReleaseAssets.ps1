@@ -4,6 +4,11 @@ $ErrorActionPreference='Stop'
 . "$PSScriptRoot\Release.ps1"
 function Invoke-RestMethod($Uri,$Headers,$TimeoutSec){
     $script:lastUri=$Uri
+    if($script:tagError -and $Uri.Contains('/tags/v')){
+        $failure=[Exception]::new('Tag request failed')
+        $failure | Add-Member -NotePropertyName Response -NotePropertyValue @{StatusCode=$script:tagError}
+        throw $failure
+    }
     $script:response
 }
 function Asset([string]$name){
@@ -63,6 +68,24 @@ try{
         $release=Get-StableRelease $spec $number
         Check-Result ($release.Url -ceq $item.browser_download_url -and $script:lastUri.EndsWith("/tags/v$number")) "tagged release $name"
     }
+    $script:response.tag_name='0.5.1'
+    $bare=Asset 'AFAP-0.5.1-Windows.zip'
+    $script:response.assets=@($bare)
+    $env:GUI_UPDATE_TO='0.5.1'
+    $release=Get-StableRelease $spec
+    Check-Result ($release.Url -ceq $bare.browser_download_url -and $release.Version -ceq '0.5.1') 'latest bare tag keeps its download path'
+    $script:tagError=404
+    $release=Get-StableRelease $spec '0.5.1'
+    Check-Result ($script:lastUri.EndsWith('/tags/0.5.1') -and $release.Url -ceq $bare.browser_download_url) 'exact lookup retries a missing prefixed tag'
+    $script:tagError=403
+    try{$null=Get-StableRelease $spec '0.5.1';throw 'Unexpected retry'}catch{if($_.Exception.Message -ne 'Tag request failed'){throw}}
+    Check-Result ($script:lastUri.EndsWith('/tags/v0.5.1')) 'permission failures never retry the bare tag'
+    $script:tagError=$null
+    $env:GUI_UPDATE_TO=$null
+    $script:response.tag_name='v0.5.1'
+    Check-Rejected 'one official Windows archive'
+    $script:response.tag_name='0.5.1-rc1'
+    Check-Rejected 'supported stable release'
     $renderer=$script:MikoCatalog.FastRendering
     $url='https://github.com/cyrrp/starsector-render/releases/download/v1.1.1/FastRendering-v1.1.1.zip'
     $asset=@{name='FastRendering-v1.1.1.zip';browser_download_url=$url;size=1616439;digest='sha256:'+$renderer.Hash}

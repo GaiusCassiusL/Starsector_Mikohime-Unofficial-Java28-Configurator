@@ -42,7 +42,7 @@ internal static class ProfileHistory
     static readonly string[] Columns = new[] { "key", "file", "recorded", "list", "build", "reachedTitle", "otherCpuPct" }.Concat(Metrics).Concat(new[] { "markers", "lost", "collector" }).ToArray();
     internal static string Location(string root)
     {
-        return LocalChoice.LocalFile(root, "load-history.csv");
+        return LocalPreference.LocalFile(root, "load-history.csv");
     }
 
     internal static double Value(Fields item, string field)
@@ -198,7 +198,7 @@ internal static class ProfileHistory
         string file = Location(root);
         Directory.CreateDirectory(Path.GetDirectoryName(file));
         // Lock the entire read, merge and write. Two windows can finish profiling at the same time.
-        using (var guard = new FileStream(LocalChoice.LocalFile(root, "load-history.lock"), FileMode.OpenOrCreate, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose))
+        using (var guard = new FileStream(LocalPreference.LocalFile(root, "load-history.lock"), FileMode.OpenOrCreate, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose))
         {
             Write(file, Unique(Read(file).Concat(incoming)));
         }

@@ -115,7 +115,7 @@ $refs=@('PresentationCore','PresentationFramework','WindowsBase')|ForEach-Object
 # Keep the release inputs explicit. Test suites are compiled only into GuiTests.exe.
 $files=@(
     'App.cs','Backend.cs','Theme.cs','Scan.cs','NativeScan.cs','Hardware.cs','Recovery.cs'
-    'Versions.cs','Launch.cs','SavedConfig.cs','FrResourceCache.cs','InstallAll.cs','ComponentActions.cs','ComponentPlan.cs'
+    'Versions.cs','Launch.cs','SavedConfig.cs','FrameSettings.cs','FrResourceCache.cs','InstallAll.cs','ComponentActions.cs','ComponentPlan.cs'
     'DownloadConfirmation.cs','ResultsDialog.cs','Backups.cs','JvmOptions.cs','JvmFlags.cs'
     'PerfTest.cs','Profiles.cs','ProfileHistory.cs','AgentSettings.cs','PrepatcherConfig.cs'
     'HomePage.cs','JavaPage.cs','PerformancePage.cs','ModsPage.cs','AfapPage.cs','PrepatcherPage.cs'
@@ -140,6 +140,15 @@ if($TestBuild){
     $files+=@(Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'Tests.*.cs' -File -Name | Sort-Object)
     $name='GuiTests'
 }
+. "$PSScriptRoot\ThemeBanners.ps1"
+$bannerDir=Join-Path $obj 'banners'
+Write-ThemeBanners $bannerDir
+foreach($ship in $shipThemes){
+    $files+="/resource:$ship.xaml,$ship"
+}
+foreach($banner in $themeBanners.GetEnumerator()){
+    $files+="/resource:$bannerDir\$($banner.Value),$($banner.Key)"
+}
 $icon=Join-Path $obj 'Mikohime.ico'
 & "$PSScriptRoot\Icon.ps1" -Destination $icon
 $compilerOptions=@(
@@ -147,6 +156,12 @@ $compilerOptions=@(
     "/win32icon:$icon","/out:$out\$name.exe","/main:$name"
     '/r:System.Xaml.dll','/r:System.IO.Compression.dll','/r:System.IO.Compression.FileSystem.dll'
     '/resource:Shell.xaml,Shell','/resource:Classic.xaml,Classic','/resource:Orbital.xaml,Orbital'
+    '/resource:Femboysector.xaml,Femboysector'
+    '/resource:Toadsector.xaml,Toadsector'
+    '/resource:Latinasector.xaml,Latinasector'
+    '/resource:LatinasectorMiami.xaml,LatinasectorMiami'
+    '/resource:Italiasector.xaml,Italiasector'
+    '/resource:Egfsector.xaml,e-girlfeetsector'
     '/resource:Orbit.png,Orbit','/resource:Fox.png,Fox',"/resource:$zip,Payload"
 )
 & "$fx\csc.exe" @compilerOptions @refs @files

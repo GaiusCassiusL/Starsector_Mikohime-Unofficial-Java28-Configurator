@@ -1,0 +1,53 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Classic supplies the control templates. Only this palette and the header art differ. -->
+  <Visibility x:Key="PlainOnly">Collapsed</Visibility>
+  <Visibility x:Key="CrewOnly">Visible</Visibility>
+  <!-- Match the indigo sky along the left edge of the portrait. -->
+  <LinearGradientBrush x:Key="Banner" StartPoint="0,0" EndPoint="1,0">
+    <GradientStop Color="#211632" Offset="0"/>
+    <GradientStop Color="#221737" Offset=".28"/>
+    <GradientStop Color="#0B0B20" Offset=".54"/>
+    <GradientStop Color="#0B0B20" Offset=".86"/>
+    <GradientStop Color="#1C142D" Offset="1"/>
+  </LinearGradientBrush>
+  <SolidColorBrush x:Key="Canvas" Color="#181326"/>
+  <SolidColorBrush x:Key="Rail" Color="#120F20"/>
+  <SolidColorBrush x:Key="RailLine" Color="#392D4D"/>
+  <SolidColorBrush x:Key="Bottom" Color="#151022"/>
+  <SolidColorBrush x:Key="Text" Color="#F9F3FF"/>
+  <SolidColorBrush x:Key="Ivory" Color="#FFF4FC"/>
+  <SolidColorBrush x:Key="Soft" Color="#D3C4E7"/>
+  <SolidColorBrush x:Key="Faint" Color="#BCA8D5"/>
+  <SolidColorBrush x:Key="Intro" Color="#E2D4F2"/>
+  <SolidColorBrush x:Key="VersionLabel" Color="#C9A9F5"/>
+  <SolidColorBrush x:Key="Accent" Color="#FF9CCB"/>
+  <SolidColorBrush x:Key="Ink" Color="#30132D"/>
+  <SolidColorBrush x:Key="Success" Color="#9EDCFF"/>
+  <SolidColorBrush x:Key="Warning" Color="#FFCE85"/>
+  <SolidColorBrush x:Key="Focus" Color="#FFE091"/>
+  <SolidColorBrush x:Key="Hover" Color="#FFBDDD"/>
+  <SolidColorBrush x:Key="Panel" Color="#271E39"/>
+  <SolidColorBrush x:Key="Rule" Color="#48375D"/>
+  <SolidColorBrush x:Key="Field" Color="#150F23"/>
+  <SolidColorBrush x:Key="FieldEdge" Color="#64517F"/>
+  <SolidColorBrush x:Key="ScrollGrip" Color="#826299"/>
+  <SolidColorBrush x:Key="Track" Color="#503C68"/>
+  <SolidColorBrush x:Key="ButtonFill" Color="#45335D"/>
+  <SolidColorBrush x:Key="Choose" Color="#38294D"/>
+  <SolidColorBrush x:Key="Secondary" Color="#E3D2F6"/>
+  <SolidColorBrush x:Key="SwitchOff" Color="#68547D"/>
+  <SolidColorBrush x:Key="SwitchDot" Color="#2A142F"/>
+  <SolidColorBrush x:Key="NavLabel" Color="#DFD0F3"/>
+  <SolidColorBrush x:Key="ActiveNav" Color="#49304E"/>
+  <SolidColorBrush x:Key="Choice" Color="#251C38"/>
+  <SolidColorBrush x:Key="SelectedChoice" Color="#533760"/>
+  <SolidColorBrush x:Key="ChoiceHover" Color="#69487B"/>
+  <SolidColorBrush x:Key="Mode" Color="#F8B2D9"/>
+  <SolidColorBrush x:Key="BannerLine" Color="#68405F"/>
+  <SolidColorBrush x:Key="Controls" Color="#392A50"/>
+  <SolidColorBrush x:Key="ControlsLine" Color="#594475"/>
+  <SolidColorBrush x:Key="Overlay" Color="#EA100B1D"/>
+  <SolidColorBrush x:Key="Modal" Color="#271E39"/>
+  <SolidColorBrush x:Key="ModalLine" Color="#614A77"/>
+  <SolidColorBrush x:Key="PromptNote" Color="#FCAADA"/>
+</ResourceDictionary>

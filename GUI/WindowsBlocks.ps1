@@ -154,10 +154,15 @@ if exist ".miko-gui-install" (
         JvmHelpers = $renderer
         RenderGuiProfile = '    $text=Set-GuiProfile $text ([IO.Path]::GetFileName($profile) -eq ''java-compat.args'')'
         ValidateGuiFlags = '    if ($major -eq ''compat'' -or $env:GUI_JVM_FLAGS) { Test-SelectedFlags $lines $major }'
-        RecoveryHelpers = ((Read-Source "$PSScriptRoot\ReviewedSettings.ps1") + [Environment]::NewLine + 'function Restore-Configuration([int]$Written=6) {')
+        JournalFiles = @'
+        if ([IO.Path]::GetFileName($entry) -match '^([0-6]\.(old|restore|replaced)|ready|draft)$') {
+'@
+        RecoveryHelpers = ((Read-Source "$PSScriptRoot\ReviewedSettings.ps1") + [Environment]::NewLine + 'function Restore-Configuration([int]$Written=7) {')
         LimitRecovery = @'
+        if ($rows.Count -notin 5,6,7) { throw 'Incomplete journal. Backups retained.' }
         Assert-RecoveryRows $rows $Written
         for ($i=0;$i -lt $rows.Count -and $i -lt $Written;$i++) {
+            if ($rows[$i] -eq '- -') { continue }
 '@
         CommitReview = '    if($env:GUI_ACTION -eq ''apply''){Install-ReviewedSettings;return}'
         GetWriter = @'

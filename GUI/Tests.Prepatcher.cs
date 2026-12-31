@@ -7,7 +7,7 @@ using System.Windows.Controls;
 
 internal partial class GuiTests
 {
-    static void TestPrepatcher(Mikohime gui, string fixture)
+    static async System.Threading.Tasks.Task TestPrepatcher(Mikohime gui, string fixture)
     {
         string game = Directory.CreateDirectory(Path.Combine(output, "PP-" + Guid.NewGuid().ToString("N").Substring(0, 8))).FullName;
         string folder = fixture == null ? "Prepatcher test" : "StarsectorPrepatcher-0.25.0-rc1";
@@ -88,12 +88,28 @@ internal partial class GuiTests
         Shot(gui, "prepatcher-custom", 1024, 850);
         Assert(toggle("patch.followDefaultAudioDevice").IsChecked == false && input("saveLoad.progressHz").Text == "24" &&
             original.SequenceEqual(File.ReadAllBytes(path)), "manual edits survive navigation without saving");
-        ((Button)gui.w.FindName("Theme")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        ToggleClassicOrbital(gui);
         Shot(gui, "prepatcher-orbital", 940, 800);
         var scroll = (ScrollViewer)gui.w.FindName("Scroll");
         scroll.ScrollToBottom();
         Shot(gui, "prepatcher-tools", 754, 493);
         Assert(scroll.ExtentWidth <= scroll.ViewportWidth + 1, "compact controls fit the editor");
+        string secondGame = Directory.CreateDirectory(game + "-secondGame").FullName;
+        Directory.CreateDirectory(Path.Combine(secondGame, "starsector-core"));
+        Directory.CreateDirectory(Path.Combine(secondGame, "mods"));
+        File.WriteAllText(Path.Combine(secondGame, "starsector.exe"), "");
+        Package.Install(secondGame, Package.Changes(secondGame));
+        var scan = gui.Connect(secondGame);
+        Assert(!save.IsEnabled, "Prepatcher save disabled immediately on game change");
+        await scan;
+        Assert(!save.IsEnabled && gui.game == game && ((TextBlock)gui.w.FindName("Location")).Text == Path.GetFileName(secondGame),
+            "Prepatcher save stays disabled while awaiting game selection");
+        gui.Show(3);
+        gui.Show(Mikohime.PrepatcherPage);
+        Assert(!save.IsEnabled, "reopening Prepatcher cannot save to the previous game");
+        ((Button)gui.w.FindName("DismissScan")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert(save.IsEnabled && input("saveLoad.progressHz").Text == "24" && original.SequenceEqual(File.ReadAllBytes(path)),
+            "dismissing the game switch restores the previous unsaved draft");
         config.Values["patch.followDefaultAudioDevice"] = "false";
         string backup = config.Save();
         Assert(File.ReadAllBytes(Path.Combine(backup, "prepatcher.properties")).SequenceEqual(original), "backup is byte identical to original");

@@ -126,7 +126,7 @@ internal partial class GuiTests
         var screen = (Grid)gui.w.Content;
         if (argv.Contains("--prepatcher"))
         {
-            TestPrepatcher(gui, argv.Length > 2 ? argv.Last() : null);
+            await TestPrepatcher(gui, argv.Length > 2 ? argv.Last() : null);
             return;
         }
 
@@ -281,6 +281,11 @@ internal partial class GuiTests
             Package.Install(root, changes);
         Assert(Package.Changes(root).Count == 0, "embedded installer in path with spaces");
         Assert(before == null ? File.Exists(artwork) : before.SequenceEqual(File.ReadAllBytes(artwork)), "installer creates or preserves background");
+        if (argv.Contains("--fps"))
+        {
+            await TestFrameSettings(gui);
+            return;
+        }
         if (argv.Contains("--backgrounds"))
         {
             await TestInstalledArtwork(gui);
@@ -449,6 +454,7 @@ internal partial class GuiTests
         }
 
         Assert(rejected && !Directory.Exists(Path.Combine(root, ".configure_me.lock")), "invalid ZIP rejected and lock released");
+        await TestFrameSettings(gui);
         var noJava = Path.Combine(output, "No Java");
         Directory.CreateDirectory(Path.Combine(noJava, "starsector-core"));
         if (!File.Exists(Path.Combine(noJava, "starsector.exe")))

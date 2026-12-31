@@ -7,7 +7,7 @@ internal partial class Mikohime
 {
     void QuickSetup(Panel panel)
     {
-        if (classic)
+        if (roundedLayout)
         {
             var row = Row(panel);
             foreach (int id in new[] { 1, 2, 3, 6, 7 })
@@ -27,7 +27,7 @@ internal partial class Mikohime
             System.Windows.Automation.AutomationProperties.SetName(tile, names[id]);
             tile.Margin = new Thickness(0);
             tile.Padding = new Thickness(1, 11, 1, 10);
-            tile.Background = ColorOf("#22232E");
+            tile.SetResourceReference(Control.BackgroundProperty, "Shortcut");
             tile.BorderThickness = new Thickness(id == 1 ? 1 : 0, 1, 1, 1);
             var icon = Glyph(id, 21, (Brush)w.FindResource("Accent"));
             var label = new TextBlock
@@ -54,7 +54,7 @@ internal partial class Mikohime
 
     void GameSummary(Panel box)
     {
-        if (classic)
+        if (roundedLayout)
         {
             Text(box, "Java " + Tx("JAVA_VERSION") + "     /     " + Tx("HEAP_MIB") + " MiB maximum     /     " + Tx("LOGGING") + " logging", 16, mint, true, 14);
             Text(box, Tx("JAVA") + "   •   " + (Tx("FAST_RENDERING") == "1" ? "Fast Rendering on" : "Standard rendering"), 14, soft, false, 6);
@@ -104,7 +104,7 @@ internal partial class Mikohime
         if (paths != "")
             Text(box, paths, 14, mint, false, 10);
         bool saved = !demo && File.Exists(Path.Combine(game, "Miko_Simple.txt"));
-        if (demo && classic)
+        if (demo && roundedLayout)
         {
             SectionTitle(box, "Connect your game");
             Text(box, Package.GameSelectionHelp, 14, soft, false, 6);
@@ -140,7 +140,7 @@ internal partial class Mikohime
             if (receipt != "")
                 Text(box, receipt, 13, mint, false, 10);
             var actions = Row(box);
-            Btn(actions, "Edit settings", () => Show(1), classic);
+            Btn(actions, "Edit settings", () => Show(1), roundedLayout);
             if (saved)
                 Btn(actions, "Reload saved settings", ReloadSaved);
             Btn(actions, "Use recommendations", () =>

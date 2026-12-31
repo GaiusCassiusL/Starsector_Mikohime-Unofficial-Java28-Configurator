@@ -102,6 +102,14 @@ internal partial class Mikohime
     {
         Header("Prepatcher settings", "Edit prepatcher.properties. Changes take effect at the next game launch.");
         Footer("Enable the agent in Mods & agents.", "Mods & agents", () => Show(3));
+        // During Change game the sidebar already shows the destination while the
+        // editor still belongs to the previous game. Keep that draft out of reach.
+        if (pendingRoot != null)
+        {
+            Footer("Finish choosing the game folder or dismiss the scan first.", "Save Prepatcher settings", () => { });
+            primary.IsEnabled = false;
+            return;
+        }
         if (demo || scan.Patch.Count == 0)
         {
             var info = Card(demo ? "Choose a game" : "No usable Prepatcher installation", demo ?
@@ -246,9 +254,9 @@ internal partial class Mikohime
     void SavePrepatcher(PrepatcherConfig doc)
     {
         // Ignore a save from a stale editor if the player has switched games or mod folders.
-        if (!doc.Dirty || busy || game != doc.Root || patchFolder != doc.Folder)
+        if (!doc.Dirty || busy || pendingRoot != null || game != doc.Root || patchFolder != doc.Folder)
             return;
-        string note = "Back up and replace " + doc.Folder + "\\prepatcher.properties? This only changes the selected mod. Restart Starsector to use the new settings.";
+        string note = "Back up and replace this file?\n" + doc.PathName + "\n\nRestart Starsector to use the new settings.";
         if (doc.Changed("patch.zstdSaveCompression") || doc.Changed("enabled") || doc.RestoredFrom != "")
             note += "\n\nZstandard saves require Prepatcher. Before removing the agent, turn off Zstandard, restart with the agent and resave each campaign. Existing backups stay in their original format.";
         if (doc.RestoredFrom != "")

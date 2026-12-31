@@ -34,6 +34,7 @@ try{
         throw 'Expected just the GUI section between the original lines'
     }
     'PASS named GUI blocks reject malformed input and preserve unrelated lines'
+    $originalArt=Get-ChildItem -LiteralPath $gui -File -Filter '*.png' | Get-FileHash
     $marker=Join-Path $source 'mikohime\retired.txt'
     Set-Content -LiteralPath $marker -Value 'Test file removed between builds'
     foreach($first in $true,$false){
@@ -53,6 +54,7 @@ try{
 
     # Building a preview after a regular compile must leave the previous outputs intact.
     $outputs=@("$gui\obj\payload.zip","$gui\obj\MikoProbes.jar","$gui\bin\GuiTests.exe")
+    $outputs+=Get-ChildItem -LiteralPath "$gui\obj\banners" -File | Select-Object -ExpandProperty FullName
     $original=Get-FileHash -LiteralPath $outputs
     $preview='1.2.3-test.4'
     & "$gui\Build.ps1" -PreviewVersion $preview -Distribution $source | Out-Null
@@ -64,6 +66,30 @@ try{
         if($file.Hash -ne (Get-FileHash -LiteralPath $file.Path).Hash){throw "Preview replaced $($file.Path)"}
     }
     'PASS preview version and output isolation'
+
+    foreach($file in $originalArt){
+        if($file.Hash -ne (Get-FileHash -LiteralPath $file.Path).Hash){throw "Build modified $($file.Path)"}
+    }
+
+    # Check the bytes loaded by WPF, including the PNG exception for pixel art.
+    . "$gui\ThemeBanners.ps1"
+    $app=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes("$gui\bin\$preview\Mikohime.exe"))
+    foreach($entry in $themeBanners.GetEnumerator()){
+        $stream=$app.GetManifestResourceStream($entry.Key)
+        if(!$stream){throw "Missing banner $($entry.Key)"}
+        try{
+            $decoder=[Windows.Media.Imaging.BitmapDecoder]::Create($stream,
+                [Windows.Media.Imaging.BitmapCreateOptions]::PreservePixelFormat,
+                [Windows.Media.Imaging.BitmapCacheOption]::OnLoad)
+            if($entry.Key -eq 'Pond'){
+                $valid=$decoder -is [Windows.Media.Imaging.PngBitmapDecoder] -and $decoder.Frames[0].PixelHeight -eq 474
+            }else{
+                $valid=$decoder -is [Windows.Media.Imaging.JpegBitmapDecoder] -and $decoder.Frames[0].PixelHeight -eq 564
+            }
+            if(!$valid){throw "Unexpected format or resolution for $($entry.Key)"}
+        }finally{$stream.Dispose()}
+    }
+    'PASS embedded theme formats, 3x resolution and unchanged PNG sources'
 }finally{
     Pop-Location
     if((Resolve-Path -LiteralPath $trial).Path -cne $trial -or [IO.Path]::GetDirectoryName($trial) -cne $obj -or

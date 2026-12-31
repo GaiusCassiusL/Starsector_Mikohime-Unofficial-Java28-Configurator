@@ -208,7 +208,10 @@ internal partial class GuiTests
                 requested.Add(action);
                 return gui.RunComponent(action, values, stop);
             });
-            Assert(requested.SequenceEqual(expected.Skip(4)) && text.Contains("Already present") && !text.Contains("Needs attention"), "late installation is skipped at the installer");
+            Assert(requested.SequenceEqual(expected.Skip(4)) && text.Contains("VRAM Optimizer\nFiles appeared") &&
+                text.Contains("Needs attention") && !text.Contains("Already present"), "late partial installation needs review");
+            Assert(text.Contains("Starsector Prepatcher\nCheck the installed files") && text.Contains("AFAP startup cache\nCheck the installed files"),
+                "mixed plan flags incomplete agents instead of reporting them as unchanged");
         }
 
         await gui.homeReady;

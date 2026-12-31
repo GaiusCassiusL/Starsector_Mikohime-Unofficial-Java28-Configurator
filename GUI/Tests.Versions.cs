@@ -83,6 +83,30 @@ internal partial class GuiTests
         Children<Button>(area).First(b => (b.Content as string) == "Retry").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await gui.versionsReady;
         Assert(labels().Any(x => x.Contains("v0.4.1") && x.Contains("Latest")), "Retry does not install");
+        gui.releases.Clear();
+        var requested = new List<string>();
+        gui.releases.Read = url =>
+        {
+            requested.Add(url);
+            return Task.FromResult("0.24.2");
+        };
+        gui.scan.Afap[0][2] = "unknown";
+        gui.scan.Patch[0][2] = "0.24";
+        gui.scan["ResourceCacheVersion"] = "version unknown";
+        gui.Show(7);
+        await gui.versionsReady;
+        Assert(requested.Count == 2 && requested.All(url => url.Contains("starsector-render") || url.Contains("VramOptimizer")),
+            "unreadable installed versions skip network checks");
+        Assert(labels().Count(x => x.StartsWith("Local version unknown")) == 2 &&
+            labels().Any(x => x.StartsWith("Unrecognized local version 0.24")) &&
+            labels().Count(x => x.Contains("Check the installed files and rescan")) == 3 &&
+            !Children<Button>(area).Any(b => Equals(b.Content, "Retry")), "local version errors do not offer a futile Retry");
+        Assert(!ReleaseChecks.CanCompare("999999999999.2.3") && ReleaseChecks.CanCompare("v1.2.3-rc1"),
+            "local version recognition uses numeric comparison rules");
+        gui.scan.Patch[0][2] = "0.24.1";
+        gui.Show(7);
+        await gui.versionsReady;
+        Assert(labels().Any(x => x.Contains("v0.24.1") && x.Contains("Update")), "a corrected local version restores update checks");
         gui.scan.Afap.Clear();
         gui.scan["InvalidAfap"] = "1";
         gui.Show(7);

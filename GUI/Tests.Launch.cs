@@ -121,7 +121,7 @@ internal partial class GuiTests
             await WaitForGameExit(folder);
             Assert(!popup.IsOpen && File.ReadAllText(marker) == @"@..\Miko_Simple.txt", "dropdown launches with saved Mikohime settings on page " + page);
             File.Delete(marker);
-            ((Button)gui.w.FindName("Theme")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            ToggleClassicOrbital(gui);
         }
 
         gui.w.Close();
@@ -160,7 +160,7 @@ internal partial class GuiTests
         Assert(setting().IsChecked == true && !File.Exists(path) && hidden.CreateNoWindow && hidden.FileName.EndsWith(@"\bin\javaw.exe") &&
             app.VanillaLaunch(fixture).CreateNoWindow, "silent mode defaults on for both launches without creating a preference");
         choose(false);
-        ((Button)app.w.FindName("Theme")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        ToggleClassicOrbital(app);
         Shot(app, "logging-orbital");
         var visible = app.SavedLaunch(fixture);
         var vanilla = app.VanillaLaunch(fixture);
@@ -292,7 +292,7 @@ internal partial class GuiTests
         var draft = opening.draft;
         Assert(!opening.busy && !startup.IsCompleted && play.IsEnabled && ((Grid)opening.w.FindName("ContentArea")).IsEnabled, "startup scan leaves navigation and launch enabled");
         Shot(opening, "scanning");
-        ((Button)opening.w.FindName("Theme")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        ToggleClassicOrbital(opening);
         Assert(play.IsEnabled, "theme switch during startup preserves the active launcher");
         play.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert(GameActivity.IsRunning(fixture) && play.IsEnabled, "launch during startup scan");

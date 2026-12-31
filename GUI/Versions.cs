@@ -79,7 +79,7 @@ internal sealed class ReleaseChecks
             using (var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
             {
                 var release = (Metadata)new DataContractJsonSerializer(typeof(Metadata)).ReadObject(stream);
-                if (release == null || release.Draft || release.Prerelease || !Regex.IsMatch(release.Tag ?? "", @"^v?[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$"))
+                if (release == null || release.Draft || release.Prerelease || !Regex.IsMatch(release.Tag ?? "", @"^v?[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}\z"))
                     throw new InvalidDataException("Unrecognized stable release.");
                 return release.Tag.TrimStart('v');
             }
@@ -132,20 +132,32 @@ internal sealed class ReleaseChecks
         byUrl.Clear();
     }
 
-    internal static readonly Regex LocalVersion = new Regex(@"^[vV]?(\d+\.\d+\.\d+)(?:\.(\d+))?([-+]?[a-zA-Z][a-zA-Z0-9.-]*|[-+][0-9][a-zA-Z0-9.-]*)?$");
+    static readonly Regex LocalVersion = new Regex(@"^[vV]?(\d+\.\d+\.\d+)(?:\.(\d+))?([-+]?[a-zA-Z][a-zA-Z0-9.-]*|[-+][0-9][a-zA-Z0-9.-]*)?$");
+    static Version ParseLocal(string installed, out string suffix)
+    {
+        var m = LocalVersion.Match(installed ?? "");
+        suffix = m.Groups[3].Value;
+        Version local;
+        return m.Success && Version.TryParse(m.Groups[1].Value + "." + (m.Groups[2].Success ? m.Groups[2].Value : "0"), out local)
+            ? local : null;
+    }
+
+    internal static bool CanCompare(string installed)
+    {
+        string suffix;
+        return ParseLocal(installed, out suffix) != null;
+    }
+
     internal static string Compare(string installed, string published)
     {
-        if (String.IsNullOrEmpty(published))
-            return "Unknown";
-        var m = LocalVersion.Match(installed);
-        Version local, remote;
-        if (!m.Success || !Version.TryParse(m.Groups[1].Value + "." + (m.Groups[2].Success ? m.Groups[2].Value : "0"), out local)
-            || !Version.TryParse(published + ".0", out remote))
+        string suffix;
+        var local = ParseLocal(installed, out suffix);
+        Version remote;
+        if (local == null || String.IsNullOrEmpty(published) || !Version.TryParse(published + ".0", out remote))
             return "Unknown";
         if (local > remote)
             return "Newer than release";
         // At the same numeric version a prerelease can upgrade to stable. Build metadata alone does not count.
-        string suffix = m.Groups[3].Value;
         if (local < remote || (suffix != "" && !suffix.StartsWith("+")))
             return "Update";
         return "Latest";
@@ -171,6 +183,15 @@ internal partial class Mikohime
         return key == "AFAP" ? afapApi : meta[key + "LatestReleaseApi"];
     }
 
+    static string LocalVersionNote(string version)
+    {
+        string value = Regex.Replace(version ?? "", @"^v(?=\d|unknown$)", "", RegexOptions.IgnoreCase);
+        string label = value == "" || value.Equals("unknown", StringComparison.OrdinalIgnoreCase) ||
+            value.Equals("version unknown", StringComparison.OrdinalIgnoreCase) || value == "Installed"
+            ? "Local version unknown" : "Unrecognized local version " + value;
+        return label + "    •    Check the installed files and rescan.";
+    }
+
     void VersionLine(Panel title, string key, string[] versions, string missing, Button action, string name, string extra = "")
     {
         if (!Online)
@@ -181,7 +202,7 @@ internal partial class Mikohime
             {
                 action.Content = "Installed";
                 foreach (var version in versions)
-                    Text(title, version + extra, 13, soft, false, 2);
+                    Text(title, (ReleaseChecks.CanCompare(version) ? version : LocalVersionNote(version)) + extra, 13, soft, false, 2);
             }
             else
                 Text(title, missing, 13, soft, false, 2);
@@ -205,10 +226,19 @@ internal partial class Mikohime
     async Task ShowVersions(string key, string[] versions, string extra, TextBlock[] lines, Button action, string name)
     {
         // Every page render owns its controls. A late reply can only touch its original row.
-        var published = await releases.Latest(Endpoint(key));
-        bool update = false, unknown = false;
+        // Retrying a release lookup cannot fix missing or nonstandard local metadata.
+        // Still check any readable entries when several copies are installed.
+        var published = versions.Any(ReleaseChecks.CanCompare) ? await releases.Latest(Endpoint(key)) : null;
+        bool update = false, unknown = false, unreadable = false;
         for (int i = 0; i < versions.Length; i++)
         {
+            if (!ReleaseChecks.CanCompare(versions[i]))
+            {
+                unreadable = true;
+                lines[i].Text = LocalVersionNote(versions[i]) + extra;
+                lines[i].Foreground = amber;
+                continue;
+            }
             var status = ReleaseChecks.Compare(versions[i], published);
             bool older = status == "Update";
             unknown |= status == "Unknown";
@@ -235,6 +265,8 @@ internal partial class Mikohime
         }
         else if (multiple)
             action.ToolTip = "Keep one installation before updating.";
+        else if (unreadable)
+            action.ToolTip = LocalVersionNote(versions[0]);
         else if (!update)
             action.ToolTip = "No newer stable release found.";
         System.Windows.Automation.AutomationProperties.SetName(action, action.Content + " " + name);

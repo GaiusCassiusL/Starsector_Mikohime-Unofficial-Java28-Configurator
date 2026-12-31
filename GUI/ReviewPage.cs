@@ -16,9 +16,11 @@ internal partial class Mikohime
             throw new IOException("Enter a whole maximum heap from 512 to 1,048,576 MiB in Java & memory.");
         if (modern && Tx("INITIAL_MIB") != "" && (!Regex.IsMatch(Tx("INITIAL_MIB"), "^[1-9][0-9]{0,6}$") || draft.Number("MIKO_INITIAL_MIB") < 512 || draft.Number("MIKO_INITIAL_MIB") > max))
             throw new IOException("The starting heap must be at least 512 MiB and no larger than the maximum.");
+        if (EditingFrames)
+            Frames.DisableVsync(Tx("FPS"), RefreshHz);
         var values = new Fields();
         foreach (var kv in draft)
-            if (kv.Key != "MIKO_CUSTOM_TEXT" && !kv.Key.StartsWith("MIKO_FLAG_", StringComparison.Ordinal))
+            if (kv.Key != "MIKO_FPS" && kv.Key != "MIKO_DISPLAY_HZ" && kv.Key != "MIKO_CUSTOM_TEXT" && !kv.Key.StartsWith("MIKO_FLAG_", StringComparison.Ordinal))
                 values[kv.Key] = kv.Value;
         string error;
         string flags = JvmOverrides(out error);
@@ -183,7 +185,7 @@ internal partial class Mikohime
 
     // The draft can contain quotes, shell characters and multiple lines.
     // Pass only a random file ID to CMD. Never put the text in its environment.
-    async Task<string> RunSettings(string action, Fields values)
+    async Task<string> RunLauncherSettings(string action, Fields values)
     {
         string text = Tx("CUSTOM_TEXT");
         if (Tx("KEEP_CUSTOM_FLAGS") != "1" || text == (baseline == null ? "" : baseline.CustomFlags))
@@ -210,7 +212,7 @@ internal partial class Mikohime
         int p = output.IndexOf("@PROOF|", StringComparison.Ordinal), i = output.IndexOf("@INFO\n", StringComparison.Ordinal), a = output.IndexOf("@ARGS\n", StringComparison.Ordinal);
         if (p < 0 || i <= p || a <= i)
             throw new IOException("Could not read the generated launcher preview.");
-        summary = output.Substring(i + 6, a - i - 6).Trim();
+        summary = FrameSummary() + output.Substring(i + 6, a - i - 6).Trim();
         args = output.Substring(a + 6).Trim();
         warnings = (loadNotes + "\n" + MemoryWarning() + "\n" + Regex.Replace(output.Substring(0, p), @"(?m)^Skipped GetSystemInfo.*\n?", "")).Trim();
         changedArgs = baseline == null ? "" : String.Join("\n", baseline.Options.Except(SavedConfig.Arguments(args), StringComparer.Ordinal));
@@ -241,7 +243,7 @@ internal partial class Mikohime
                 Text(body, note + " Exit the game normally to finish recording.\n", 13, soft, false, 8);
             }
         }
-        else if (baseline != null && (baseline.Info.Yes("Keep custom JVM flags") || baseline.CustomFlags != ""))
+        else if (baseline != null && baseline.KeepCustomFlags)
         {
             Text(body, "Applying will remove the custom JVM flags section, including its comments. Go back to Performance to keep it.\n", 14, amber, false, 8);
         }
@@ -266,6 +268,7 @@ internal partial class Mikohime
         // Use the committed files as the next baseline so a second edit compares against what was saved.
         baseline = await Task.Run(() => SavedConfig.Read(game));
         Set("CUSTOM_TEXT", baseline.CustomFlags);
+        ResetFrames();
         loadNotes = String.Join("\n", baseline.Notes);
         fromDisk = baseline.Usable;
         manualHeap = true;

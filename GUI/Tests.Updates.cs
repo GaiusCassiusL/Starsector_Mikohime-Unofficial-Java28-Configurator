@@ -130,6 +130,15 @@ internal partial class GuiTests
                 return Task.FromResult("@PRESENT");
             });
             Assert(calls.Contains("Download_FastRendering"), "approved source change proceeds with the update");
+            gui.releases.Clear();
+            gui.releases.Read = u => Task.FromResult(u.Contains("Resource-Cache") ? null : "0.0.1");
+            string second = Directory.CreateDirectory(Path.Combine(mods, "Another Prepatcher")).FullName;
+            File.Copy(Path.Combine(patch, "mod_info.json"), Path.Combine(second, "mod_info.json"));
+            FixtureJar(Path.Combine(Directory.CreateDirectory(Path.Combine(second, "agent")).FullName, "StarsectorPrepatcherAgent.jar"), "0.24.1", "com.starsector.prepatcher.agent.PrepatcherAgent");
+            report = await gui.InstallComponents((a, b, c) => true, (a, b, c) => Task.FromResult("@PRESENT"));
+            Assert(report.Contains("Already present and unchanged\nFast Rendering\n") && report.Contains("Needs attention\n") &&
+                report.Contains("FR Resource Cache\nCould not check") && report.Contains("Starsector Prepatcher\nCheck the installed files"),
+                "mixed batch separates current, unavailable and duplicate installations");
         }
     }
 

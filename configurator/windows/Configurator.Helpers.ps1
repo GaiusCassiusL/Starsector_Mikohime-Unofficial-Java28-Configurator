@@ -1204,7 +1204,9 @@ function Close-Journal {
     $archive = "$journal.done.$([guid]::NewGuid().ToString('N'))"
     [IO.Directory]::Move($journal,$archive)
     foreach ($entry in [IO.Directory]::GetFiles($archive)) {
+        # @gui-replace JournalFiles
         if ([IO.Path]::GetFileName($entry) -match '^([0-5]\.(old|restore|replaced)|ready|draft)$') {
+        # @endgui
             [IO.File]::Delete($entry)
         }
     }
@@ -1217,8 +1219,8 @@ function Restore-Configuration {
     if ((Get-Item -Force -LiteralPath $journal).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected recovery link' }
     if ([IO.File]::Exists("$journal\ready")) {
         $rows = [IO.File]::ReadAllLines("$journal\ready")
-        if ($rows.Count -notin 5,6) { throw 'Incomplete journal. Backups retained.' }
         # @gui-replace LimitRecovery
+        if ($rows.Count -notin 5,6) { throw 'Incomplete journal. Backups retained.' }
         for ($i=0;$i -lt $rows.Count;$i++) {
         # @endgui
             $dest = Join-Path $PWD $targets[$i]

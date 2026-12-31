@@ -14,15 +14,13 @@ using System.Windows.Media.Imaging;
 
 // Shared by the Desktop copy and every game installation for this Windows user.
 // Keep this outside the game so installing a package cannot grant it permission.
-internal class LocalChoice
+internal class LocalPreference
 {
-    readonly string profile, name, on, off;
-    internal LocalChoice(string profile, string name, string on, string off)
+    readonly string profile, name;
+    internal LocalPreference(string profile, string name)
     {
         this.profile = profile;
         this.name = name;
-        this.on = on;
-        this.off = off;
     }
 
     string Location()
@@ -54,18 +52,14 @@ internal class LocalChoice
         return path;
     }
 
-    internal bool? Read()
+    internal string ReadText(int maxLength)
     {
         try
         {
             var path = Location();
-            if (new FileInfo(path).Length > Math.Max(on.Length, off.Length))
+            if (new FileInfo(path).Length > maxLength)
                 return null;
-            string choice = Encoding.ASCII.GetString(File.ReadAllBytes(path));
-            if (choice == on)
-                return true;
-            if (choice == off)
-                return false;
+            return Encoding.ASCII.GetString(File.ReadAllBytes(path));
         }
         catch (IOException)
         {
@@ -80,12 +74,38 @@ internal class LocalChoice
         return null;
     }
 
-    internal void Save(bool enabled)
+    internal void SaveText(string value)
     {
         var path = Location();
         Directory.CreateDirectory(Path.GetDirectoryName(path));
-        // A partial write is never valid consent. Also truncate any old Yes on refusal.
-        File.WriteAllText(path, enabled ? on : off, Encoding.ASCII);
+        File.WriteAllText(path, value, Encoding.ASCII);
+    }
+}
+
+// Boolean preferences accept only their original two exact values. A partial
+// write or a theme name can never grant consent.
+internal class LocalChoice : LocalPreference
+{
+    readonly string on, off;
+    internal LocalChoice(string profile, string name, string on, string off) : base(profile, name)
+    {
+        this.on = on;
+        this.off = off;
+    }
+
+    internal bool? Read()
+    {
+        string choice = ReadText(Math.Max(on.Length, off.Length));
+        if (choice == on)
+            return true;
+        if (choice == off)
+            return false;
+        return null;
+    }
+
+    internal void Save(bool enabled)
+    {
+        SaveText(enabled ? on : off);
     }
 }
 
@@ -538,7 +558,7 @@ internal static class Engine
     public static async Task<string> Run(string root, string action, Fields fields, Action<string> progress = null, bool online = false)
     {
         if (!online && NeedsInternet(action))
-            throw new IOException("Internet access is off. Select Internet off at the top right to change it.");
+            throw new IOException("Internet access is off. Select Internet off at the top left to change it.");
         if (!online && (!Package.LocalPath(root) || (fields.Get("GUI_ARCHIVE") != "" && !Package.LocalPath(fields.Get("GUI_ARCHIVE")))))
             throw new IOException("Choose a local game folder and a local ZIP while offline.");
         if (!Package.Game(root))

@@ -49,8 +49,17 @@ if($app.GetName().Name -ne 'Mikohime' -or $header[1] -cne $label -or
 }
 # Verify the release image against its own build outputs. The isolated harness
 # has a separate copy of the Java tools and can produce different ZIP timestamps.
+. "$PSScriptRoot\ThemeBanners.ps1"
 $resources=@{Shell='Shell.xaml';Classic='Classic.xaml';Orbital='Orbital.xaml';Orbit='Orbit.png';Fox='Fox.png'
+    Femboysector='Femboysector.xaml';Toadsector='Toadsector.xaml';Latinasector='Latinasector.xaml'
+    LatinasectorMiami='LatinasectorMiami.xaml';Italiasector='Italiasector.xaml';'e-girlfeetsector'='Egfsector.xaml'
     MikoProbes='obj\MikoProbes.jar';PrepatcherHelp='PrepatcherHelp.txt';JvmFlags='JvmFlags.psv'}
+foreach($ship in $shipThemes){
+    $resources[$ship]="$ship.xaml"
+}
+foreach($banner in $themeBanners.GetEnumerator()){
+    $resources[$banner.Key]="obj\banners\$($banner.Value)"
+}
 foreach($key in $resources.Keys){
     $hash=Get-StreamDigest $app.GetManifestResourceStream($key)
     if($hash -ne (Get-FileHash -LiteralPath "$PSScriptRoot\$($resources[$key])").Hash){throw "Incorrect resource $key"}

@@ -19,9 +19,29 @@ mode uses sample values and does not write to your game.
 APPEARANCE
 
 Mikohime opens in the original blue and teal Classic theme by default.
-Select Orbital theme beside the Internet button to change it. Select
-Classic theme to switch back. Mikohime remembers your choice for this
-Windows account. Background controls the artwork in the Starsector launcher.
+Choose a theme from the list at the top left. Turn on Randomize beside
+the list to get a different theme each time Mikohime opens. In narrow
+windows, look for the shuffle arrows. Turn it off to keep the theme
+on screen. This only changes how Mikohime looks.
+
+  Classic             Blue and teal with rounded controls
+  Orbital             An orbital chart with orange accents
+  Femboysector        Six friends against a violet starfield
+  Toadsector          A pixel-art pond with lime green controls
+  Latinasector        Embroidered dresses with coral accents
+  Latinasector Miami  A beach sunset with turquoise and pink accents
+  Italiasector        Six friends in Florence with green and gold accents
+  e-girlfeetsector    Six friends beneath a violet nebula
+  Paragon             A silver-haired ship girl flashing a peace sign
+  Apogee              An auburn-haired ship girl and her exploration cruiser
+  Onslaught           A veteran in heavy armor against a crimson sky
+  Conquest            A fleet admiral in ivory, navy and gold
+  Radiant             A Remnant AI with a glowing cyan core
+  Legion              A carrier commander in olive and amber
+  Kite                A shuttle pilot with a pair of oversized missiles
+
+Mikohime remembers your choice for this Windows account.
+Background controls the artwork in the Starsector launcher.
 Choose Background to preview all 12 included images. Select Keep current
 background to leave your existing artwork in place. New choices take
 effect after Review and Apply Settings. The files are in mikohime\bg.
@@ -38,7 +58,7 @@ You choose which downloads to start. Starsector, DDSCreator
 and other programs you open control their own internet connections.
 
 Mikohime remembers either answer for your Windows account across restarts
-and game folders. Select Internet on or Internet off at the top right to
+and game folders. Select Internet on or Internet off at the top left to
 change your choice. If the preference is missing or unreadable, Mikohime
 stays offline and asks again.
 
@@ -113,7 +133,8 @@ Mikohime reads the active options in Miko_Simple.txt. It also checks
 the launchers, Miko_Info.txt, logging properties and current artwork.
 Home flags settings it could not recover. Missing or incompatible agents
 stay off. Rescan leaves the current draft untouched until you choose
-Use scan results. Choose Dismiss to keep the draft as it is.
+Use scan results. This also refreshes display settings from disk while
+keeping your pending FPS edits. Choose Dismiss to keep the draft as it is.
 Reload saved settings discards your edits after confirmation.
 Use recommendations starts a fresh draft.
 
@@ -137,7 +158,7 @@ Mikohime keeps the three newest backups in each of these folders
 inside your Starsector installation.
 
   mikohime\backups\GUI         Replaced Mikohime files
-  mikohime\backups\Settings    Previous launcher settings and artwork
+  mikohime\backups\Settings    Launchers, artwork and edited FPS settings
   mikohime\backups\Components  Replaced mod files and FR cache agents
   mikohime\backups\Prepatcher  Previous configurations, per mod folder
 
@@ -227,9 +248,10 @@ CUSTOM JVM FLAGS
 
 Open Performance and select Edit custom flags to jump to the bottom.
 Enter one option per line. Use # for comments. Typing turns on Keep
-custom flags. To keep existing options without typing, turn on the
-switch yourself. Review the flags being kept and select Apply settings.
-The choice starts off and is saved separately for each game installation.
+custom flags. Mikohime also turns it on when the marked section already
+contains text, even if Miko_Info.txt is missing. For flags outside the
+section, turn on the switch to keep them. Review the flags being kept
+and select Apply settings. Each game installation saves its own choice.
 
 Apply moves eligible existing flags into the same section as the ones
 you entered. The editor loads that section when you reopen Mikohime.
@@ -266,6 +288,31 @@ An unsupported flag can prevent the game from starting. Check the preview
 when changing Java versions. Turning this setting off and applying removes
 the section after backing up your settings. The standalone configurators
 do not preserve the section.
+
+GAME FPS LIMIT AND REFRESH RATE
+
+Open Performance and enter a limit from 1 to 1,000 FPS or choose a preset.
+Applying a new cap also sets Starsector's refresh rate to the selected
+monitor's current Hz. Choose the monitor you play on if you have several.
+If Windows cannot report the rate, enter the current Hz.
+
+To keep your FPS limit and update the refresh rate alone, choose
+Set override to ... Hz. This button appears when the saved override is
+off or differs from the detected rate. Review and Apply Settings shows
+the cap, refresh rate and VSync before you save.
+
+For example, 165 FPS on a 144 Hz monitor saves 165 FPS and 144 Hz.
+A cap above the selected rate turns VSync off. At or below that rate,
+VSync stays as it is. If you already have a high cap and the saved
+override matches your monitor, choose Turn off VSync to change only
+the game's vsync setting. Review and apply to save. This leaves Windows
+and GPU driver preferences alone. Changes take effect at the next launch.
+
+Mikohime backs up starsector-core\data\config\settings.json and enables
+refreshRateOverride by removing the leading #. Mikohime checks the
+edited configuration before saving. If you change the limit in TriOS,
+choose Rescan, then Use scan results. If you also edited the limit here,
+your draft wins. Review shows the latest saved value beside your edit.
 
 JAVA 28 GARBAGE COLLECTION
 
@@ -406,9 +453,10 @@ of enabled mods alone.
 With internet access on, Home and Downloads check GitHub for
 the latest stable release of each installed mod, including AFAP and FR
 Resource Cache. Latest means your version matches. Update shows the
-newer version. Unknown means a comparison could not be made. Use Retry
-or Refresh versions to check again. Results are cached for 30 minutes
-in this window. Version checks do not install anything.
+newer version. If a GitHub check fails, use Retry or Refresh versions.
+If the local version is unknown or unrecognized, check the installed
+files and choose Rescan. Successful release checks are cached for 30
+minutes in this window. Version checks do not install anything.
 
 Close Starsector before choosing Download, Update or Import ZIP.
 If the game starts while files are being prepared, the installer checks

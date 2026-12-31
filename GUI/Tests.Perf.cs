@@ -90,7 +90,7 @@ internal partial class GuiTests
 
         Assert(gui.perfResults.Count == 3 && gui.draft.SequenceEqual(original) && gui.proof == "reviewed", "measurements never alter the draft");
         Shot(gui, "perf-results");
-        click((Button)gui.w.FindName("Theme"));
+        ToggleClassicOrbital(gui);
         Shot(gui, "perf-results-orbital");
         Shot(gui, "perf-results-small", 754, 493);
         Assert(Children<Button>(area).Any(b => System.Windows.Automation.AutomationProperties.GetName(b) == "Shenandoah In draft"), "Perf Test marks the default Shenandoah row");

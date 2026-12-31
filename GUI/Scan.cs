@@ -36,8 +36,8 @@ internal partial class Mikohime
         Find<Button>("DismissScan").Visibility = scanning || (demo && pendingRoot != null) ? Visibility.Collapsed : Visibility.Visible;
         Find<Button>("Choose").IsEnabled = !scanning;
         Find<Button>("Internet").IsEnabled = !scanning;
-        if (demo && pendingRoot != null && page == 0)
-            Show(0);
+        if (pendingRoot != null && ((demo && page == 0) || page == PrepatcherPage))
+            Show(page);
         else
         {
             if (pendingRoot != null)
@@ -60,8 +60,8 @@ internal partial class Mikohime
         Find<Button>("Choose").IsEnabled = Find<Button>("Internet").IsEnabled = true;
         if (opening && restorePage)
         {
-            if (demo && page == 0)
-                Show(0);
+            if ((demo && page == 0) || page == PrepatcherPage)
+                Show(page);
             else
             {
                 Find<TextBlock>("Location").Text = demo ? "No game selected" : Path.GetFileName(game);
@@ -234,7 +234,7 @@ internal partial class Mikohime
         int generation = ++scanGeneration;
         var folder = extra;
         var selected = Tx("JAVA");
-        ScanStatus("Checking Java, memory and installed components. You can keep editing or launch now.");
+        ScanStatus("Checking Java, memory, display settings and components. You can keep editing or launch now.");
         try
         {
             if (!await RecoverIfNeeded(game))
@@ -243,14 +243,19 @@ internal partial class Mikohime
                 return;
             }
 
-            var data = await CheckSnapshot(selected, folder);
-            if (generation != scanGeneration)
+            var root = game;
+            var data = await CheckSnapshot(selected, folder, root);
+            var display = await Task.Run(() => FrameSettings.Read(root));
+            if (generation != scanGeneration || game != root)
                 return;
-            ScanStatus("Scan complete. Update the draft with the detected Java, memory and available agents?",
+            ScanStatus("Update Java, memory, display settings and agents? Your pending FPS edits will be kept.",
                 "Use scan results", () =>
             {
                 UseSnapshot(data, folder);
-                notice = "Scan results loaded. Review and apply to save your settings.";
+                UseScannedFrames(display);
+                notice = display == null && EditingFrames
+                    ? "Could not reload settings.json. Your display edits are still pending."
+                    : "Scan results loaded. Review and apply to save your settings.";
                 Show(page >= names.Length ? 0 : page, true);
             });
         }
