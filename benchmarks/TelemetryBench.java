@@ -41,6 +41,7 @@ class TelemetryBench {
     public static void main(String[] args) throws Exception {
         for(int i=0;i<100000;i++)tick();
         for(int i=0;i<5;i++)timed(500000);
+        // Restart recording in the same JVM to exercise event enablement after a session ends.
         record(Path.of(args[0]+".jfr"));
         for(int i=0;i<1000;i++)tick();
         record(Path.of(args[0]+"-restart.jfr"));

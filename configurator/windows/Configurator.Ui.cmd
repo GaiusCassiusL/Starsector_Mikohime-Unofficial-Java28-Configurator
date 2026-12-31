@@ -436,6 +436,7 @@ if errorlevel 1 (
 pause
 exit /b 0
 
+rem Select a launcher agent separately from enabling the companion mod inside Starsector.
 :ResolvePrepatcherSelection
 if "!PrepatcherCount!"=="0" exit /b 0
 

@@ -11,6 +11,7 @@ function Test-MikoCacheAgent([string]$path){
             $reader=[IO.StreamReader]::new($manifest.Open())
             try{if($reader.ReadToEnd() -cnotmatch '(?m)^Premain-Class: dev\.frresourcecache\.FrResourceCacheAgent\r?$'){return $false}}
             finally{$reader.Dispose()}
+            # A valid manifest can survive a truncated JAR. Read the referenced class to the end.
             $stream=$entry.Open()
             try{
                 foreach($byte in 202,254,186,190){if($stream.ReadByte() -ne $byte){return $false}}

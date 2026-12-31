@@ -2,6 +2,7 @@
 # Only exit code 10 allows access. Errors and unattended use default to offline.
 $ErrorActionPreference='Stop'
 try {
+    # A redirected profile could contact a network server just to read the offline preference.
     $profileDir=[Environment]::GetFolderPath('LocalApplicationData','DoNotVerify')
     if($profileDir -notmatch '^[a-zA-Z]:[\\/]' -or [IO.DriveInfo]::new($profileDir.Substring(0,1)).DriveType -eq 'Network'){exit 0}
     $folder=[IO.Path]::Combine($profileDir,'Mikohime')

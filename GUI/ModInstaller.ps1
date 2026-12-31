@@ -80,6 +80,7 @@ function Get-Target {
 }
 function Expand-VerifiedZip([string]$archive,[string]$dest,[string]$version){
     $prefix=($spec.Folder -f $version)+'/'
+    # Fast Rendering 1.1.0 changed both archive layout and platform selection.
     $platformZip=$Component -eq 'FastRendering' -and [version]$version -ge [version]'1.1.0'
     if($Component -eq 'FastRendering' -and !$platformZip){$prefix="fast_rendering_v$version/"}
     $seen=@{}
@@ -166,6 +167,8 @@ function Install-Payload([string]$dir,[string]$target,[string[]]$names,[string]$
         $v=([IO.File]::ReadAllText("$dest\mod_info.json")|ConvertFrom-Json).version
         $previous=if($v -is [string]){$v.TrimStart('v')}else{"$($v.major).$($v.minor).$($v.patch)"}
     }
+    # Compare the approved version with the fresh scan. Some older renderer installs
+    # lack a version marker, so check the marker for disagreement only when it exists.
     if($env:GUI_UPDATE_FROM){
         if($Component -eq 'FastRendering'){
             $detected=([string]$env:FastRenderingVersion).TrimStart('v')
@@ -195,6 +198,8 @@ function Install-Payload([string]$dir,[string]$target,[string[]]$names,[string]$
         if($exists -and $env:GUI_MISSING_ONLY -eq '1'){throw "Existing file left unchanged: $path. Review this component in Downloads."}
         $plan+=[pscustomobject]@{Path=$path;Source=$source;Existing=$exists;Old=(Join-Path "$backup\$target" $name)}
     }
+    # Record files and new directories separately. Rollback must remove installed files
+    # before it can remove the directories created for them.
     $done=[Collections.Stack]::new()
     $created=[Collections.Stack]::new()
     Assert-MikoGameClosed

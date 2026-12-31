@@ -34,6 +34,8 @@ try{
     & .\Build.ps1 -TestBuild -Distribution $dist
     & .\Test-ReleaseAssets.ps1 | Tee-Object -FilePath "$Reports\release-assets.log"
     & .\Test-Transactions.ps1 | Tee-Object -FilePath "$Reports\transactions.log"
+    # Keep these checks sequential. Legacy lock recovery inspects running shells, so a
+    # simultaneous launcher test can legitimately block a stale-lock recovery.
     # A native GUI executable must be piped directly so pwsh waits for it to exit.
     foreach($test in 'native','backups','theme','launch-menu','consent','updates','cache','dds','views','versions','all','prepatcher'){
         Invoke-GuiCheck $test { & .\bin\GuiTests.exe "--$test" | Out-Null }

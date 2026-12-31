@@ -51,6 +51,8 @@ val extractLinuxNatives = tasks.register<Sync>("extractLinuxNatives") {
     }
 }
 
+// Normalize in staging so a Windows checkout can produce a runnable Linux script
+// without rewriting the source tree or leaving CR characters in classpath entries.
 val prepareLinuxConfigurator = tasks.register("prepareLinuxConfigurator") {
     group = "mikohime"
     description = "Stages Linux runtime files with Unix LF line endings."
@@ -116,6 +118,7 @@ val assembleLinuxDistribution = tasks.register<Sync>("assembleLinuxDistribution"
     }
 }
 
+// Both archive formats must preserve the same file modes, including the executable configurator.
 fun AbstractArchiveTask.linuxPackage(extension: String) {
     group = "distribution"
     dependsOn(assembleLinuxDistribution)

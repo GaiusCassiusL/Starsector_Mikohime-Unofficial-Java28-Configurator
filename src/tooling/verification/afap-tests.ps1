@@ -22,6 +22,7 @@ $env:MIKO_PREPATCHER='1'
 $env:MIKO_RESOURCE_CACHE='1'
 function Generate($mode,$expect){
     $env:MIKO_AFAP=$mode
+    # On rejection the old launcher must survive byte for byte, even if the exit status is correct.
     $old=if(Test-Path Miko_Simple.txt){(Get-FileHash Miko_Simple.txt).Hash}
     & cmd.exe /d /c 'Configure_Me.cmd --non-interactive' > output.log
     if($expect -eq 'reject'){

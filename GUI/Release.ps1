@@ -36,13 +36,23 @@ function Save-OfficialZip($releaseInfo,$file){
 # Validate the official download asset independently of the GUI's cached version label.
 function Get-StableRelease($spec,[string]$tagVersion=''){
     Assert-MikoInternet
-    if($tagVersion -and $tagVersion -cnotmatch '^\d{1,6}\.\d{1,6}\.\d{1,6}$'){throw 'Invalid release version.'}
+    if($tagVersion -and $tagVersion -cnotmatch '^[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}\z'){throw 'Invalid release version.'}
     $endpoint=if($tagVersion){"tags/v$tagVersion"}else{'latest'}
     [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
     $repo=$spec.Repo
-    $r=Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases/$endpoint" -Headers @{'User-Agent'='Mikohime-Windows';Accept='application/vnd.github+json'} -TimeoutSec 25
-    if($r.draft -or $r.prerelease -or $r.tag_name -cnotmatch '^v\d{1,6}\.\d{1,6}\.\d{1,6}$'){throw 'No supported stable release found.'}
-    $version=$r.tag_name.Substring(1)
+    $base="https://api.github.com/repos/$repo/releases"
+    $headers=@{'User-Agent'='Mikohime-Windows';Accept='application/vnd.github+json'}
+    try{
+        $r=Invoke-RestMethod -Uri "$base/$endpoint" -Headers $headers -TimeoutSec 25
+    }catch{
+        # AFAP can request an exact older tag. Only try the bare spelling
+        # when GitHub says the prefixed tag does not exist.
+        if(!$tagVersion -or $_.Exception.Response.StatusCode -ne 404){throw}
+        $r=Invoke-RestMethod -Uri "$base/tags/$tagVersion" -Headers $headers -TimeoutSec 25
+    }
+    $tag=$r.tag_name
+    if($r.draft -or $r.prerelease -or $tag -isnot [string] -or $tag -cnotmatch '^v?[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}\z'){throw 'No supported stable release found.'}
+    $version=$tag.TrimStart('v')
     if(!$tagVersion -and $env:GUI_UPDATE_TO -and $version -cne $env:GUI_UPDATE_TO){
         throw 'The latest release changed. Refresh versions and review the new update.'
     }
@@ -52,7 +62,7 @@ function Get-StableRelease($spec,[string]$tagVersion=''){
     if($spec.SplitVersion -and [version]$version -lt [version]$spec.SplitVersion){
         $name=$spec.LegacyFile -f $version
     }
-    $url="https://github.com/$repo/releases/download/v$version/$name"
+    $url="https://github.com/$repo/releases/download/$tag/$name"
     $files=@($r.assets|Where-Object {$_.name -ceq $name})
     if($files.Count -ne 1 -or $files[0].browser_download_url -cne $url){
         throw "Expected one official Windows archive named $name for v$version. Check the release page."
@@ -60,6 +70,7 @@ function Get-StableRelease($spec,[string]$tagVersion=''){
     if([long]$files[0].size -le 0 -or [long]$files[0].size -gt $spec.Limit){throw "Invalid archive size for $name."}
     if($files[0].digest -notmatch '^sha256:[a-f0-9]{64}$'){throw "GitHub did not provide a valid SHA-256 digest for $name."}
     $hash=$files[0].digest.Substring(7)
+    # Metadata for a known tag must still match the digest shipped with this build.
     $pinned=if($version -eq $spec.Version){$spec.Hash}elseif($spec.PreviousHashes){$spec.PreviousHashes[$version]}
     if($pinned -and $hash -ne $pinned){throw 'The known release archive changed. Installation stopped.'}
     [pscustomobject]@{Version=$version;Url=$url;Hash=$hash;Size=[long]$files[0].size}

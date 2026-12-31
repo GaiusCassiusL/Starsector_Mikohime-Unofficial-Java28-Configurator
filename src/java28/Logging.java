@@ -23,6 +23,8 @@ public final class Logging {
             }
             System.err.println("Mikohime: asynchronous Log4j context started");
         } catch (Exception | LinkageError failure) {
+            // The game can still log synchronously. Restore the original factory even if the
+            // failure happened after Log4j accepted the replacement.
             LogManager.setFactory(original);
             System.err.println("Mikohime: using synchronous logging after " + failure);
         }

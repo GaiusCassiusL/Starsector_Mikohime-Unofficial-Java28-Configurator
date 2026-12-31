@@ -1,6 +1,7 @@
 
 :Gui
 set "GuiResult=1"
+rem Check again here so a stale GUI action cannot start a download after consent was withdrawn.
 if not "!GUI_NETWORK_CONSENT!"=="Yes" (
     set "GUI_NETWORK_CONSENT=No"
     for %%A in (cache jdk27 jdk28 InstallOpenAlAddon Download_FastRendering Download_Prepatcher Download_VramOptimizer Download_AFAP) do if /i "!GUI_ACTION!"=="%%A" (
@@ -66,6 +67,7 @@ goto :GuiDone
 powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "!WindowsConfigRoot!\Proof.ps1"
 if errorlevel 1 goto :NonInteractiveFailed
 if /i "!GUI_ACTION!"=="apply" goto :GuiCommit
+rem ReviewPage reads this stream in order. Keep the raw argument file last.
 echo @INFO
 type "!InfoOutputFile!"
 echo @ARGS

@@ -5,6 +5,8 @@ function Assert-MikoGameClosed {
     }
     $allow=$deny=$null
     try{
+        # The GUI owns game detection. Ask again at the write boundary because a game
+        # can start during a long download. A timeout leaves the installation unchanged.
         $allow=[Threading.EventWaitHandle]::OpenExisting("$env:GUI_WRITE_GATE-allow")
         $deny=[Threading.EventWaitHandle]::OpenExisting("$env:GUI_WRITE_GATE-deny")
         [Console]::Error.WriteLine("@CHECK_GAME|$env:GUI_WRITE_GATE")

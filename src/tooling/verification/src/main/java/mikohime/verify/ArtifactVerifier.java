@@ -416,6 +416,8 @@ public final class ArtifactVerifier {
 
     private static String fingerprintClass(byte[] bytes) {
         ClassNode node = new ClassNode();
+        // Compare the exposed class structure independently of compiler-generated code
+        // and line numbers. Runtime probes cover behavior that a signature cannot describe.
         new ClassReader(bytes).accept(node, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
 
         List<String> lines = new ArrayList<>();
@@ -829,6 +831,7 @@ public final class ArtifactVerifier {
     }
 
     private static URLClassLoader newArtifactClassLoader(Path directory, ArtifactSpec artifact) throws IOException {
+        // Put the artifact under test first so a dependency cannot supply the class being verified.
         LinkedHashSet<URL> urls = new LinkedHashSet<>();
         urls.add(requiredUrl(directory.resolve(artifact.fileName())));
         for (String dependency : artifact.runtimeDependencies()) {

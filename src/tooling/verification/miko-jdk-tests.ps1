@@ -24,6 +24,7 @@ foreach($name in 'jdk-28+29Miko','jdk-28+29','jdk-28+29Miko-backup','custom-MIKO
             if(@($lines -ceq $flag).Count -ne 1){throw "$name missing or duplicate $flag"}
         }
         if(@($lines -ceq $allow).Count -ne $expected -or ($expected -and $lines[1+[array]::IndexOf($lines,$unlock)] -cne $allow)){throw "Incorrect agent flag for $name"}
+            # Probe only the selected VM switches so the test never starts the game or its agents.
             $flags=@($lines|Where-Object {$_ -in $unlock,$allow,'-XX:-BytecodeVerificationLocal','-XX:-BytecodeVerificationRemote'})
             & "$env:MIKO_JAVA/bin/java.exe" @flags -version
             if($LASTEXITCODE){throw "JVM rejected $name flags"}

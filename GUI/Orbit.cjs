@@ -114,6 +114,8 @@ function chunk(type,payload){
     const body=Buffer.concat([Buffer.from(type),payload]);
     return Buffer.concat([word(payload.length),body,word(z.crc32(body))]);
 }
+// The buffers already contain a filter byte at the start of each scanline.
+// The chart uses RGB and the crest uses RGBA so the sidebar can show through.
 function savePng(file,width,height,format,bytes){
     fs.writeFileSync(__dirname+'/'+file,Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),
         chunk('IHDR',Buffer.concat([word(width),word(height),Buffer.from([8,format,0,0,0])])),

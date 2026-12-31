@@ -18,6 +18,7 @@ class Report {
     long deopts, failures, compileNanos, nativeTotal=-1, direct=-1;
     void frame(RecordedEvent e) {
         var t=e.getThread();
+        // Older recordings lack phase labels. They need separate handling before their intervals can be compared.
         boolean modern=e.hasField("phase");
         var g=new Group(t==null?-1:t.getJavaThreadId(),t==null?"Unknown thread":t.getJavaName(),modern?e.getString("phase"):"unclassified (legacy)");
         long ns=e.getLong("interval");
@@ -64,6 +65,7 @@ class Report {
     }
     void performance() {
         if(!legacy.isEmpty()) {
+            // Reconstruct frame order before deciding which intervals belong together.
             legacy.sort(Comparator.comparing(Frame::end));
             Frame prev=null;
             int discarded=0;

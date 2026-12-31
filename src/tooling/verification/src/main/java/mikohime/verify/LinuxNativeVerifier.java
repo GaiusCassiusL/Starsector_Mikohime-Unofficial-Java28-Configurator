@@ -56,6 +56,7 @@ public final class LinuxNativeVerifier {
 
     private static URLClassLoader loader(Path jar) throws Exception {
         requireFile(jar);
+        // Use the platform parent so the verifier's classpath cannot hide a missing packaged class.
         return new URLClassLoader(new URL[] {jar.toUri().toURL()}, ClassLoader.getPlatformClassLoader());
     }
 

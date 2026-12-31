@@ -1,6 +1,43 @@
-# Mikohime v1.1.0 testing notes
+# Mikohime testing notes
 
-The Windows GUI and both standalone configurators are version 1.1.0. Measurements below describe the earlier performance previews.
+## Windows GUI 1.1.1-test.21
+
+Build from the GUI folder with `./Build.ps1 -PreviewVersion 1.1.1-test.21`. Use a spare copy of Starsector.
+
+- Change the FPS limit in another tool. Choose **Rescan** and then **Use scan results**. Check that Review compares any pending FPS edits with the new saved value. Changing the file again after Review should stop Apply.
+- Check that applying a new cap activates a commented `refreshRateOverride` with the monitor's Hz and preserves comments and surrounding separators. If the cap exceeds the monitor rate, Review should show VSync turning off.
+- Open a saved `Miko_Simple.txt` containing a marked custom flags section without `Miko_Info.txt`. Check that **Keep custom flags** is on and the flags survive Apply and reload.
+- In Downloads, check that an unrecognized local version prompts you to check the files and rescan. **Retry** should appear only when a release lookup fails.
+- Switch among the 15 themes and enable **Randomize**. Reopen the app to check that the theme changes and your internet preference stays the same.
+
+## Windows GUI 1.1.1-test.4
+
+Build from the GUI folder with `./Build.ps1 -PreviewVersion 1.1.1-test.4`. Use a spare game copy.
+
+- In **Performance**, load a saved cap above the monitor rate with a matching active override and VSync on. Choose **Turn off VSync**. Check that Review shows the same cap and Hz. Undo should preserve the original settings. Applying the correction should change only `vsync` in `starsector-core/data/config/settings.json`.
+- Edit Prepatcher settings, then choose another game. Save should stay disabled until the scan is accepted or dismissed. Dismissing should restore the first game's draft.
+- Run **Download and install all** with a component that has multiple installations and another that needs an update. Confirm the duplicate appears under **Needs attention**.
+- The packaged transaction tests cover a locked replacement and a missing game configuration during Apply. The release asset tests use local responses for both bare and `v`-prefixed tags.
+
+## Refresh rate preview
+
+The `1.1.1-test.3` GUI writes the selected monitor’s refresh rate to Starsector’s `refreshRateOverride`. Test on a spare game copy with `#"refreshRateOverride":60,`. In **Performance**, change the FPS limit or select **Set override to … Hz** to keep the current cap. Review the monitor rate, FPS limit and VSync choice. Check that Review leaves the file untouched and Apply removes the leading `#`, uses the monitor’s Hz and keeps the original copy in the settings backup. Reopen and check for exactly one active override. Changing Java settings alone should leave the display settings untouched.
+
+Build from the GUI folder with `./Build.ps1 -PreviewVersion 1.1.1-test.3`. Run `GuiTests.exe --fps` against a fresh isolated test fixture for the frame settings checks.
+
+## FPS limit preview
+
+The `1.1.1-test.2` GUI adds **Performance → FPS limit**. Use a spare game folder. Set VSync on and a cap below your display rate in TriOS, then load that game in Mikohime. Choose the monitor you play on and review a cap equal to its current Hz. VSync should stay on. Raise the cap above that rate and check that Review shows VSync switching off. Apply and relaunch to test. A later reduction should leave VSync off. Check the original game settings in the Settings backup.
+
+To reproduce, run `./Build.ps1 -PreviewVersion 1.1.1-test.2` in the GUI folder. The isolated GUI settings suite includes the frame limit checks. The transaction suite tests interrupted saves and recovery with and without artwork.
+
+## Local GUI refactor preview
+
+The `1.1.1-test.1` GUI uses the same launcher scripts and settings as v1.1.0. Both standalone configurators keep their v1.1.0 version. See [the GUI build notes](GUI/README.md#building-a-local-preview) for the preview command.
+
+Use a spare game folder. Compare saved settings and the review screen with v1.1.0 before applying. Switch between Classic and Orbital while a draft is open. Confirm that changes survive a switch, that both launch choices still use the saved configuration, and that a Fast Rendering 1.0.10 update offers the maintainer notice from both Home and Downloads. Cancel to leave the mod untouched.
+
+The measurements below describe earlier performance previews.
 
 ## Trying the build
 

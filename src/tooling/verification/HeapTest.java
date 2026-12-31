@@ -3,6 +3,18 @@ class HeapTest {
         if(!value) throw new AssertionError(what);
     }
     public static void main(String[] args) throws Exception {
+        // Read the expected values shared with Tests.Scan.cs. Computing them here with
+        // the production formula would hide drift between the Java and Windows implementations.
+        var cases=java.nio.file.Files.readAllLines(java.nio.file.Path.of(args[0]));
+        check(cases.size()>1,"heap policy cases loaded");
+        for(String line:cases.subList(1,cases.size())) {
+            var c=line.split("\t");
+            int count=Integer.parseInt(c[3]);
+            var mods=new Heap.Mods(count,Long.parseLong(c[4]),count);
+            var advice=Heap.advise(Long.parseLong(c[0]),Long.parseLong(c[1]),c[2],mods,false);
+            check(advice.heap()==Long.parseLong(c[5]) && advice.availableBudget()==Long.parseLong(c[6]),
+                    "shared Java 28 heap and warning budget "+line);
+        }
         var root=java.nio.file.Files.createTempDirectory(java.nio.file.Path.of("."),"heap-assets-");
         var mod=root.resolve("sample");
         java.nio.file.Files.createDirectories(mod);

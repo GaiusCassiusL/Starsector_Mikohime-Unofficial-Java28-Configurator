@@ -222,6 +222,8 @@ is_supported_major() {
 # Lock, write-access, and installation validation
 # -----------------------------------------------------------------------------
 acquire_lock() {
+    # Hold descriptor 9 for the lifetime of the setup. The owner file also lets us
+    # recognize an older configurator that only uses the directory lock.
     if command -v flock >/dev/null; then
         exec 9<"$GAME_ROOT" || return 1
         flock -n 9 || return 1
@@ -364,6 +366,8 @@ detect_java_installations() {
 # -----------------------------------------------------------------------------
 # Java download / install (pinned Java 27 / 28)
 # -----------------------------------------------------------------------------
+# Track depth by path component. An internal parent step can be safe, but a path
+# that crosses above the archive root must be rejected before extraction.
 archive_path_escapes_root() {
     local path="$1" component depth=0
     [[ "$path" != /* ]] || return 0
@@ -433,6 +437,7 @@ install_java() {
     command -v sha256sum >/dev/null 2>&1 || die "sha256sum is required to install Java."
     command -v tar >/dev/null 2>&1 || die "tar is required to install Java."
 
+    # Stage under the game root so the verified runtime can be moved into place on the same filesystem.
     local archive stage extracted actual
     archive="$(mktemp "$GAME_ROOT/.jdk-${requested}.XXXXXX.tar.gz")" || die "Unable to create a temporary file."
     register_temp_file "$archive"
@@ -567,6 +572,7 @@ detect_memory() {
     PHYSICAL_MEMORY_GIB=""
     SAFE_HEAP_MIB=""
     local kib
+    # Base the machine limit on total memory. Free memory varies during a single setup session.
     kib="$(awk '/^MemTotal:/ { print $2; exit }' /proc/meminfo 2>/dev/null || true)"
     if [[ -z "$kib" ]] && command -v sysctl >/dev/null 2>&1; then
         local bytes
@@ -824,6 +830,7 @@ append_jvm_logger_options() {
     return 0
 }
 
+# Keep the logging dependency and the diagnostics overlay paired with their corresponding switches.
 append_agents_and_classpath() {
     local cp="$BASE_CLASSPATH"
     if [[ "$JAVA_VERSION" == 28 ]]; then
@@ -1033,6 +1040,7 @@ write_logging() {
 
 write_launcher() {
     local java_command
+    # Preserve portability for a bundled JVM while retaining an external JVM's absolute path.
     if [[ "$SELECTED_JAVA" == "$GAME_ROOT/"* ]]; then
         java_command="./${SELECTED_JAVA#"$GAME_ROOT/"}"
     else
@@ -1141,6 +1149,8 @@ validate_pending_files() {
 # Preserve the complete journal until every original is verified.
 recover_configuration() {
     local dir="$GAME_ROOT/.miko-recovery" i dest old new current
+    # The recovery journal stores indices, not paths. The optional background is the last row.
+    # Keep this order compatible with journals written by earlier versions.
     local -a paths=(Miko_Simple.txt Miko_Rouge.sh mikohime/mikohime.properties Miko_Info.txt mikohime/launcher_bg.jpg)
     [[ -d "$dir" ]] || return 0
     [[ ! -L "$dir" ]] || return 1
@@ -1193,6 +1203,8 @@ commit_files() {
         new=$(sha256sum < "${COMMIT_PENDINGS[i]}") || return 1
         printf '%s %s\n' "${old%% *}" "${new%% *}" >> "$dir/draft" || return 1
     done
+    # Publish the complete backup list before the first replacement. A draft alone
+    # means recovery has no installed changes to undo.
     mv -T -- "$dir/draft" "$dir/ready" || return 1
     for i in "${!COMMIT_TARGETS[@]}"; do
         if ! mv -fT -- "${COMMIT_PENDINGS[i]}" "${COMMIT_TARGETS[i]}"; then
@@ -1274,6 +1286,8 @@ reset_selections() {
 recommend_heap() {
     if [[ "$JAVA_VERSION" == 28 ]]; then
         local result
+        # The helper returns the heap in MiB and its explanation on one line. Keep the
+        # fallback in the same format so both setup modes can read it.
         result=$("$SELECTED_JAVA" -Xmx128m "$SHARED_DIR/java28/Heap.java" 2>/dev/null) || result=""
         if [[ "$result" =~ ^([0-9]+)\|(.+)$ ]]; then
             printf '%s\n' "$result"
@@ -1436,6 +1450,7 @@ resolve_background_noninteractive() {
 run_noninteractive() {
     refresh_environment
     reset_selections
+    # Resolve Java first because the heap modes and available agents depend on that choice.
     resolve_java_noninteractive
     resolve_memory_noninteractive
     resolve_components_noninteractive

@@ -1,0 +1,82 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <Visibility x:Key="PlainOnly">Collapsed</Visibility>
+  <!-- Headphones and a pixel heart, drawn at sidebar scale. -->
+  <DrawingImage x:Key="BadgeIcon">
+    <DrawingImage.Drawing>
+      <DrawingGroup>
+        <GeometryDrawing Geometry="M3 20V16A15 15 0 0 1 33 16V20H30V16A12 12 0 0 0 6 16V20Z">
+          <GeometryDrawing.Brush>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+              <GradientStop Color="#41E6FF" Offset="0"/>
+              <GradientStop Color="#AF8BFF" Offset=".5"/>
+              <GradientStop Color="#FF66AF" Offset="1"/>
+            </LinearGradientBrush>
+          </GeometryDrawing.Brush>
+        </GeometryDrawing>
+        <GeometryDrawing Brush="#50EEFF" Geometry="M2 17H5V28H2Q0 27 0 25V20Q0 18 2 17Z M6 15H9V30H6Z"/>
+        <GeometryDrawing Brush="#FF78BF" Geometry="M34 17H31V28H34Q36 27 36 25V20Q36 18 34 17Z M30 15H27V30H30Z"/>
+        <GeometryDrawing Brush="#FD77D1" Geometry="M11 16H13V14H17V16H19V14H23V16H25V20H23V22H21V24H19V26H17V24H15V22H13V20H11Z"/>
+        <GeometryDrawing Brush="#FFF0FC" Geometry="M13 16H16V18H13Z M31 0L32 3L35 4L32 5L31 8L30 5L27 4L30 3Z"/>
+      </DrawingGroup>
+    </DrawingImage.Drawing>
+  </DrawingImage>
+  <!-- The seated group extends almost to the left edge. Blend only the narrow margin. -->
+  <LinearGradientBrush x:Key="PortraitFade" StartPoint="0,0" EndPoint="1,0">
+    <GradientStop Color="Transparent" Offset="0"/>
+    <GradientStop Color="White" Offset=".012"/>
+  </LinearGradientBrush>
+  <LinearGradientBrush x:Key="Banner" StartPoint="0,0" EndPoint="1,0.12">
+    <GradientStop Color="#141538" Offset="0"/>
+    <GradientStop Color="#25164A" Offset=".24"/>
+    <GradientStop Color="#100D2B" Offset=".46"/>
+    <GradientStop Color="#08091D" Offset=".58"/>
+    <GradientStop Color="#090A22" Offset="1"/>
+  </LinearGradientBrush>
+  <LinearGradientBrush x:Key="BannerLine" StartPoint="0,0" EndPoint="1,0">
+    <GradientStop Color="#43DFF9" Offset="0"/>
+    <GradientStop Color="#8856E5" Offset=".45"/>
+    <GradientStop Color="#F564BB" Offset="1"/>
+  </LinearGradientBrush>
+  <LinearGradientBrush x:Key="ActiveNav" StartPoint="0,0" EndPoint="1,0">
+    <GradientStop Color="#372768" Offset="0"/>
+    <GradientStop Color="#261944" Offset="1"/>
+  </LinearGradientBrush>
+  <SolidColorBrush x:Key="Canvas" Color="#0C0B1B"/>
+  <SolidColorBrush x:Key="Rail" Color="#090815"/>
+  <SolidColorBrush x:Key="RailLine" Color="#362657"/>
+  <SolidColorBrush x:Key="Bottom" Color="#100E23"/>
+  <SolidColorBrush x:Key="Text" Color="#F6F4FF"/>
+  <SolidColorBrush x:Key="Ivory" Color="#FCF8FF"/>
+  <SolidColorBrush x:Key="Soft" Color="#D0CDEF"/>
+  <SolidColorBrush x:Key="Faint" Color="#ACA6D1"/>
+  <SolidColorBrush x:Key="Intro" Color="#E0DDFB"/>
+  <SolidColorBrush x:Key="VersionLabel" Color="#FF88C9"/>
+  <SolidColorBrush x:Key="Accent" Color="#C1A2FF"/>
+  <SolidColorBrush x:Key="Ink" Color="#180D34"/>
+  <SolidColorBrush x:Key="Success" Color="#60E7FF"/>
+  <SolidColorBrush x:Key="Warning" Color="#FFC078"/>
+  <SolidColorBrush x:Key="Focus" Color="#66E9FF"/>
+  <SolidColorBrush x:Key="Hover" Color="#FF94D5"/>
+  <SolidColorBrush x:Key="Panel" Color="#1A1732"/>
+  <SolidColorBrush x:Key="Rule" Color="#403560"/>
+  <SolidColorBrush x:Key="Field" Color="#0B0A20"/>
+  <SolidColorBrush x:Key="FieldEdge" Color="#6E579F"/>
+  <SolidColorBrush x:Key="ScrollGrip" Color="#866EBC"/>
+  <SolidColorBrush x:Key="Track" Color="#32294E"/>
+  <SolidColorBrush x:Key="ButtonFill" Color="#3D3065"/>
+  <SolidColorBrush x:Key="Choose" Color="#292246"/>
+  <SolidColorBrush x:Key="Secondary" Color="#DED8FF"/>
+  <SolidColorBrush x:Key="SwitchOff" Color="#605780"/>
+  <SolidColorBrush x:Key="SwitchDot" Color="#211039"/>
+  <SolidColorBrush x:Key="NavLabel" Color="#DED9F8"/>
+  <SolidColorBrush x:Key="Choice" Color="#1C1736"/>
+  <SolidColorBrush x:Key="SelectedChoice" Color="#47316C"/>
+  <SolidColorBrush x:Key="ChoiceHover" Color="#333661"/>
+  <SolidColorBrush x:Key="Mode" Color="#55E8FF"/>
+  <SolidColorBrush x:Key="Controls" Color="#32234E"/>
+  <SolidColorBrush x:Key="ControlsLine" Color="#734A9A"/>
+  <SolidColorBrush x:Key="Overlay" Color="#E6080717"/>
+  <SolidColorBrush x:Key="Modal" Color="#1C1736"/>
+  <SolidColorBrush x:Key="ModalLine" Color="#8357BC"/>
+  <SolidColorBrush x:Key="PromptNote" Color="#FF9BD4"/>
+</ResourceDictionary>

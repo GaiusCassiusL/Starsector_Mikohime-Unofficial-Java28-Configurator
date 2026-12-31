@@ -44,6 +44,7 @@ try{
     foreach($file in $preferences){Set-Content -LiteralPath $file -NoNewline -Value 'keep these settings'}
     Set-Content -LiteralPath 'starsector-core\fr.bat' -NoNewline -Value 'previous launcher'
     Set-Content -LiteralPath 'starsector-core\fr.version.txt' -NoNewline -Value 'v1.0.0'
+    # Lock a file late in the installation plan to force rollback of files replaced earlier.
     $lock=[IO.File]::Open("$fixture\starsector-core\fr.version.txt",'Open','Read','Read')
     try{Import-Component FastRendering $renderer -ShouldFail}finally{$lock.Dispose()}
     Assert-Result ((Get-Content 'starsector-core\fr.bat' -Raw) -eq 'previous launcher') 'earlier replacement rolled back on late write failure'

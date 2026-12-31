@@ -1,0 +1,68 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Each step in the crest is a pixel on a 22 by 15 grid. -->
+  <DrawingImage x:Key="ToadIcon">
+    <DrawingImage.Drawing>
+      <DrawingGroup>
+        <GeometryDrawing Brush="#344A1D" Geometry="M0 8H1V3H2V1H4V0H8V1H9V3H13V1H14V0H18V1H20V3H21V8H22V12H20V14H17V15H5V14H2V12H0Z"/>
+        <GeometryDrawing Brush="#9DAC3D" Geometry="M1 8H2V3H3V2H4V1H8V3H9V4H13V3H14V1H18V2H19V3H20V8H21V11H19V13H3V11H1Z"/>
+        <GeometryDrawing Brush="#D1EB66" Geometry="M2 3V2H4V1H7V2H4V3Z M14 3V2H15V1H18V2H19V3H18V2H15V3Z M8 6V5H14V6Z"/>
+        <GeometryDrawing Brush="#F6E7AE" Geometry="M2 9H5V8H17V9H20V11H19V12H17V14H5V12H3V11H2Z"/>
+        <GeometryDrawing Brush="#D4C884" Geometry="M5 13H17V14H5Z M3 11H5V12H3Z M17 11H19V12H17Z"/>
+        <GeometryDrawing Brush="#FFBC36" Geometry="M3 3H4V2H7V3H8V6H7V7H4V6H3Z M14 3H15V2H18V3H19V6H18V7H15V6H14Z"/>
+        <GeometryDrawing Brush="#171F12" Geometry="M4 3H7V6H4Z M15 3H18V6H15Z M8 7H9V8H8Z M13 7H14V8H13Z M3 9H5V10H17V9H19V10H17V11H5V10H3Z"/>
+        <GeometryDrawing Brush="#FFFDDA" Geometry="M4 3H5V4H4Z M15 3H16V4H15Z"/>
+      </DrawingGroup>
+    </DrawingImage.Drawing>
+  </DrawingImage>
+  <SolidColorBrush x:Key="Canvas" Color="#101B16"/>
+  <SolidColorBrush x:Key="Rail" Color="#09120F"/>
+  <SolidColorBrush x:Key="RailLine" Color="#41523A"/>
+  <SolidColorBrush x:Key="Bottom" Color="#0C1710"/>
+  <SolidColorBrush x:Key="Text" Color="#F3F6E8"/>
+  <SolidColorBrush x:Key="Ivory" Color="#FFF6DA"/>
+  <SolidColorBrush x:Key="Soft" Color="#C3D4BE"/>
+  <SolidColorBrush x:Key="Faint" Color="#A0B59E"/>
+  <SolidColorBrush x:Key="Intro" Color="#D7E7C9"/>
+  <SolidColorBrush x:Key="Shortcut" Color="#18291D"/>
+  <SolidColorBrush x:Key="CrestLabel" Color="#C1D6AA"/>
+  <SolidColorBrush x:Key="Accent" Color="#B5F16C"/>
+  <SolidColorBrush x:Key="Ink" Color="#122009"/>
+  <SolidColorBrush x:Key="Success" Color="#8DE2C2"/>
+  <SolidColorBrush x:Key="Warning" Color="#FFDC77"/>
+  <SolidColorBrush x:Key="Focus" Color="#FFE886"/>
+  <SolidColorBrush x:Key="Hover" Color="#CDF687"/>
+  <SolidColorBrush x:Key="Rule" Color="#40543F"/>
+  <SolidColorBrush x:Key="Field" Color="#09110E"/>
+  <SolidColorBrush x:Key="FieldEdge" Color="#677963"/>
+  <SolidColorBrush x:Key="ScrollGrip" Color="#617761"/>
+  <SolidColorBrush x:Key="Track" Color="#293A2A"/>
+  <SolidColorBrush x:Key="ButtonText" Color="#F2F6E9"/>
+  <SolidColorBrush x:Key="ButtonFill" Color="#203023"/>
+  <SolidColorBrush x:Key="ButtonEdge" Color="#596D4D"/>
+  <SolidColorBrush x:Key="ButtonFocus" Color="#FFF7CD"/>
+  <SolidColorBrush x:Key="DisabledFill" Color="#152117"/>
+  <SolidColorBrush x:Key="DisabledEdge" Color="#30422F"/>
+  <SolidColorBrush x:Key="DisabledText" Color="#94A08E"/>
+  <SolidColorBrush x:Key="HotEdge" Color="#C5FB80"/>
+  <SolidColorBrush x:Key="CheckLabel" Color="#E7EFE3"/>
+  <SolidColorBrush x:Key="CheckEdge" Color="#7D9171"/>
+  <SolidColorBrush x:Key="Choose" Color="#142316"/>
+  <SolidColorBrush x:Key="Secondary" Color="#E0EADB"/>
+  <SolidColorBrush x:Key="NavLabel" Color="#CDDBC3"/>
+  <SolidColorBrush x:Key="ActiveNav" Color="#26371B"/>
+  <SolidColorBrush x:Key="ActiveLabel" Color="#C0FB68"/>
+  <SolidColorBrush x:Key="NavHover" Color="#1C2D20"/>
+  <SolidColorBrush x:Key="NavHoverLabel" Color="#E5FFAC"/>
+  <SolidColorBrush x:Key="Choice" Color="#122017"/>
+  <SolidColorBrush x:Key="SelectedChoice" Color="#354B25"/>
+  <SolidColorBrush x:Key="ChoiceHover" Color="#425C2D"/>
+  <SolidColorBrush x:Key="Mode" Color="#C1FA6B"/>
+  <SolidColorBrush x:Key="Banner" Color="#081411"/>
+  <SolidColorBrush x:Key="BannerLine" Color="#415639"/>
+  <SolidColorBrush x:Key="Controls" Color="#E309150F"/>
+  <SolidColorBrush x:Key="ControlsLine" Color="#6C8253"/>
+  <SolidColorBrush x:Key="Overlay" Color="#E9080E09"/>
+  <SolidColorBrush x:Key="Modal" Color="#112016"/>
+  <SolidColorBrush x:Key="ModalLine" Color="#536C44"/>
+  <SolidColorBrush x:Key="PromptNote" Color="#D0F299"/>
+</ResourceDictionary>

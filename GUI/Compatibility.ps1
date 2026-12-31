@@ -35,6 +35,7 @@ function Get-JvmOverrides {
 }
 
 function Set-GuiProfile([string]$text,[bool]$portable){
+    # A portable profile has no fixed collector. Only add a collector switch when the player requests one.
     if($portable){$text=(@(Get-CompatibilityCollector)+@($text)) -join [Environment]::NewLine}
     $extra=@(Get-JvmOverrides)
     if($extra.Count){return Add-JvmOverrides $text $extra $portable}

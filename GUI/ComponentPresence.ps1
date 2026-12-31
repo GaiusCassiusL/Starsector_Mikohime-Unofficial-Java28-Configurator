@@ -32,6 +32,7 @@ function Get-MikoComponentFiles {
     $seen.Keys
 }
 
+# Repeat detection inside the installer. Another tool may have installed the component since confirmation.
 function Test-MikoAlreadyPresent([string]$component){
     $env:GUI_MISSING_ONLY -eq '1' -and @(Get-MikoComponentFiles) -contains $component
 }

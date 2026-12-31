@@ -3,6 +3,7 @@ set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 
+# Prefer the checkout's build JDK without changing the Java selection in the game.
 if [[ -x .jdk/21/bin/javac ]]; then
     export JAVA_HOME="$PWD/.jdk/21"
 fi

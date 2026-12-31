@@ -23,6 +23,12 @@ try {
         $files+=$env:BackgroundOutputFile
         $targets+='mikohime\launcher_bg.jpg'
     }else{$preferences+='Artwork preference   : Keep current'}
+    # Do not include Starsector's own settings in an unrelated launcher edit.
+    if($env:GUI_FPS_ID){
+        if($env:GUI_FPS_ID -cnotmatch '^[0-9a-f]{32}\z'){throw 'Invalid FPS review file.'}
+        $files+="Miko_Fps.$env:GUI_FPS_ID.pending"
+        $targets+='starsector-core\data\config\settings.json'
+    }
     if($preferences.Count){[IO.File]::AppendAllLines($env:InfoOutputFile,[string[]]$preferences)}
     $sha=[Security.Cryptography.SHA256]::Create()
     try {
@@ -31,12 +37,17 @@ try {
             $loaded=$env:GUI_ORIGINAL.Split('.')
             # The sixth target is replaced only when applying selected artwork.
             if($loaded.Count -ne 6){throw 'Incomplete saved settings snapshot. Reload the game.'}
-            for($i=0;$i -lt $targets.Count;$i++){
+            $launcherCount=if($env:BackgroundSource){6}else{5}
+            for($i=0;$i -lt $launcherCount;$i++){
                 if($loaded[$i] -cne $prior[$i]){
                     "@CONFLICT|$($targets[$i])"
                     exit 1
                 }
             }
+        }
+        if($env:GUI_FPS_ID -and $prior[-1] -cne $env:GUI_FPS_OLD){
+            "@CONFLICT|$($targets[-1])"
+            exit 1
         }
         # Merge only into the staged argument file, after all JVM probes and
         # before hashing. Apply must reproduce the exact reviewed bytes.
@@ -50,7 +61,9 @@ try {
             }
         }
         $pending=@($files|ForEach-Object {Get-SettingsHash $_})
+        if($env:GUI_FPS_ID -and $pending[-1] -cne $env:GUI_FPS_NEW){throw 'The staged FPS settings changed. Review again.'}
         if($pending -contains '-'){throw 'One or more generated files are missing.'}
+        # Bind approval to both sets of bytes. The draft and the files it would replace can change independently.
         $digest=($pending+$prior) -join '.'
         if($env:GUI_ACTION -ne 'apply'){"@PROOF|$digest";return}
         if($digest -cne $env:GUI_PROOF){throw 'The settings files changed since review. Please review again before applying.'}

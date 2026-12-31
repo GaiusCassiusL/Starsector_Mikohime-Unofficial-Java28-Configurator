@@ -5,6 +5,7 @@ val distDir = layout.buildDirectory.dir("dist")
 val officialStageDir = layout.buildDirectory.dir("staging/official")
 val rebuiltStageDir = layout.buildDirectory.dir("staging/rebuilt")
 
+// Compile the heap helper ahead of time so a Windows runtime without javac can still run it.
 val compileHeap = tasks.register<JavaCompile>("compileWindowsHeap") {
     source(repositoryRoot.file("configurator/shared/java28/Heap.java"))
     classpath = files()

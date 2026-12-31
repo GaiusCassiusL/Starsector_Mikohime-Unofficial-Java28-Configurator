@@ -1,7 +1,9 @@
 @ECHO OFF
 SETLOCAL EnableExtensions DisableDelayedExpansion
 TITLE Mikohime Java Configurator v1.1.0
+rem @gui OpenApplication
 set "NonInteractiveMode=No"
+rem @gui InitializeGui
 if /I "%~1"=="--non-interactive" set "NonInteractiveMode=Yes"
 CD /D "%~dp0"
 if not "%CD:!=%"=="%CD%" (
@@ -74,6 +76,7 @@ set "Jdk28DownloadUrl=!Jdk28WindowsUrl!"
 set "Jdk28RuntimeVersion=!Jdk28Version:28+=28-beta+!"
 set "Jdk28Sha256=!Jdk28WindowsSha256!"
 
+rem The launcher changes into starsector-core before resolving these game paths.
 set "SavesPathArgument=-Dcom.fs.starfarer.settings.paths.saves=..\\saves"
 set "ScreenshotsPathArgument=-Dcom.fs.starfarer.settings.paths.screenshots=..\\screenshots"
 set "ModsPathArgument=-Dcom.fs.starfarer.settings.paths.mods=..\\mods"
@@ -109,6 +112,7 @@ if /I "%~1"=="--console" set "ConsoleOnly=1"
 if /I "!NonInteractiveMode!"=="Yes" (
     call "!EnvironmentModule!" RefreshEnvironment
     if errorlevel 1 goto :NonInteractiveFailed
+    rem @gui DispatchGui
     goto :RunNonInteractive
 )
 
@@ -254,6 +258,7 @@ goto :MainMenu
 
 
 :SetHeapRecommendation
+rem Reuse a recommendation when revisiting the menu. RefreshEnvironment invalidates this cache.
 set "HeapEvidence="
 if "!JavaVersion!"=="28" (
     if defined CachedHeapMiB if /I "!CachedHeapPath!"=="!JavaPath!" (
@@ -305,6 +310,7 @@ for /L %%N in (1,1,!JavaOptionCount!) do if not defined JavaPath if "!JavaOption
 if not defined JavaPath call :SelectRecommendedJavaVersion "28"
 if not defined JavaPath call :SelectRecommendedJavaVersion "27"
 if not defined JavaPath call :SelectRecommendedJavaVersion "17"
+rem @gui SelectCustomJava
 call :SetHeapRecommendation
 set "SelectedHeapMiB=!RecommendedHeapMiB!"
 set "SelectedHeapDescription=!RecommendedHeapDescription!"
@@ -316,7 +322,9 @@ exit /b 0
 if /I "!FastRenderingAvailable!"=="Yes" set "FastRenderingStatus=Enabled"
 if /I "!FastRenderingStatus!"=="Enabled" if /I "!ResourceCacheAvailable!"=="Yes" set "ResourceCacheStatus=Enabled"
 if !PrepatcherCount! GTR 0 (
+    rem @gui-replace PickInteractivePatch
     call "!EnvironmentModule!" SelectPrepatcher "!PrepatcherCandidate[1]!"
+    rem @endgui
     set "PrepatcherStatus=Enabled"
 )
 exit /b 0
@@ -553,6 +561,7 @@ goto :ApplyReviewedConfiguration
 
 
 :ApplyReviewedConfiguration
+rem Regenerate the complete pending set from the reviewed selections before replacing any files.
 call "!GenerationModule!" BuildPendingFiles
 if errorlevel 1 goto :ConfigurationBuildFailed
 call "!GenerationModule!" CommitGeneratedFiles
@@ -576,6 +585,7 @@ if defined MIKO_JAVA_VERSION (
     call "!EnvironmentModule!" GetJavaMajor "!JavaPath!" JavaVersion
     if errorlevel 1 goto :NonInteractiveFailed
 )
+rem @gui ValidateRuntime
 call "!EnvironmentModule!" IsSupportedJavaMajor "!JavaVersion!"
 if errorlevel 1 goto :NonInteractiveFailed
 if not defined MIKO_HEAP_MIB (
@@ -589,11 +599,16 @@ if not defined MIKO_HEAP_MIB (
     if !MIKO_HEAP_MIB! GTR 1048576 goto :NonInteractiveFailed
     set "SelectedHeapMiB=!MIKO_HEAP_MIB!"
     set "SelectedHeapDescription=!MIKO_HEAP_MIB! MB (non-interactive)"
+rem @gui ShowHeapUnit
 )
 if "!MIKO_FAST_RENDERING!"=="1" if /I "!FastRenderingAvailable!"=="Yes" set "FastRenderingStatus=Enabled"
+rem @gui-replace RequireCache
 if "!MIKO_RESOURCE_CACHE!"=="1" if /I "!ResourceCacheAvailable!"=="Yes" set "ResourceCacheStatus=Enabled"
+rem @endgui
 if "!MIKO_PREPATCHER!"=="1" if !PrepatcherCount! GTR 0 (
+    rem @gui-replace PickUnattendedPatch
     call "!EnvironmentModule!" SelectPrepatcher "!PrepatcherCandidate[1]!"
+    rem @endgui
     set "PrepatcherStatus=Enabled"
 )
 if "!MIKO_LOW_CORE!"=="1" set "LowCoreMode=Yes"
@@ -634,8 +649,11 @@ if /I "!MIKO_BACKGROUND:~0,7!"=="custom:" (
 if defined MIKO_BACKGROUND if not defined BackgroundSource goto :NonInteractiveFailed
 call "!GenerationModule!" BuildPendingFiles
 if errorlevel 1 goto :NonInteractiveFailed
+rem The GUI needs the same generation path for Review and Apply. Only Apply reaches the commit.
+rem @gui ReviewBeforeCommit
 call "!GenerationModule!" CommitGeneratedFiles
 if errorlevel 1 goto :NonInteractiveFailed
+rem @gui CleanPending
 call "!GenerationModule!" ReleaseConfiguratorLock
 exit /b 0
 
@@ -935,3 +953,4 @@ echo 2. Use this amount anyway
 choice /c 12 /n /m "Select an option: "
 if errorlevel 2 exit /b 0
 exit /b 1
+rem @gui GuiEntryPoints

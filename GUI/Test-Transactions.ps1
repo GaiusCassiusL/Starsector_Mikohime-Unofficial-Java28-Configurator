@@ -15,6 +15,7 @@ function Assert-State($ok,$message){
     if(!$ok){throw "FAIL $message"}
     Write-Output "PASS $message"
 }
+# Exercise the packaged scripts in the Windows PowerShell host used by the launcher.
 function Invoke-Fixture([string]$Script,[string]$Action='',[int]$Expected=0){
     $flags=@('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',"$fixture\$Script")
     if($Action){$flags+=@('-Action',$Action)}
@@ -40,7 +41,7 @@ function Check-Conflict([string]$Helper,[string]$Name){
     $result=Invoke-Fixture $Helper 'InstallConfiguration' 1
     Assert-State ($result -contains "@CONFLICT|$Name" -and !(Test-Path -LiteralPath '.miko-recovery')) "commit detects conflict on $Name and releases journal"
 }
-$variables=@('GUI_ACTION','GUI_PROOF','GUI_BACKUP_NAME','GUI_ORIGINAL','GUI_JVM_FLAGS','MIKO_KEEP_CUSTOM_FLAGS','JavaProfile',
+$variables=@('GUI_FPS_ID','GUI_FPS_NEW','GUI_FPS_OLD','GUI_ACTION','GUI_PROOF','GUI_BACKUP_NAME','GUI_ORIGINAL','GUI_JVM_FLAGS','MIKO_KEEP_CUSTOM_FLAGS','JavaProfile',
     'SimpleOutputFile','LauncherOutputFile','LoggingOutputFile','InfoOutputFile','SilentLauncherOutputFile','BackgroundOutputFile','BackgroundSource')
 $saved=@{}
 Push-Location $fixture
@@ -146,6 +147,59 @@ try{
     Review-Files
     $null=Invoke-Fixture $helper 'InstallConfiguration'
     Assert-State ([IO.File]::ReadAllText("$fixture\mikohime\launcher_bg.jpg") -ceq 'next bg.tmp') 'six-file commit also verifies artwork'
+
+    $env:BackgroundSource=$null
+    $env:GUI_FPS_ID=[guid]::NewGuid().ToString('N')
+    $config='starsector-core\data\config\settings.json'
+    $draft="Miko_Fps.$env:GUI_FPS_ID.pending"
+    $null=[IO.Directory]::CreateDirectory("$fixture\starsector-core\data\config")
+    [IO.File]::WriteAllText("$fixture\$config",'{"fps":60,"vsync":true}')
+    [IO.File]::WriteAllText("$fixture\$draft",'{"fps":165,"vsync":false}')
+    $env:PSModulePath=$originalModules
+    $env:GUI_FPS_OLD=(Get-FileHash -LiteralPath $config).Hash
+    $env:GUI_FPS_NEW=(Get-FileHash -LiteralPath $draft).Hash
+    [IO.File]::WriteAllText("$fixture\Miko_Info.txt",'before FPS')
+    Review-Files
+    [IO.File]::AppendAllText("$fixture\$config",' ')
+    Check-Conflict $helper $config
+    $env:GUI_FPS_OLD=(Get-FileHash -LiteralPath $config).Hash
+    Review-Files
+    # Another process holds the displaced file just long enough to block cleanup.
+    $delete='[IO.File]::Delete($displaced)'
+    $lock=@'
+                if($i -eq 3){
+                    $reader=[IO.File]::OpenRead($displaced)
+                    try{[IO.File]::Delete($displaced)}finally{$reader.Dispose()}
+                }else{[IO.File]::Delete($displaced)}
+'@
+    if(!$helperText.Contains($delete)){throw 'Missing cleanup injection point'}
+    [IO.File]::WriteAllText("$fixture\locked.ps1",$helperText.Replace($delete,$lock))
+    $null=Invoke-Fixture 'locked.ps1' 'InstallConfiguration' 1
+    Assert-State ([IO.File]::ReadAllText("$fixture\Miko_Info.txt") -ceq 'before FPS' -and
+        !(Test-Path '.miko-recovery')) 'cleanup failure rolls back the most recent replacement too'
+    Review-Files
+    # A concurrent editor moves settings.json away before the last row is written.
+    $last='if($i -eq 6){Assert-FramePath}'
+    if(!$helperText.Contains($last)){throw 'Missing game settings injection point'}
+    [IO.File]::WriteAllText("$fixture\missing.ps1",$helperText.Replace($last,'if($i -eq 6){[IO.File]::Move($dest,$dest+".external")};'+$last))
+    $null=Invoke-Fixture 'missing.ps1' 'InstallConfiguration' 1
+    Assert-State (!(Test-Path $config) -and (Test-Path "$config.external") -and
+        [IO.File]::ReadAllText("$fixture\Miko_Info.txt") -ceq 'before FPS' -and !(Test-Path '.miko-recovery')) 'missing, unwritten game file does not block launcher rollback'
+    [IO.File]::Move("$fixture\$config.external","$fixture\$config")
+    Review-Files
+    # Stop immediately after the seventh replacement. A new process must be
+    # able to recover without any of the original user's draft variables.
+    $interrupted=$helperText.Replace($hook,$hook+';if($i -eq 6){exit 77}')
+    if($interrupted -ceq $helperText){throw 'Missing interruption point'}
+    [IO.File]::WriteAllText("$fixture\stopped.ps1",$interrupted)
+    $null=Invoke-Fixture 'stopped.ps1' 'InstallConfiguration' 77
+    Assert-State ((Get-FileHash -LiteralPath $config).Hash -eq $env:GUI_FPS_NEW) 'seventh target installed before interruption'
+    $expected=$env:GUI_FPS_OLD
+    $env:GUI_FPS_ID=$env:GUI_FPS_NEW=$env:GUI_FPS_OLD=$env:GUI_PROOF=$env:GUI_ACTION=$null
+    $null=Invoke-Fixture $helper 'RestoreConfiguration'
+    Assert-State ((Get-FileHash -LiteralPath $config).Hash -eq $expected -and !(Test-Path '.miko-recovery') -and
+        [IO.File]::ReadAllText("$fixture\Miko_Info.txt") -ceq 'before FPS' -and
+        [IO.File]::ReadAllText("$fixture\mikohime\launcher_bg.jpg") -ceq 'next bg.tmp') 'recovery restores game settings and launchers without touching skipped artwork'
 }finally{
     if($originalModules){$env:PSModulePath=$originalModules}
     Pop-Location

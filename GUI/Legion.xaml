@@ -1,0 +1,73 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!-- Four amber-lit flight decks mark the broad carrier hull. -->
+  <Visibility x:Key="PlainOnly">Collapsed</Visibility>
+  <DrawingImage x:Key="BadgeIcon">
+    <DrawingImage.Drawing>
+      <DrawingGroup>
+        <GeometryDrawing Brush="#FFAF63" Geometry="M10 28H14L12 34Z M15 28H21L18 36Z M22 28H26L24 34Z"/>
+        <GeometryDrawing Brush="#AC6444" Geometry="M18 0L22 2L26 8L31 7L35 18L36 29L29 26L26 32H10L7 26L0 29L1 18L5 7L10 8L14 2Z"/>
+        <GeometryDrawing Brush="#E7BE82" Geometry="M12 7L16 1H20L24 7L18 5Z M7 10L13 7L17 10L11 14L8 20L2 21L3 16Z M29 10L23 7L19 10L25 14L28 20L34 21L33 16Z M11 18L18 13L25 18L27 24L23 26L18 20L13 26L9 24Z"/>
+        <GeometryDrawing Brush="#37292B" Geometry="M5 7H10L8 13L3 15Z M31 7H26L28 13L33 15Z M2 21L8 19L7 25L1 27Z M34 21L28 19L29 25L35 27Z M18 5A2.1 2.1 0 1 1 17.99 5Z M12 10A2.2 2.2 0 1 1 11.99 10Z M24 10A2.2 2.2 0 1 1 23.99 10Z M12 25H24V31H12Z"/>
+        <GeometryDrawing Brush="#FFDB57" Geometry="M5 10H6L5 14H4Z M30 10H31L32 14H31Z M3 22H4L3 26H2Z M32 22H33L34 26H33Z"/>
+        <GeometryDrawing Brush="#FFF0CD" Geometry="M18 10A3.2 4 0 1 1 17.99 10Z M17 17H19L21 25H15Z M13 16A2 2 0 1 1 12.99 16Z M23 16A2 2 0 1 1 22.99 16Z"/>
+      </DrawingGroup>
+    </DrawingImage.Drawing>
+  </DrawingImage>
+  <LinearGradientBrush x:Key="Banner" StartPoint="0,0" EndPoint="1,0.15">
+    <GradientStop Color="#262D21" Offset="0"/>
+    <GradientStop Color="#33392A" Offset="0.18"/>
+    <GradientStop Color="#191F16" Offset="0.37"/>
+    <GradientStop Color="#080F0A" Offset="0.55"/>
+    <GradientStop Color="#07120D" Offset="1"/>
+  </LinearGradientBrush>
+  <LinearGradientBrush x:Key="BannerLine" StartPoint="0,0" EndPoint="1,0">
+    <GradientStop Color="#6D7959" Offset="0"/>
+    <GradientStop Color="#B6C17A" Offset="0.37"/>
+    <GradientStop Color="#FFAC52" Offset="0.73"/>
+    <GradientStop Color="#FFE4A6" Offset="1"/>
+  </LinearGradientBrush>
+  <LinearGradientBrush x:Key="ActiveNav" StartPoint="0,0" EndPoint="1,0">
+    <GradientStop Color="#FFB44F" Offset="0"/>
+    <GradientStop Color="#FFB44F" Offset="0.018"/>
+    <GradientStop Color="#454B2C" Offset="0.019"/>
+    <GradientStop Color="#303522" Offset="1"/>
+  </LinearGradientBrush>
+  <SolidColorBrush x:Key="Canvas" Color="#141A15"/>
+  <SolidColorBrush x:Key="Rail" Color="#0E130F"/>
+  <SolidColorBrush x:Key="RailLine" Color="#3B4531"/>
+  <SolidColorBrush x:Key="Bottom" Color="#181F16"/>
+  <SolidColorBrush x:Key="Text" Color="#FAF5E7"/>
+  <SolidColorBrush x:Key="Ivory" Color="#FFF6DD"/>
+  <SolidColorBrush x:Key="Soft" Color="#D4DAC5"/>
+  <SolidColorBrush x:Key="Faint" Color="#B4C0A9"/>
+  <SolidColorBrush x:Key="Intro" Color="#E9EFD8"/>
+  <SolidColorBrush x:Key="VersionLabel" Color="#FFCE82"/>
+  <SolidColorBrush x:Key="Accent" Color="#FFBA60"/>
+  <SolidColorBrush x:Key="Ink" Color="#2B1B0A"/>
+  <SolidColorBrush x:Key="Success" Color="#B8E385"/>
+  <SolidColorBrush x:Key="Warning" Color="#FFA58A"/>
+  <SolidColorBrush x:Key="Focus" Color="#FFE7A7"/>
+  <SolidColorBrush x:Key="Hover" Color="#DCF7AA"/>
+  <SolidColorBrush x:Key="Panel" Color="#222B20"/>
+  <SolidColorBrush x:Key="Rule" Color="#47523D"/>
+  <SolidColorBrush x:Key="Field" Color="#101910"/>
+  <SolidColorBrush x:Key="FieldEdge" Color="#71825E"/>
+  <SolidColorBrush x:Key="ScrollGrip" Color="#86976B"/>
+  <SolidColorBrush x:Key="Track" Color="#384634"/>
+  <SolidColorBrush x:Key="ButtonFill" Color="#404F36"/>
+  <SolidColorBrush x:Key="Choose" Color="#34432C"/>
+  <SolidColorBrush x:Key="Secondary" Color="#E8EBD9"/>
+  <SolidColorBrush x:Key="SwitchOff" Color="#657258"/>
+  <SolidColorBrush x:Key="SwitchDot" Color="#32200F"/>
+  <SolidColorBrush x:Key="NavLabel" Color="#E4E9D4"/>
+  <SolidColorBrush x:Key="Choice" Color="#202A1D"/>
+  <SolidColorBrush x:Key="SelectedChoice" Color="#556743"/>
+  <SolidColorBrush x:Key="ChoiceHover" Color="#455637"/>
+  <SolidColorBrush x:Key="Mode" Color="#D8E8AB"/>
+  <SolidColorBrush x:Key="Controls" Color="#39452C"/>
+  <SolidColorBrush x:Key="ControlsLine" Color="#6A7450"/>
+  <SolidColorBrush x:Key="Overlay" Color="#ED0A0F0B"/>
+  <SolidColorBrush x:Key="Modal" Color="#283123"/>
+  <SolidColorBrush x:Key="ModalLine" Color="#77865B"/>
+  <SolidColorBrush x:Key="PromptNote" Color="#FFDA8C"/>
+</ResourceDictionary>

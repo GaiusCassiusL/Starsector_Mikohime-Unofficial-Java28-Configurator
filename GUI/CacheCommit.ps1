@@ -17,6 +17,7 @@
         [IO.File]::Move($stagedJar,$destination)
         return
     }
+    # Repair binds approval to the damaged bytes because the installed version may be unreadable.
     if($env:GUI_CACHE_REPAIR){
         $after=Get-VersionFromJar $stagedJar $true
         if($release.draft -or $release.prerelease -or !$after -or $after -ne ([string]$release.tag_name).TrimStart('v')){
