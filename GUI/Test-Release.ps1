@@ -40,6 +40,7 @@ try{
     foreach($test in 'native','backups','theme','launch-menu','consent','updates','cache','dds','views','versions','all','prepatcher'){
         Invoke-GuiCheck $test { & .\bin\GuiTests.exe "--$test" | Out-Null }
     }
+    Invoke-GuiCheck 'app-update' { & .\Test-AppUpdate.ps1 }
     Invoke-GuiCheck 'launch' { & .\Test-Launch.ps1 -UseBuiltTests }
     Invoke-GuiCheck 'perf' { & .\Test-Perf.ps1 -UseBuiltTests -Jre17 $Java17 }
     Invoke-GuiCheck 'java21' { & .\bin\GuiTests.exe --custom-java "$env:JAVA_HOME\bin\java.exe" 21 | Out-Null }

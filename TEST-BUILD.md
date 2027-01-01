@@ -1,5 +1,20 @@
 # Mikohime testing notes
 
+## Windows GUI 1.1.1-test.23
+
+- Build with `./Build.ps1 -PreviewVersion 1.1.1-test.23`. Check **About** while offline, then enable internet access and check the latest stable release. An older release should never prompt a downgrade.
+- After a test build with `./Build.ps1 -TestBuild`, run `./Test-AppUpdate.ps1` in the GUI folder. The test uses a simulated GitHub release, a private copy of the test harness and a small local replacement program. It exercises consent, a cancelled transfer, invalid packages, rollback, restart and backup retention without publishing anything.
+- Verify that **Download and install all** does not include the app. Home shows the app update separately, with release notes and a restart confirmation.
+
+## Windows GUI 1.1.1-test.22
+
+Build from the GUI folder with `./Build.ps1 -PreviewVersion 1.1.1-test.22`. Use a spare game installation.
+
+- Enter a cap above the monitor rate. Save just that cap in another tool. Accept a rescan and verify that Review still shows any outstanding override and VSync changes.
+- Choose **Turn off VSync**, change the saved override externally, then accept a rescan. Apply should change VSync alone.
+- Use a VRAM Optimizer fixture with different versions in `mod_info.json` and `VOpt.version`. Home should skip that update. Downloads should show both versions and still offer DDSCreator. Match the versions and rescan to restore release checks.
+- Install FR Resource Cache from Downloads with Fast Rendering enabled. The draft should enable the cache, just as it does on Home. Updates and repairs should keep a disabled cache off.
+
 ## Windows GUI 1.1.1-test.21
 
 Build from the GUI folder with `./Build.ps1 -PreviewVersion 1.1.1-test.21`. Use a spare copy of Starsector.

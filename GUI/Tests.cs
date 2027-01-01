@@ -104,6 +104,12 @@ internal partial class GuiTests
     static async Task Test()
     {
         var argv = Environment.GetCommandLineArgs();
+        if (argv.Contains("--app-update"))
+        {
+            await TestAppUpdate(argv.Last());
+            return;
+        }
+
         if (argv.Contains("--native"))
         {
             await TestNative();

@@ -205,6 +205,52 @@ internal partial class GuiTests
         await gui.Save();
         Assert(File.ReadAllText(path) == latest.Replace("90", "165").Replace("120", "144").Replace("true", "false"),
             "applying after a rescan preserves other external settings");
+        // A second tool may write the requested FPS without touching the other two fields.
+        File.WriteAllText(path, external);
+        await gui.LoadGame(root, "");
+        gui.Show(2);
+        Children<TextBox>(area).Single(t => t.Name == "GameFps").Text = "165";
+        var sameCap = external.Replace("75", "165");
+        File.WriteAllText(path, sameCap);
+        await gui.RescanGame();
+        scanButton("AcceptScan");
+        await gui.BuildReview();
+        Assert(gui.summary.Contains("120 Hz -> 144 Hz") && gui.summary.Contains("On -> Off") && File.ReadAllText(path) == sameCap,
+            "matching external FPS keeps pending override and VSync edits without saving during review");
+        await gui.Save();
+        Assert(File.ReadAllText(path) == sameCap.Replace("120", "144").Replace("true", "false"),
+            "matching external cap still applies the selected monitor rate and VSync policy");
+
+        File.WriteAllText(path, conflict);
+        await gui.LoadGame(root, "");
+        gui.Show(2);
+        click("Turn off VSync");
+        var changedRate = conflict.Replace("144", "120");
+        File.WriteAllText(path, changedRate);
+        await gui.RescanGame();
+        scanButton("AcceptScan");
+        await gui.BuildReview();
+        Assert(gui.summary.Contains("On -> Off") && gui.summary.Contains("120 Hz") && !gui.summary.Contains("-> 144 Hz"),
+            "a VSync-only draft survives an external override change without taking ownership of the new rate");
+        await gui.Save();
+        Assert(File.ReadAllText(path) == changedRate.Replace("true", "false"), "only VSync changes after the rescan");
+        var noOverride = "{\"fps\":165,\"vsync\":true}";
+        File.WriteAllText(path, noOverride);
+        Assert(Encoding.UTF8.GetString(FrameSettings.Read(root).Edit("165", 144, false)) == noOverride.Replace("true", "false"),
+            "VSync-only edit never inserts a missing override");
+        // A refresh-only draft still needs its VSync correction if another tool
+        // updates just the override before the user accepts a rescan.
+        File.WriteAllText(path, changedRate);
+        await gui.LoadGame(root, "");
+        gui.Show(2);
+        click("Set override to 144 Hz");
+        File.WriteAllText(path, conflict);
+        await gui.RescanGame();
+        scanButton("AcceptScan");
+        click("Undo VSync change");
+        await gui.BuildReview();
+        Assert(!gui.summary.Contains("On -> Off") && File.ReadAllText(path) == conflict,
+            "a remaining VSync change can be undone after another tool saves the override");
         gui.readRefresh = GameDisplay.Refresh;
     }
 }

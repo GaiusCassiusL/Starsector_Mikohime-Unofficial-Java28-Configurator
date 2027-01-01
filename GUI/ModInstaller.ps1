@@ -78,6 +78,39 @@ function Get-Target {
     }
     return "mods\$folder"
 }
+# Recheck both files before transfer and again before replacing anything.
+# A user-selected ZIP can repair a mixed installation without an automatic update.
+function Get-InstalledVramVersion([string]$folder){
+    $info=Join-Path $folder 'mod_info.json'
+    if(![IO.File]::Exists($info)){
+        if($env:GUI_UPDATE_FROM){throw 'VRAM Optimizer moved or was removed. Rescan before updating.'}
+        return
+    }
+    Assert-LocalPath $info
+    $metadata=[IO.File]::ReadAllText($info)|ConvertFrom-Json
+    if($metadata.id -ne $spec.Id){throw 'VRAM Optimizer moved or was replaced. Rescan before updating.'}
+    $version=Get-MikoAgentVersion $metadata.version
+    if($Mode -eq 'Import'){return $version}
+    $marker=Join-Path $folder 'VOpt.version'
+    Assert-LocalPath $marker
+    $reported='unknown'
+    if([IO.File]::Exists($marker)){
+        try{$reported=Get-MikoAgentVersion ([IO.File]::ReadAllText($marker)|ConvertFrom-Json -ErrorAction Stop).modVersion}
+        catch [System.ArgumentException]{}
+    }
+    if($reported -eq 'unknown'){
+        $marker=Join-Path $folder 'VOpt_VERSION.txt'
+        Assert-LocalPath $marker
+        $reported=if([IO.File]::Exists($marker)){[regex]::Match([IO.File]::ReadAllText($marker),'(?i)\bv?(\d+(?:\.\d+){1,3})\b').Groups[1].Value}
+    }
+    if($reported -and $reported -ne $version){
+        throw "VRAM Optimizer versions disagree. Check mod_info.json and $([IO.Path]::GetFileName($marker)), then rescan."
+    }
+    if($version -eq 'unknown' -or ($env:GUI_UPDATE_FROM -and $env:GUI_UPDATE_FROM -ne $version)){
+        throw 'VRAM Optimizer changed or its version is unreadable. Check mod_info.json and rescan.'
+    }
+    return $version
+}
 function Expand-VerifiedZip([string]$archive,[string]$dest,[string]$version){
     $prefix=($spec.Folder -f $version)+'/'
     # Fast Rendering 1.1.0 changed both archive layout and platform selection.
@@ -163,6 +196,8 @@ function Install-Payload([string]$dir,[string]$target,[string[]]$names,[string]$
             if(([IO.FileInfo]::new("$dest\fr.version.txt")).Length -gt 1024){throw 'Fast Rendering version file is too large. Check fr.version.txt in starsector-core.'}
             $previous=[IO.File]::ReadAllText("$dest\fr.version.txt").Trim().TrimStart([char[]]'vV')
         }
+    }elseif($Component -eq 'VramOptimizer'){
+        $previous=Get-InstalledVramVersion $dest
     }elseif([IO.File]::Exists("$dest\mod_info.json")){
         $v=([IO.File]::ReadAllText("$dest\mod_info.json")|ConvertFrom-Json).version
         $previous=if($v -is [string]){$v.TrimStart('v')}else{"$($v.major).$($v.minor).$($v.patch)"}
@@ -248,6 +283,9 @@ try{
         throw 'Fast Rendering v1.0.10 needs a new download source. Rescan and review the new maintainer before downloading.'
     }
     $target=Get-Target
+    if($Component -eq 'VramOptimizer' -and $Mode -eq 'Download'){
+        $null=Get-InstalledVramVersion (Join-Path $game $target)
+    }
     $work=Join-Path $game ('.miko-component-'+[guid]::NewGuid().ToString('N'))
     [void][IO.Directory]::CreateDirectory($work)
     try{

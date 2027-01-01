@@ -1,4 +1,4 @@
-# Mikohime v1.1.0 Unofficial Java 28 Configurator
+# Mikohime v1.1.5 Unofficial Java 28 Configurator
 
 An unofficial, source-reconstructed Mikohime distribution and configurator for
 Starsector. The original mod author approved redistribution of the Mikohime files.
@@ -17,13 +17,18 @@ The two standalone packages support Java 17, 27 and 28. The standalone instructi
 below describe those packages. For the GUI see [GUI notes](GUI/README.md).
 For a complete Windows build see [Building](#building).
 
+With internet access enabled, the Windows GUI checks for newer stable versions
+of Mikohime at startup. Choose **About → Check for updates** to check again.
+On Home, **Install and restart** updates the running copy of `Mikohime.exe`
+after you confirm. See the [changelog](CHANGELOG.md#v115) for changes in v1.1.5.
+
 ## Windows GUI preview
 
 ![Mikohime Home in the Orbital theme showing Java settings, mod updates and the Launch Starsector button](docs/images/mikohime-home.png)
 
 *The v1.1.1 Test 21 preview shows sample settings and simulated mod updates.*
 
-## Standalone configurator v1.1.0
+## Standalone configurator v1.1.5
 
 Windows x64 with Java 28 and modern Fast Rendering (fr.jar) supports the optional AFAP startup cache. Extract Mikohime into the game folder and run Configure_Me.cmd. Get Mods and Java > F imports official ZIPs or downloads the latest stable cyrrp/AFAP release on request. For an unfamiliar installed release, setup fetches the matching official release ZIP once, verifies the GitHub SHA-256 digest and checks the installed agent against it. Verified hashes are cached per Windows user for offline reuse. New releases must retain the vX.Y.Z tag, AFAP-X.Y.Z.zip asset, supported layout and agent entry point. If verification fails, reconnect and retry or explicitly disable AFAP. The updater keeps your existing folder, settings and cache. AFAP is distributed separately. Its own installer is unnecessary.
 

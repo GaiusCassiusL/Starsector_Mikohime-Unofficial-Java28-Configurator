@@ -193,7 +193,7 @@
      <StackPanel Margin="25,18,25,23">
       <TextBlock Visibility="{DynamicResource ClassicOnly}" Text="MIKOHIME    /    INTERNET ACCESS" Foreground="{DynamicResource Accent}" FontSize="12" FontWeight="Bold" Margin="0,5,0,8"/>
       <TextBlock Text="Allow Mikohime to connect to the internet?" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap"/>
-      <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Soft}" LineHeight="21" Margin="0,10,0,0">Mikohime uses GitHub to check for updates, verify release archives and download components you select.</TextBlock>
+      <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Soft}" LineHeight="21" Margin="0,10,0,0">Mikohime checks GitHub for app and component updates. It downloads and verifies only the updates you choose to install.</TextBlock>
       <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource Soft}" LineHeight="21" Margin="0,11,0,0">Offline, you can still change settings and import ZIPs that can be verified locally. Starsector and other programs you launch manage their own connections.</TextBlock>
       <TextBlock TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource PromptNote}" Margin="0,15,0,0">Mikohime remembers your choice for this Windows account. Change it anytime using the Internet button at the top left.</TextBlock>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,21,0,0">

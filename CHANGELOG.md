@@ -1,5 +1,35 @@
 # Changelog
 
+## v1.1.5
+
+### Added
+
+- Mikohime can check for newer stable Windows GUI releases when internet access is enabled. Choose **About → Check for updates** to check again, or **Install and restart** on Home to confirm an update. Mikohime verifies the ZIP against GitHub’s SHA-256 digest and backs up the current EXE before replacing it.
+- **Performance** lets you set the FPS cap and select the monitor you play on. Review shows the cap, the monitor’s refresh rate and any change to VSync before you apply.
+- Choose from 15 GUI themes or turn on **Randomize** for a different theme at startup.
+
+### Changed
+
+- When you set the FPS cap, Mikohime writes the selected monitor’s current rate to `refreshRateOverride`. A cap above that rate turns VSync off. Lowering the cap leaves VSync as you set it.
+- Before updating Fast Rendering 1.0.10, Mikohime explains the change of maintainer and links to the new repository.
+- Installing FR Resource Cache from Downloads now enables it in your draft when Fast Rendering is enabled, just like installing from Home. Updates and repairs keep your selection.
+
+### Removed
+
+- Removed repeated **Retry** prompts when Mikohime cannot read a local component version. Downloads now directs you to check the installed files.
+
+### Fixed
+
+- Rescanning picks up display settings changed by tools such as TriOS while keeping pending edits. Turning off VSync alone leaves the refresh rate override untouched.
+- Mikohime checks the edited game settings before saving changes to a commented-out refresh rate override.
+- Existing flags in the custom section of `Miko_Simple.txt` are preserved by default even if `Miko_Info.txt` is missing.
+- When VRAM Optimizer’s version files disagree, Downloads shows both versions and skips the update. DDSCreator remains available.
+
+### Compatibility
+
+- Install v1.1.5 manually if your current version lacks the updater. Future GUI updates require internet permission and your confirmation. **Download and install all** remains separate.
+- Both standalone configurators report v1.1.5. Their installation process is unchanged.
+
 ## v1.1.0
 
 ### Added

@@ -162,6 +162,6 @@ internal partial class Mikohime
             Footer("Applied settings take effect on your next launch.", "Review and Apply Settings", Review, "Rescan", Rescan);
         }
         else
-            Footer("Sample values only. Saving and installation tools are disabled.", "Explore advanced setup", () => Show(1));
+            Footer("Choose a game to save settings or install components.", "Explore advanced setup", () => Show(1));
     }
 }

@@ -1,6 +1,6 @@
 @ECHO OFF
 SETLOCAL EnableExtensions DisableDelayedExpansion
-TITLE Mikohime Java Configurator v1.1.0
+TITLE Mikohime Java Configurator v1.1.5
 rem @gui OpenApplication
 set "NonInteractiveMode=No"
 rem @gui InitializeGui
