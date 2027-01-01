@@ -1,5 +1,5 @@
 MIKOHIME  /  WINDOWS x64
-GUI v1.1.0 - Gaius Cassius
+GUI v1.1.5 - Gaius Cassius
 
 INSTALLATION AND UPGRADES
 
@@ -61,6 +61,24 @@ Mikohime remembers either answer for your Windows account across restarts
 and game folders. Select Internet on or Internet off at the top left to
 change your choice. If the preference is missing or unreadable, Mikohime
 stays offline and asks again.
+
+UPDATING MIKOHIME
+
+With internet access on, Mikohime checks its GitHub repository once when
+you open the app. Home shows a newer stable release when one is available.
+To check again, open About and choose Check for updates.
+
+Use Release notes to review the changes. Save any edits you want to keep,
+then choose Install and restart and confirm the version and file location.
+Mikohime verifies the Windows GUI ZIP against the SHA-256 digest on GitHub
+and checks the program version before replacing the current Mikohime.exe.
+Download and install all on Home only handles game components.
+
+The previous EXE is saved under mikohime\backups\GUI beside the copy
+you ran. Mikohime keeps the three most recent GUI backups. If you need to
+go back, close Mikohime and copy Mikohime.exe from the appropriate dated
+backup to the original location. Confirm any prompt to update bundled
+setup files when you reopen Mikohime.
 
 SETTING UP YOUR GAME
 
@@ -134,7 +152,8 @@ the launchers, Miko_Info.txt, logging properties and current artwork.
 Home flags settings it could not recover. Missing or incompatible agents
 stay off. Rescan leaves the current draft untouched until you choose
 Use scan results. This also refreshes display settings from disk while
-keeping your pending FPS edits. Choose Dismiss to keep the draft as it is.
+keeping pending changes to the FPS limit, refresh rate and VSync. Review
+shows what still needs to change. Choose Dismiss to keep the draft as it is.
 Reload saved settings discards your edits after confirmation.
 Use recommendations starts a fresh draft.
 
@@ -455,12 +474,17 @@ the latest stable release of each installed mod, including AFAP and FR
 Resource Cache. Latest means your version matches. Update shows the
 newer version. If a GitHub check fails, use Retry or Refresh versions.
 If the local version is unknown or unrecognized, check the installed
-files and choose Rescan. Successful release checks are cached for 30
+files and choose Rescan. If VRAM Optimizer's version files disagree,
+Downloads shows both versions. Reinstall from a single official ZIP,
+then rescan before updating. Successful release checks are cached for 30
 minutes in this window. Version checks do not install anything.
 
 Close Starsector before choosing Download, Update or Import ZIP.
 If the game starts while files are being prepared, the installer checks
 again before replacing them. Close the game and retry the installation.
+A first install of FR Resource Cache from either Home or Downloads turns
+it on in your draft if Fast Rendering is enabled. Updates and repairs keep
+your selection. Review and apply the draft to use the cache at launch.
 FR Resource Cache updates back up the old agent and keep generated files.
 If the agent JAR is damaged, choose Repair agent in Downloads with internet
 access enabled. Review and apply your launcher settings after the repair.

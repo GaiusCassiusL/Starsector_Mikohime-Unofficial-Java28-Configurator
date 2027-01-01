@@ -1,4 +1,4 @@
-# Mikohime Windows GUI v1.1.0
+# Mikohime Windows GUI v1.1.5
 
 Extract the Windows GUI ZIP and run `Mikohime.exe`. [Player notes](Start%20here.txt) cover setup.
 
@@ -82,9 +82,17 @@ Run [Build-Windows.ps1](../Build-Windows.ps1) from the repository root to build,
 
 The full-resolution theme PNGs are the source artwork. Each build runs [ThemeBanners.ps1](ThemeBanners.ps1) to create the embedded copies under its own `obj/banners` directory. Portraits use JPEG quality 92 at 564 pixels high. Toadsector uses PNG at 474 pixels high. These are three times the maximum header heights for high-DPI displays. Orbital, the fox icon and the game launcher backgrounds retain their original files.
 
+### Updating the Windows app
+
+With internet permission, the GUI checks the latest stable [Mikohime release](https://github.com/GaiusCassiusL/Starsector_Mikohime-Unofficial-Java28-Configurator/releases/latest) at startup. **About** has a manual check. The updater compares numeric versions and offers a matching final release to users of a preview. Players confirm each download and restart separately from installing game components.
+
+For a stable tag such as `v1.2.3`, attach exactly one Windows GUI ZIP to the GitHub release. Keep the build output name `Mikohime-windows-gui-x64-v1.2.3.zip` or use `Mikohime.Unofficial.Configurator.-.Java.28+-v1.2.3-Windows-GUI.zip`. Include a single x64 `Mikohime.exe` matching that version. Missing or ambiguous packages and missing digests leave only the release link and manual check available. Publishing a branch or CI artifact does not trigger the updater.
+
+The updater trusts GitHub and the repository's release permissions. It verifies the GitHub asset size and SHA-256, then checks the executable's product, assembly and version. There is no separate signing key. The running EXE moves into GUI backup history before the new file takes its place. A failed replacement or startup restores the prior file when possible. The next launch follows the usual setup confirmation for any bundled file changes.
+
 ### Building a local preview
 
-Run `./Build.ps1 -PreviewVersion 1.1.1-test.21` from the GUI folder. Add `-Offline` if Gradle already has its dependencies. The version appears in the window title, sidebar, About page and EXE metadata. The preview uses its own `bin/1.1.1-test.21` and `obj/1.1.1-test.21` folders. Regular builds take the release version from `Version.cs`. The preview still shares the player's Windows preferences and can change the selected game, so use a spare installation.
+Run `./Build.ps1 -PreviewVersion 1.1.1-test.23` from the GUI folder. Add `-Offline` if Gradle already has its dependencies. The version appears in the window title, sidebar, About page and EXE metadata. The preview uses its own `bin/1.1.1-test.23` and `obj/1.1.1-test.23` folders. Regular builds take the release version from `Version.cs`. The preview still shares the player's Windows preferences and can change the selected game, so use a spare installation.
 
 `-TestBuild` compiles the developer harness, `bin/GuiTests.exe`, including `Tests.cs` and the `Tests.*.cs` suites. Use a fresh copy of the GUI folder for each harness run, as `Test-Release.ps1` does. Pass `-PreviewVersion` with `-TestBuild` to check the preview label. The harness writes its logs, screenshots and temporary games to `obj`.
 

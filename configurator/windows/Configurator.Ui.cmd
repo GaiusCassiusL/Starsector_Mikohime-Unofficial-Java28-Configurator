@@ -22,7 +22,7 @@ exit /b 0
 
 :PrintHeader
 echo ==============================================================================
-echo                       Mikohime Java Configurator v1.1.0
+echo                       Mikohime Java Configurator v1.1.5
 echo                A mod by Yue (Himemiko) - Fork by Gaius Cassius
 echo ==============================================================================
 exit /b 0

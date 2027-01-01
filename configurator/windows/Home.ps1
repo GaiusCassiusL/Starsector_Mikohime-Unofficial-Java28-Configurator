@@ -29,7 +29,7 @@ if($Publish){
 if($Pending){Send-MenuData pid "$PID"}
 Add-Type -AssemblyName PresentationFramework
 [xml]$xaml=@"
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Title="Mikohime | Windows v1.1.0" Width="586" SizeToContent="Height" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen" Background="#101D29" FontFamily="Segoe UI" Foreground="#F1F6FA" FontSize="15">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Title="Mikohime | Windows v1.1.5" Width="586" SizeToContent="Height" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen" Background="#101D29" FontFamily="Segoe UI" Foreground="#F1F6FA" FontSize="15">
  <Window.Resources>
   <Style TargetType="Button">
    <Setter Property="Foreground" Value="White"/><Setter Property="Background" Value="#294258"/>
@@ -47,7 +47,7 @@ Add-Type -AssemblyName PresentationFramework
   </Style>
  </Window.Resources>
  <StackPanel Margin="30,24">
-  <TextBlock Text="MIKOHIME    /    1.1.0" Foreground="#78DCCC" FontSize="12" FontWeight="Bold"/>
+  <TextBlock Text="MIKOHIME    /    1.1.5" Foreground="#78DCCC" FontSize="12" FontWeight="Bold"/>
   <TextBlock Text="Set up Starsector" FontSize="29" FontWeight="SemiBold" Margin="0,4,0,18"/>
   <Border CornerRadius="8" Background="#192E40" Padding="18,15">
    <StackPanel>
