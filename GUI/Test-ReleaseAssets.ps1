@@ -103,6 +103,32 @@ try{
     Check-Rejected 'Internet access is off'
     Check-Rejected 'Internet access is off' $renderer
     Check-Result ($null -eq $script:lastUri) 'offline mode skips release requests'
+
+    # Run the real installer offline. A version conflict must stop before
+    # the internet gate. Matching versions should reach that gate.
+    $fixture=Join-Path $PSScriptRoot "obj\vram-check-$([guid]::NewGuid().ToString('N'))"
+    $mod=Join-Path $fixture 'mods\VramOptimizer'
+    $null=New-Item -ItemType Directory -Path $mod,"$fixture\starsector-core"
+    [IO.File]::WriteAllText("$fixture\starsector.exe",'')
+    [IO.File]::WriteAllText("$mod\mod_info.json",'{"id":"VramOptimizer","version":{"major":1,"minor":0,"patch":51}}')
+    $shell=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $priorFrom=$env:GUI_UPDATE_FROM
+    $priorMissing=$env:GUI_MISSING_ONLY
+    Push-Location -LiteralPath $fixture
+    try{
+        $env:GUI_MISSING_ONLY=$null
+        $env:GUI_UPDATE_FROM='1.0.51'
+        foreach($number in '1.0.50','1.0.52','1.0.51'){
+            [IO.File]::WriteAllText("$mod\VOpt.version",'{"modVersion":"v'+$number+'"}')
+            $output=& $shell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PSScriptRoot\ModInstaller.ps1" -Component VramOptimizer -Mode Download 2>&1
+            $expected=if($number -eq '1.0.51'){'Internet access is off'}else{'VRAM Optimizer versions disagree'}
+            Check-Result ($LASTEXITCODE -eq 1 -and "$output".Contains($expected)) "VRAM check for $number stopped at the expected guard ($expected)"
+        }
+    }finally{
+        Pop-Location
+        $env:GUI_UPDATE_FROM=$priorFrom
+        $env:GUI_MISSING_ONLY=$priorMissing
+    }
 }finally{
     $env:GUI_NETWORK_CONSENT=$priorConsent
     $env:GUI_UPDATE_TO=$priorTarget

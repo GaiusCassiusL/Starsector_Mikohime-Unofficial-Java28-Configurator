@@ -113,25 +113,24 @@ internal partial class Mikohime
     {
         // Remember the pre-install state before Refresh replaces the inventory.
         var component = ComponentFor(action);
-        bool firstInstall = component != null && !component.Detected(scan);
+        bool firstInstall = component != null && !component.Present(scan);
         bool selectedAfap = Tx("AFAP") == "1";
         RefreshAfterInstall(action);
         await Refresh();
-        if (selectedAfap && Tx("AFAP") == "0")
-            return afapNotice + " Review and apply to update your launcher.";
         if (action.EndsWith("_FastRendering"))
         {
             if (!hasFR || scan.Get("FastRenderingAgent") != "-javaagent:fr.jar")
                 throw new IOException("Modern Fast Rendering was not detected.");
-            if (firstInstall)
-                EnableNewComponent(component.Key);
+        }
+        else if (action == "cache")
+        {
+            if (!scan.Yes("ResourceCacheAvailable"))
+                throw new IOException("FR Resource Cache was not detected.");
         }
         else if (action.EndsWith("_Prepatcher"))
         {
             if (scan.Patch.Count != 1)
                 throw new IOException("Expected one compatible Prepatcher installation.");
-            if (firstInstall)
-                EnableNewComponent(component.Key);
         }
         else if (action.EndsWith("_VramOptimizer"))
         {
@@ -140,6 +139,10 @@ internal partial class Mikohime
             return "Select Open DDSCreator in Mods & agents or Downloads and choose ProcessMods to generate textures. Enable VRAM Optimizer in the Starsector launcher.";
         }
 
+        if (firstInstall)
+            EnableNewComponent(component.Key);
+        if (selectedAfap && Tx("AFAP") == "0")
+            return afapNotice + " Review and apply to update your launcher.";
         return "Check your choices in Mods & agents, then review and apply the launcher settings." +
             (action.EndsWith("_Prepatcher") ? " You can also enable Prepatcher in the Starsector launcher for patch status." : "");
     }

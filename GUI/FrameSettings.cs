@@ -220,17 +220,17 @@ internal sealed class FrameSettings
         return "\"refreshRateOverride\":" + hz + "," + separator;
     }
 
-    internal byte[] Edit(string limit, int hz)
+    internal byte[] Edit(string limit, int hz, bool setOverride = true)
     {
         bool disable = DisableVsync(limit, hz);
         var result = new StringBuilder(source);
         // Edit from right to left so the original token positions stay valid.
-        foreach (var field in new[] { fps, vsync, rate }.Where(f => f != null).OrderByDescending(f => f.Index))
+        foreach (var field in new[] { fps, vsync, setOverride ? rate : null }.Where(f => f != null).OrderByDescending(f => f.Index))
         {
             if (field == fps)
             {
                 result.Remove(fps.Index, fps.Length).Insert(fps.Index, limit);
-                if (rate == null)
+                if (setOverride && rate == null)
                     result.Insert(fpsKey, NewRate(hz));
             }
             else if (field == rate)
@@ -251,7 +251,8 @@ internal sealed class FrameSettings
         try
         {
             var check = new FrameSettings(updated);
-            if (check.Limit != limit || !check.MatchesRate(hz) || check.Vsync != (Vsync && !disable))
+            if (check.Limit != limit || check.Vsync != (Vsync && !disable) ||
+                (setOverride ? !check.MatchesRate(hz) : check.OverrideLabel != OverrideLabel))
                 throw new InvalidDataException();
         }
         catch (InvalidDataException)
@@ -297,17 +298,22 @@ internal partial class Mikohime
     {
         get
         {
-            return Frames != null && Tx("FPS") == Frames.Limit && Frames.MatchesRate(RefreshHz)
-                && Frames.DisableVsync(Frames.Limit, RefreshHz);
+            return Frames != null && Tx("FPS") == Frames.Limit && RefreshHz > 1 &&
+                (fixSavedVsync || Frames.MatchesRate(RefreshHz)) && Frames.DisableVsync(Frames.Limit, RefreshHz);
         }
     }
-    bool EditingFrames
+    bool EditingRate
     {
         get
         {
-            return Frames != null && (Tx("FPS") != Frames.Limit || (fixSavedVsync && VsyncConflict) ||
-                ((useMonitorRate || Tx("DISPLAY_HZ") != "") && !Frames.MatchesRate(RefreshHz)));
+            return Frames != null && !Frames.MatchesRate(RefreshHz) &&
+                (Tx("FPS") != Frames.Limit || useMonitorRate);
         }
+    }
+
+    bool EditingFrames
+    {
+        get { return Frames != null && (Tx("FPS") != Frames.Limit || EditingRate || (fixSavedVsync && VsyncConflict)); }
     }
     int RefreshHz { get { return detectedHz > 0 ? detectedHz : draft.Number("MIKO_DISPLAY_HZ"); } }
 
@@ -330,11 +336,24 @@ internal partial class Mikohime
         // a write. The old digest will still stop Apply if the file has changed.
         if (latest == null && EditingFrames)
             return;
+        // An explicit refresh-only change can also require switching VSync off.
+        bool rateSaved = !editedLimit && EditingRate && latest != null && latest.MatchesRate(RefreshHz) &&
+            Frames.DisableVsync(Frames.Limit, RefreshHz);
         baseline.Frames = latest;
-        if (!editedLimit)
-            Set("FPS", latest == null ? "" : latest.Limit);
         if (latest == null)
+        {
             ResetFrames();
+            return;
+        }
+
+        // Another tool may have saved just the requested cap. Keep the rest
+        // of that edit until the new file satisfies it or the user undoes it.
+        bool capSaved = editedLimit && Tx("FPS") == latest.Limit;
+        useMonitorRate = (useMonitorRate || capSaved) && !latest.MatchesRate(RefreshHz);
+        fixSavedVsync = (fixSavedVsync || capSaved || rateSaved) && latest.Vsync &&
+            (RefreshHz < 2 || latest.DisableVsync(latest.Limit, RefreshHz));
+        if (!editedLimit)
+            Set("FPS", latest.Limit);
     }
 
     void FrameControls()
@@ -398,6 +417,7 @@ internal partial class Mikohime
             {
                 fixSavedVsync = false;
                 Set("DISPLAY_HZ", v.Trim());
+                useMonitorRate = Tx("DISPLAY_HZ") != "" && !Frames.MatchesRate(RefreshHz);
             });
             manual.MaxLength = 4;
             System.Windows.Automation.AutomationProperties.SetName(manual, "Monitor refresh rate in Hz");
@@ -405,16 +425,16 @@ internal partial class Mikohime
         var hint = Text(detectedHz == 0 ? (System.Windows.Controls.Panel)box : displayRow, "", 13, soft, false, detectedHz == 0 ? 8 : 13);
         Action update = () =>
         {
-            correction.Visibility = VsyncConflict ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+            correction.Visibility = !EditingRate && VsyncConflict ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
             correction.Content = fixSavedVsync ? "Undo VSync change" : "Turn off VSync";
             sync.Visibility = detectedHz > 1 && !Frames.MatchesRate(detectedHz) && Tx("FPS") == Frames.Limit
                 ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
             try
             {
                 bool disable = EditingFrames && Frames.DisableVsync(Tx("FPS"), RefreshHz);
-                string rate = EditingFrames ? RefreshHz + " Hz" : Frames.OverrideLabel;
+                string rate = EditingRate ? RefreshHz + " Hz" : Frames.OverrideLabel;
                 hint.Text = (RefreshHz > 1 ? "Monitor " + RefreshHz + " Hz    /    " : "") +
-                    (EditingFrames ? "Override on Apply   " : "Saved override   ") + rate + "    /    " +
+                    (EditingRate ? "Override on Apply   " : "Saved override   ") + rate + "    /    " +
                     (disable ? "Apply will turn VSync off." : VsyncConflict ? "VSync on above refresh" : Frames.Vsync ? "VSync on" : "VSync off");
                 hint.Foreground = disable || VsyncConflict ? amber : soft;
             }
@@ -436,7 +456,7 @@ internal partial class Mikohime
             return "";
         bool disable = Frames.DisableVsync(Tx("FPS"), RefreshHz);
         return "FPS limit            : " + (Frames.Limit == Tx("FPS") ? "" : Frames.Limit + " -> ") + Tx("FPS") + " FPS\n" +
-            "Refresh rate override: " + (Frames.MatchesRate(RefreshHz) ? "" : Frames.OverrideLabel + " -> ") + RefreshHz + " Hz\n" +
+            "Refresh rate override: " + Frames.OverrideLabel + (EditingRate ? " -> " + RefreshHz + " Hz" : "") + "\n" +
             "VSync                : " + (disable ? "On -> Off" : Frames.Vsync ? "On" : "Off") + "\n";
     }
 
@@ -447,7 +467,7 @@ internal partial class Mikohime
         if (readRefresh(displayDevice) != detectedHz)
             throw new IOException("The display refresh rate changed. Open Performance and review the FPS limit again.");
         Package.Check(game, Path.Combine(game, FrameSettings.FileName));
-        var bytes = Frames.Edit(Tx("FPS"), RefreshHz);
+        var bytes = Frames.Edit(Tx("FPS"), RefreshHz, EditingRate);
         var id = Guid.NewGuid().ToString("N");
         var path = Path.Combine(game, "Miko_Fps." + id + ".pending");
         // The existing commit helper moves this file on success. The proof checks

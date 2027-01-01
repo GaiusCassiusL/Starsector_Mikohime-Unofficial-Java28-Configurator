@@ -248,7 +248,7 @@ internal partial class Mikohime
             var display = await Task.Run(() => FrameSettings.Read(root));
             if (generation != scanGeneration || game != root)
                 return;
-            ScanStatus("Update Java, memory, display settings and agents? Your pending FPS edits will be kept.",
+            ScanStatus("Update Java, memory, display settings and agents? Your pending display edits will be kept.",
                 "Use scan results", () =>
             {
                 UseSnapshot(data, folder);

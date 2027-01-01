@@ -385,7 +385,7 @@ internal sealed class NativeScan
         return match.Success ? match.Groups[1].Value : "unknown";
     }
 
-    void Vram(string name, string path)
+    void Vram(string name, string path, string version)
     {
         Present("VramOptimizer");
         data["VramOptimizerCandidates"] = (++vramCandidates).ToString();
@@ -406,10 +406,20 @@ internal sealed class NativeScan
             return;
         }
 
-        var version = VersionOf(Value(Parse(serializer, Read(Path.Combine(path, "VOpt.version"))), "modVersion"));
-        if (version == "unknown")
-            version = Regex.Match(Read(Path.Combine(path, "VOpt_VERSION.txt")), @"(?i)\bv?(\d+(?:\.\d+){1,3})\b").Groups[1].Value;
-        data["VramOptimizerVersion"] = version == "" ? "version unknown" : "v" + version;
+        // The installer compares the approved version against mod_info.json.
+        // A stale marker must never make an inconsistent install look updatable.
+        string marker = "VOpt.version";
+        string reported = VersionOf(Value(Parse(serializer, Read(Path.Combine(path, marker))), "modVersion"));
+        if (reported == "unknown")
+        {
+            marker = "VOpt_VERSION.txt";
+            reported = Regex.Match(Read(Path.Combine(path, marker)), @"(?i)\bv?(\d+(?:\.\d+){1,3})\b").Groups[1].Value;
+        }
+        if (version != "unknown" && reported != "" && !String.Equals(version, reported, StringComparison.OrdinalIgnoreCase))
+            data["VramOptimizerConflict"] = "mod_info.json reports v" + version + " but " + marker + " reports v" + reported +
+                ". Reinstall VRAM Optimizer from one release and rescan.";
+        else if (version != "unknown")
+            data["VramOptimizerVersion"] = "v" + version;
         data["VramOptimizerAvailable"] = "Yes";
         data["VramOptimizerFolder64"] = Convert.ToBase64String(Encoding.UTF8.GetBytes(name));
     }
@@ -458,7 +468,7 @@ internal sealed class NativeScan
             // Only the root mod ID identifies the installation. Other mods can name the
             // same component inside their dependencies.
             if (id.Equals("VramOptimizer", StringComparison.OrdinalIgnoreCase))
-                Vram(name, dir);
+                Vram(name, dir, VersionOf(Value(meta, "version")));
             if (File.Exists(Path.Combine(dir, "VOpt.version")) || (DirectoryOk(Path.Combine(dir, "jars")) && File.Exists(Path.Combine(dir, @"jars\VOpt.jar"))))
                 Present("VramOptimizer");
             var agent = Path.Combine(dir, "agent");

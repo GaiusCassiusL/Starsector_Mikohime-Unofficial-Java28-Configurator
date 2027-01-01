@@ -194,6 +194,15 @@ internal partial class Mikohime
 
     void VersionLine(Panel title, string key, string[] versions, string missing, Button action, string name, string extra = "")
     {
+        if (key == "VramOptimizer" && scan.Get("VramOptimizerConflict") != "")
+        {
+            action.IsEnabled = false;
+            action.Content = "Check files";
+            action.ToolTip = scan.Get("VramOptimizerConflict");
+            System.Windows.Automation.AutomationProperties.SetName(action, "Check VRAM Optimizer files");
+            Text(title, scan.Get("VramOptimizerConflict"), 13, amber, false, 2);
+            return;
+        }
         if (!Online)
         {
             action.IsEnabled = false;

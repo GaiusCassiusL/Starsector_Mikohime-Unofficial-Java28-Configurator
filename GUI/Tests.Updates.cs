@@ -139,6 +139,38 @@ internal partial class GuiTests
             Assert(report.Contains("Already present and unchanged\nFast Rendering\n") && report.Contains("Needs attention\n") &&
                 report.Contains("FR Resource Cache\nCould not check") && report.Contains("Starsector Prepatcher\nCheck the installed files"),
                 "mixed batch separates current, unavailable and duplicate installations");
+
+            var vram = Directory.CreateDirectory(Path.Combine(mods, "VRAM Optimizer")).FullName;
+            VramPayload(vram);
+            File.WriteAllText(Path.Combine(vram, "mod_info.json"), "{\"id\":\"VramOptimizer\",\"version\":{\"major\":1,\"minor\":0,\"patch\":51}}");
+            var marker = Path.Combine(vram, "VOpt.version");
+            File.WriteAllText(marker, "{\"modVersion\":\"v1.0.50\"}");
+            int lookups = 0;
+            gui.releases.Clear();
+            gui.releases.Read = url =>
+            {
+                if (url.Contains("VramOptimizer"))
+                    lookups++;
+                return Task.FromResult("1.0.51");
+            };
+            calls.Clear();
+            report = await gui.InstallComponents((a, b, c) => true, (action, fields, cancel) =>
+            {
+                calls.Add(action);
+                return Task.FromResult("@PRESENT");
+            });
+            Assert(report.Contains("VRAM Optimizer\nCheck the installed files") && !calls.Contains("Download_VramOptimizer"),
+                "Home excludes conflicting VRAM versions from the download plan");
+            gui.Show(7);
+            await gui.versionsReady;
+            Assert(lookups == 0 && labels().Contains("mod_info.json reports v1.0.51 but VOpt.version reports v1.0.50") &&
+                gui.scan.DdsCreatorPath(fixture) != "", "Downloads reports both VRAM versions without a lookup or blocking DDSCreator");
+            File.WriteAllText(marker, "{\"modVersion\":\"v1.0.51\"}");
+            await gui.Refresh();
+            gui.Show(7);
+            await gui.versionsReady;
+            Assert(gui.scan.Get("VramOptimizerVersion") == "v1.0.51" && gui.scan.Get("VramOptimizerConflict") == "" && lookups == 1,
+                "matching VRAM metadata restores version checks after rescan");
         }
     }
 
