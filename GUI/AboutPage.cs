@@ -7,6 +7,7 @@ internal partial class Mikohime
     {
         Header("About Mikohime", "Unofficial Java configurator for Starsector.");
         Card(GuiLabel, "Original Mikohime work by Yue (Himemiko). This community project is independent of Fractal Softworks.");
+        AppUpdatePanel();
         var box = Card("Runtime and licensing", "The Java 28 preset uses experimental options and disables Java bytecode verification. Use trusted runtimes, mods and agents.");
         var row = Row(box);
         // Read notices from this EXE so they match its bundled files even before a game is selected.

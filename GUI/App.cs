@@ -265,7 +265,13 @@ internal partial class Mikohime
                 AnswerInternet(false);
             }
         };
-        w.Closed += (s, e) => releases.SetAccess(false);
+        w.Closed += (s, e) =>
+        {
+            StopAppCheck();
+            if (appUpdater != null)
+                appUpdater.Dispose();
+            releases.SetAccess(false);
+        };
         InitializeTheme();
         w.Closing += (s, e) =>
         {
@@ -279,6 +285,7 @@ internal partial class Mikohime
     async void Start(object s, EventArgs e)
     {
         w.ContentRendered -= Start;
+        appUpdater = new AppUpdater(releases);
         await LoadInternet();
         WatchGame();
         if ((Online || Package.LocalPath(Package.Home)) && Package.Game(Package.Home))
@@ -334,10 +341,14 @@ internal partial class Mikohime
         if (allow == Online)
             return;
         releases.SetAccess(allow);
+        if (allow)
+            appUpdateReady = CheckAppUpdates();
+        else
+            StopAppCheck();
         Find<Button>("Internet").Content = Online ? "Internet on" : "Internet off";
         Find<Button>("Internet").Foreground = Online ? mint : ivory;
         // Avoid rebuilding edit forms and losing unsaved AFAP controls.
-        if (page == 0 || page == 7)
+        if (page == 0 || page == 7 || page == 9)
             Show(page, true);
         if (page == 4)
             afapDownload.IsEnabled = Online && !demo;
@@ -576,6 +587,9 @@ internal partial class Mikohime
         var scroll = Find<ScrollViewer>("Scroll");
         var offset = scroll.VerticalOffset;
         body.Children.Clear();
+        updatePanel = null;
+        if (id == 0)
+            AppUpdatePanel();
         writeControls.Clear();
         foreach (var link in nav)
             link.Value.Tag = link.Key == id ? "Active" : null;
@@ -583,7 +597,7 @@ internal partial class Mikohime
         Find<TextBlock>("Location").ToolTip = game;
         Find<Button>("Choose").Content = demo ? "Choose game" : "Change game";
         UpdateMode();
-        Footer(demo ? "Preview only. No files will change." : (notice != "" ? notice : "Changes stay in this window until you apply them."),
+        Footer(demo ? "Preview only. Game settings stay unchanged." : (notice != "" ? notice : "Changes stay in this window until you apply them."),
             "Review and Apply Settings", Review, "Reset draft", () =>
         {
             if (Confirm("Reset draft", "Replace your current selections with the recommended settings?"))

@@ -115,7 +115,7 @@ $refs=@('PresentationCore','PresentationFramework','WindowsBase')|ForEach-Object
 # Keep the release inputs explicit. Test suites are compiled only into GuiTests.exe.
 $files=@(
     'App.cs','Backend.cs','Theme.cs','Scan.cs','NativeScan.cs','Hardware.cs','Recovery.cs'
-    'Versions.cs','Launch.cs','SavedConfig.cs','FrameSettings.cs','FrResourceCache.cs','InstallAll.cs','ComponentActions.cs','ComponentPlan.cs'
+    'Versions.cs','AppUpdate.cs','UpdateControls.cs','Launch.cs','SavedConfig.cs','FrameSettings.cs','FrResourceCache.cs','InstallAll.cs','ComponentActions.cs','ComponentPlan.cs'
     'DownloadConfirmation.cs','ResultsDialog.cs','Backups.cs','JvmOptions.cs','JvmFlags.cs'
     'PerfTest.cs','Profiles.cs','ProfileHistory.cs','AgentSettings.cs','PrepatcherConfig.cs'
     'HomePage.cs','JavaPage.cs','PerformancePage.cs','ModsPage.cs','AfapPage.cs','PrepatcherPage.cs'

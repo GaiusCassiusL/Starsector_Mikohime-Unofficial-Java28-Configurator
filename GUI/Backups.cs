@@ -64,7 +64,7 @@ internal sealed class BackupHistory
         }
     }
 
-    internal string Complete()
+    internal string Complete(bool migrate = true)
     {
         string saved = "";
         TryMaintenance(() =>
@@ -76,11 +76,11 @@ internal sealed class BackupHistory
             string destination = Path.Combine(folder, Name);
             Directory.Move(Pending, destination);
             saved = destination;
-            if (category != "GUI")
+            if (category != "GUI" || !migrate)
                 Rotate(root, category, false, saved);
         });
         // Migrate only during an approved package installation, never on scan.
-        if (category == "GUI")
+        if (category == "GUI" && migrate)
             foreach (var kind in new[] { "GUI", "Settings", "Components" })
                 TryMaintenance(() => Rotate(root, kind, true, saved));
         return saved;
